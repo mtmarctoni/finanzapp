@@ -22,7 +22,7 @@ import { GET as analytics } from '@/app/api/analytics/route';
 import { GET as stats } from '@/app/api/stats/route';
 import { updateEntry } from '@/lib/actions';
 import { COUNTED_ENTRY_SQL, parseOrigen } from '@/lib/captures/origen';
-import { processCapture } from '@/lib/captures/process';
+import { processCapture, type CaptureOutcome } from '@/lib/captures/process';
 import { countPendingCaptures, listCaptures } from '@/lib/captures/repo';
 import { withClient } from '@/lib/db';
 import { isLocalConnectionString } from '@/lib/db-host.mjs';
@@ -133,6 +133,20 @@ function readAs(facts: PaymentFacts, delayMs = 50) {
   });
 }
 
+/**
+ * Wait for every concurrent capture to finish before failing on any of them,
+ * so a rejected one never leaves the others still writing after the clean-up.
+ */
+async function settleAll(
+  captures: Promise<CaptureOutcome>[],
+): Promise<CaptureOutcome[]> {
+  const results = await Promise.allSettled(captures);
+  return results.map((result) => {
+    if (result.status === 'rejected') throw result.reason;
+    return result.value;
+  });
+}
+
 async function rows() {
   return withClient(async (client) => {
     const result = await client.query(
@@ -206,7 +220,7 @@ describeDb('captures on a real database', () => {
 
   it('flags the second of two different screenshots of one payment sent together', async () => {
     readAs(FACTS);
-    const outcomes = await Promise.all(
+    const outcomes = await settleAll(
       ['first', 'second', 'third'].map(async (seed) =>
         processCapture({ userId: USER, image: image(seed), now: NOW }),
       ),
@@ -291,7 +305,7 @@ describeDb('captures on a real database', () => {
   it('answers duplicate for the same image sent twice at once', async () => {
     readAs(FACTS);
     const same = image('same');
-    const outcomes = await Promise.all([
+    const outcomes = await settleAll([
       processCapture({ userId: USER, image: same, now: NOW }),
       processCapture({ userId: USER, image: same, now: NOW }),
     ]);
