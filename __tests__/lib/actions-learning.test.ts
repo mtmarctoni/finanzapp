@@ -2,8 +2,13 @@
 
 import { revalidatePath } from 'next/cache';
 
-import { createEntry } from '@/lib/actions';
-import { insertEntry, type EntryInput } from '@/lib/entries/repo';
+import { confirmCapture, createEntry, updateEntry } from '@/lib/actions';
+import {
+  insertEntry,
+  promoteCapture,
+  updateEntryById,
+  type EntryInput,
+} from '@/lib/entries/repo';
 import { applyMerchantConfirmation } from '@/lib/merchants/repo';
 
 jest.mock('next/cache', () => ({ revalidatePath: jest.fn() }));
@@ -19,6 +24,7 @@ jest.mock('@/lib/entries/repo', () => ({
     'code' in error &&
     (error as { code?: unknown }).code === '23505',
   updateEntryById: jest.fn(),
+  promoteCapture: jest.fn(),
   deleteEntryById: jest.fn(),
   deleteEntriesByIds: jest.fn(),
   exportEntries: jest.fn(),
@@ -36,6 +42,12 @@ jest.mock('@/lib/session', () => ({
 }));
 
 const insertMock = insertEntry as jest.MockedFunction<typeof insertEntry>;
+const promoteMock = promoteCapture as jest.MockedFunction<
+  typeof promoteCapture
+>;
+const updateMock = updateEntryById as jest.MockedFunction<
+  typeof updateEntryById
+>;
 const learningMock = applyMerchantConfirmation as jest.MockedFunction<
   typeof applyMerchantConfirmation
 >;
@@ -60,6 +72,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   insertMock.mockResolvedValue('entry-id');
   learningMock.mockResolvedValue(undefined);
+  promoteMock.mockResolvedValue(null);
 });
 
 describe('createEntry', () => {
@@ -139,5 +152,72 @@ describe('createEntry', () => {
       }),
     ).resolves.toBeUndefined();
     expect(insertMock).toHaveBeenCalled();
+  });
+});
+
+const CAPTURE_EDIT: EntryInput = {
+  fecha: '2026-12-06T13:32:00.000Z',
+  tipo: 'Hogar',
+  accion: 'Gasto',
+  que: 'Mercadona',
+  plataforma_pago: 'Revolut',
+  cantidad: 43.2,
+};
+
+describe('updateEntry on a screenshot capture', () => {
+  it('marks the capture reviewed and learns what the owner saved', async () => {
+    promoteMock.mockResolvedValue({
+      que: 'Mercadona',
+      tipo: 'Hogar',
+      plataforma_pago: 'Revolut',
+    });
+    await updateEntry('e-1', CAPTURE_EDIT);
+    expect(updateMock).toHaveBeenCalledWith('e-1', CAPTURE_EDIT, 'user-1');
+    expect(promoteMock).toHaveBeenCalledWith('e-1', 'user-1');
+    expect(learningMock).toHaveBeenCalledWith({
+      userId: 'user-1',
+      comercio: 'Mercadona',
+      tipo: 'Hogar',
+      plataforma_pago: 'Revolut',
+    });
+  });
+
+  it('does not learn from editing an entry that is not a capture', async () => {
+    promoteMock.mockResolvedValue(null);
+    await updateEntry('e-1', CAPTURE_EDIT);
+    expect(learningMock).not.toHaveBeenCalled();
+  });
+
+  it('keeps the edit when the review bookkeeping fails', async () => {
+    promoteMock.mockRejectedValue(new Error('db down'));
+    await expect(updateEntry('e-1', CAPTURE_EDIT)).resolves.toBeUndefined();
+    expect(updateMock).toHaveBeenCalled();
+  });
+});
+
+describe('confirmCapture', () => {
+  it('confirms only a pending capture and learns its stored values', async () => {
+    promoteMock.mockResolvedValue({
+      que: 'Mercadona',
+      tipo: 'Supermercado',
+      plataforma_pago: 'Revolut',
+    });
+    await confirmCapture('e-1');
+    expect(promoteMock).toHaveBeenCalledWith('e-1', 'user-1', {
+      pendingOnly: true,
+    });
+    expect(learningMock).toHaveBeenCalledWith({
+      userId: 'user-1',
+      comercio: 'Mercadona',
+      tipo: 'Supermercado',
+      plataforma_pago: 'Revolut',
+    });
+    expect(revalidateMock).toHaveBeenCalledWith('/');
+  });
+
+  it('does nothing more for an entry that is not pending (a double tap)', async () => {
+    promoteMock.mockResolvedValue(null);
+    await confirmCapture('e-1');
+    expect(learningMock).not.toHaveBeenCalled();
   });
 });

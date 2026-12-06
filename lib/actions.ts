@@ -14,6 +14,7 @@
  * Exports:
  *   - createUser, getUserByEmail
  *   - createEntry, updateEntry, deleteEntry, deleteManyEntries
+ *   - confirmCapture
  *
  * Every entry action resolves the user from the session cookie on the
  * server (`requireSessionUserId`). Server actions are public endpoints, so
@@ -29,6 +30,7 @@ import {
   deleteEntryById,
   insertEntry,
   isUniqueViolation,
+  promoteCapture,
   updateEntryById,
   type EntryInput,
 } from '@/lib/entries/repo';
@@ -132,6 +134,47 @@ export async function updateEntry(entryId: string, formData: EntryInput) {
   } catch (error) {
     console.error('Database Error:', error);
     throw new Error('Failed to update entry.');
+  }
+
+  // Editing a screenshot capture is the owner reviewing it: it stops waiting
+  // for review, and what they saved teaches the merchant memory exactly like
+  // a corrected receipt does in `createEntry`. A no-op for any other entry.
+  // Best-effort: the edit is saved either way.
+  try {
+    const capture = await promoteCapture(entryId, userId);
+    if (capture) {
+      await applyMerchantConfirmation({
+        userId,
+        comercio: formData.que,
+        tipo: formData.tipo,
+        plataforma_pago: formData.plataforma_pago,
+      });
+    }
+  } catch (error) {
+    console.error('Capture review error:', error);
+  }
+  revalidatePath('/');
+}
+
+/**
+ * One-tap confirmation of a capture waiting for review: the entry is right
+ * as saved. Only `captura_revisar` entries are affected, so a double tap
+ * cannot count as two confirmations of the merchant.
+ */
+export async function confirmCapture(entryId: string) {
+  const userId = await requireSessionUserId();
+  const capture = await promoteCapture(entryId, userId, { pendingOnly: true });
+  if (capture) {
+    try {
+      await applyMerchantConfirmation({
+        userId,
+        comercio: capture.que,
+        tipo: capture.tipo,
+        plataforma_pago: capture.plataforma_pago,
+      });
+    } catch (error) {
+      console.error('Merchant learning error:', error);
+    }
   }
   revalidatePath('/');
 }
