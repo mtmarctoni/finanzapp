@@ -132,8 +132,21 @@ test('E2E retains all browsers, database serialization, and existing test execut
     ),
   );
   assert.ok(commands.includes('pnpm test:e2e'));
-  assert.ok(commands.includes('pnpm tsx scripts/reset-test-user-data.ts'));
-  assert.ok(commands.includes('pnpm db:migrate --allow-remote --replay'));
+  assert.ok(
+    commands.includes(
+      'pnpm tsx scripts/reset-test-user-data.ts --allow-remote',
+    ),
+  );
+  assert.ok(
+    commands.includes('pnpm tsx scripts/db/cli.ts ci-reset --allow-remote'),
+  );
+  // The schema is rebuilt from scratch on each run before seeding.
+  assert.ok(
+    commands.indexOf('pnpm tsx scripts/db/cli.ts ci-reset --allow-remote') <
+      commands.indexOf(
+        'pnpm tsx scripts/reset-test-user-data.ts --allow-remote',
+      ),
+  );
   assert.ok(!commands.some((command) => command.includes('db/init.sql')));
   assert.ok(!commands.some((command) => command.includes('apt-get')));
   assert.deepEqual(ci.on, {

@@ -111,15 +111,16 @@ jobs:
       - name: Install Playwright browsers
         run: pnpm exec playwright install --with-deps chromium firefox webkit
 
-      # The CI database is remote, hence --allow-remote. --replay matters only
-      # on the first run against a database built before the runner existed:
-      # every migration is re-runnable, so it replays them all and records
-      # them. After that, only new migrations run.
-      - name: Apply database migrations
-        run: pnpm db:migrate --allow-remote --replay
+      # Rebuild the shared CI database from scratch on every run: drop every
+      # table, then apply all migrations. A migration from an unmerged or
+      # edited branch therefore never outlives the run that applied it. The
+      # e2e-db concurrency group above keeps runs from overlapping. ci-reset
+      # only runs when CI=true and GITHUB_ACTIONS=true (both set by Actions).
+      - name: Rebuild database schema
+        run: pnpm tsx scripts/db/cli.ts ci-reset --allow-remote
 
       - name: Seed test data
-        run: pnpm tsx scripts/reset-test-user-data.ts
+        run: pnpm tsx scripts/reset-test-user-data.ts --allow-remote
 
       - name: Run e2e tests
         run: pnpm test:e2e
