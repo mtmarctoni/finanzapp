@@ -3,6 +3,7 @@ import {
   entryInstant,
   formTimeZone,
   localFields,
+  savedInstant,
 } from '@/components/entry-date';
 
 /**
@@ -103,5 +104,52 @@ describe('formTimeZone in the browser', () => {
     expect(formTimeZone()).toBe(
       Intl.DateTimeFormat().resolvedOptions().timeZone,
     );
+  });
+});
+
+describe('savedInstant: an untouched date and time are never rebuilt', () => {
+  const untouched = (stored: string, zone = MADRID) =>
+    savedInstant(stored, entryDateFields(stored, zone), zone);
+
+  it.each([
+    // A typed 00:00 stored by the previous form as Madrid midnight.
+    ['winter Madrid midnight', '2026-02-28T23:00:00.000Z'],
+    ['summer Madrid midnight', '2026-06-30T22:00:00.000Z'],
+    // Both instants that show 02:30 on the autumn clock-change day.
+    ['first 02:30 of the autumn change', '2026-10-25T00:30:00.000Z'],
+    ['second 02:30 of the autumn change', '2026-10-25T01:30:00.000Z'],
+  ])('%s is written back exactly', (_name, stored) => {
+    expect(untouched(stored)).toBe(stored);
+    expect(untouched(stored, 'UTC')).toBe(stored);
+  });
+
+  it('would have moved them without the check', () => {
+    // The reason for savedInstant: rebuilding from the fields moves these.
+    expect(resave('2026-02-28T23:00:00.000Z')).toBe('2026-03-01T00:00:00.000Z');
+    expect(resave('2026-10-25T00:30:00.000Z')).toBe('2026-10-25T01:30:00.000Z');
+  });
+
+  it('computes a new instant once the date or time changed', () => {
+    const stored = '2026-02-28T23:00:00.000Z';
+    expect(
+      savedInstant(
+        stored,
+        { fecha: '2026-03-01', hora: 10, minuto: 15 },
+        MADRID,
+      ),
+    ).toBe('2026-03-01T09:15:00.000Z');
+    expect(
+      savedInstant(stored, { fecha: '2026-03-02', hora: 0, minuto: 0 }, MADRID),
+    ).toBe('2026-03-02T00:00:00.000Z');
+  });
+
+  it('computes the instant for a new entry', () => {
+    expect(
+      savedInstant(
+        undefined,
+        { fecha: '2026-12-01', hora: 14, minuto: 32 },
+        MADRID,
+      ),
+    ).toBe('2026-12-01T13:32:00.000Z');
   });
 });

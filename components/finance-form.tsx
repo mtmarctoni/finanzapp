@@ -20,9 +20,9 @@ import { z } from 'zod';
 import { buildReceiptSubmitContext } from '@/components/ai/receiptSubmitContext';
 import {
   entryDateFields,
-  entryInstant,
   formTimeZone,
   localFields,
+  savedInstant,
 } from '@/components/entry-date';
 import { Button } from '@/components/ui/button';
 import { Combobox } from '@/components/ui/combobox';
@@ -234,11 +234,13 @@ export function FinanceForm({
   const minuto = useWatch({ control: form.control, name: 'minuto' });
 
   async function onSubmit(values: z.infer<typeof formSchema>) {
-    // Combine date and time into a single ISO string (see entry-date.ts)
+    // Combine date and time into a single ISO string. An edit that left the
+    // date and time alone keeps the stored instant (see entry-date.ts).
     const { hora, minuto, ...otherValues } = values;
     const formattedValues = {
       ...otherValues,
-      fecha: entryInstant(
+      fecha: savedInstant(
+        entry?.fecha,
         { fecha: values.fecha, hora, minuto },
         formTimeZone(),
       ),
