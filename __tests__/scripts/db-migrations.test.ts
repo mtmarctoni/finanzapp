@@ -5,18 +5,12 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 import {
-  assertModifiableTarget,
   checksum,
   findTransactionConflicts,
   planMigrations,
   selectMigrationFiles,
   type MigrationFile,
 } from '../../scripts/db/migrations';
-
-import {
-  hostFromConnectionString,
-  isLocalConnectionString,
-} from '@/lib/db-host';
 
 const file = (name: string, sql = `-- ${name}`): MigrationFile => ({
   name,
@@ -138,52 +132,39 @@ describe('findTransactionConflicts', () => {
     ).toHaveLength(1);
   });
 
+  it('accepts PL/pgSQL blocks, whose BEGIN ... END is not a transaction', () => {
+    expect(
+      findTransactionConflicts(
+        [
+          'DO $$',
+          'BEGIN',
+          '  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = $q$x$q$) THEN',
+          "    CREATE TYPE x AS ENUM ('a');",
+          '  END IF;',
+          'END',
+          '$$;',
+          'CREATE FUNCTION f() RETURNS void AS $body$',
+          'BEGIN',
+          '  PERFORM 1;',
+          'END;',
+          '$body$ LANGUAGE plpgsql;',
+        ].join('\n'),
+      ),
+    ).toEqual([]);
+  });
+
+  it('still rejects transaction control outside a dollar-quoted block', () => {
+    expect(
+      findTransactionConflicts('DO $$ BEGIN PERFORM 1; END $$;\nCOMMIT;'),
+    ).toHaveLength(1);
+  });
+
   it('ignores keywords inside comments', () => {
     expect(
       findTransactionConflicts(
         '-- Do not use CONCURRENTLY here\n/* BEGIN; */\nCREATE TABLE t (id INT);',
       ),
     ).toEqual([]);
-  });
-});
-
-describe('assertModifiableTarget', () => {
-  const neon =
-    'postgresql://user:pw@ep-example-pooler.c-8.us-east-1.aws.neon.tech/db?sslmode=require';
-
-  it.each([
-    'postgresql://finanzapp:finanzapp_dev@localhost:5432/finanzapp',
-    'postgres://u:p@127.0.0.1:5433/db',
-    'postgresql://u:p@[::1]:5432/db',
-  ])('allows the local database %s', (url) => {
-    expect(() => assertModifiableTarget(url, false)).not.toThrow();
-  });
-
-  it('refuses a remote database and names the host and the flag', () => {
-    expect(() => assertModifiableTarget(neon, false)).toThrow(
-      /ep-example-pooler\.c-8\.us-east-1\.aws\.neon\.tech[\s\S]*--allow-remote/,
-    );
-  });
-
-  it('allows a remote database only with the explicit opt-in', () => {
-    expect(assertModifiableTarget(neon, true)).toBe(
-      'ep-example-pooler.c-8.us-east-1.aws.neon.tech',
-    );
-  });
-
-  it('refuses a connection string whose host cannot be read', () => {
-    expect(() => assertModifiableTarget('not a url', true)).toThrow(
-      /cannot be confirmed/,
-    );
-  });
-
-  it('does not mistake a host that merely contains "localhost"', () => {
-    expect(
-      isLocalConnectionString('postgres://u:p@localhost.evil.example/db'),
-    ).toBe(false);
-    expect(hostFromConnectionString('postgres://u:p@LOCALHOST/db')).toBe(
-      'localhost',
-    );
   });
 });
 

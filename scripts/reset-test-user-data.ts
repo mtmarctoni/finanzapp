@@ -1,9 +1,18 @@
 import { sql } from '@vercel/postgres';
 import { v4 as uuidv4 } from 'uuid';
 
-// Ensure the environment variable is set
-if (!process.env.POSTGRES_URL) {
-  console.error('POSTGRES_URL environment variable is not set.');
+import { ALLOW_REMOTE_FLAG } from './db/guard';
+import { resolveTarget } from './db/target';
+
+// Deletes and rewrites the test user's rows, so it refuses anything but a
+// local database unless --allow-remote is passed (CI passes it for its test
+// database). `sql` connects with POSTGRES_URL, so that is the variable checked.
+try {
+  resolveTarget(['POSTGRES_URL'], {
+    allowRemote: process.argv.includes(ALLOW_REMOTE_FLAG),
+  });
+} catch (error) {
+  console.error((error as Error).message);
   process.exit(1);
 }
 

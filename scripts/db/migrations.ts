@@ -1,12 +1,10 @@
 /**
  * Pure logic for the migration runner in scripts/db/cli.ts: which files are
- * migrations, in what order they run, which are pending, and whether a
- * connection string is allowed to be modified. Nothing here touches a
- * database, so all of it is unit tested (__tests__/scripts/db-migrations.test.ts).
+ * migrations, in what order they run, and which are pending. Nothing here
+ * touches a database, so all of it is unit tested
+ * (__tests__/scripts/db-migrations.test.ts). Target checks live in guard.ts.
  */
 import { createHash } from 'node:crypto';
-
-import { hostFromConnectionString, isLocalHost } from '../../lib/db-host';
 
 /**
  * `YYYYMMDD_snake_case.sql`. The date prefix gives the run order; the
@@ -94,12 +92,16 @@ export function planMigrations(
 }
 
 /**
- * Strip SQL comments so keyword checks do not trip over prose. Good enough
- * for the statements migrations use; it does not try to parse string
- * literals or dollar quoting.
+ * Strip comments and dollar-quoted bodies (`DO $$ ... $$`, function bodies)
+ * so keyword checks only see top-level statements: a PL/pgSQL block's own
+ * BEGIN ... END is not transaction control. Good enough for the statements
+ * migrations use; it does not try to parse ordinary string literals.
  */
-function stripComments(sql: string): string {
-  return sql.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/--[^\n]*/g, ' ');
+function topLevelCode(sql: string): string {
+  return sql
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/--[^\n]*/g, ' ')
+    .replace(/\$([A-Za-z_][A-Za-z0-9_]*)?\$[\s\S]*?\$\1\$/g, ' ');
 }
 
 /**
@@ -107,7 +109,7 @@ function stripComments(sql: string): string {
  * every file. Returns a reason per problem; empty means the file is fine.
  */
 export function findTransactionConflicts(sql: string): string[] {
-  const code = stripComments(sql);
+  const code = topLevelCode(sql);
   const problems: string[] = [];
   if (/\bCONCURRENTLY\b/i.test(code)) {
     problems.push(
@@ -123,32 +125,4 @@ export function findTransactionConflicts(sql: string): string[] {
     problems.push('uses VACUUM, which cannot run inside a transaction');
   }
   return problems;
-}
-
-export const ALLOW_REMOTE_FLAG = '--allow-remote';
-
-/**
- * Refuse to modify a database that is not on this machine unless the caller
- * passed `--allow-remote`. Returns the host on success; throws with the reason
- * otherwise.
- */
-export function assertModifiableTarget(
-  connectionString: string,
-  allowRemote: boolean,
-): string {
-  const host = hostFromConnectionString(connectionString);
-  if (host === null) {
-    throw new Error(
-      'Could not read a host from the connection string, so it cannot be ' +
-        'confirmed to be local. Refusing to run.',
-    );
-  }
-  if (isLocalHost(host) || allowRemote) return host;
-  throw new Error(
-    `Refusing to modify the database at "${host}": it is not on this machine. ` +
-      'These commands default to local databases so that a production ' +
-      'connection string left in .env.local cannot be changed by accident. ' +
-      `If you really mean to change "${host}", run the command again with ` +
-      `${ALLOW_REMOTE_FLAG}.`,
-  );
 }

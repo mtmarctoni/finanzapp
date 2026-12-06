@@ -1,3 +1,5 @@
+import { isLocalConnectionString } from './lib/db-host.mjs';
+
 const isDev = process.env.NODE_ENV === 'development';
 
 // Local database support (docs/local-database.md). lib/db-local.ts points the
@@ -7,9 +9,7 @@ const isDev = process.env.NODE_ENV === 'development';
 // node_modules instead gives the whole server one shared copy. This applies
 // only when POSTGRES_URL names this machine: builds against Neon, production
 // included, bundle exactly as before.
-const LOCAL_DATABASE_URL =
-  /^postgres(ql)?:\/\/([^/]*@)?(localhost|127\.0\.0\.1|\[::1\])(:\d+)?\//;
-const usesLocalDatabase = LOCAL_DATABASE_URL.test(
+const usesLocalDatabase = isLocalConnectionString(
   process.env.POSTGRES_URL ?? '',
 );
 

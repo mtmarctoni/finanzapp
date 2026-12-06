@@ -1,28 +1,21 @@
 import { sql } from '@vercel/postgres';
 import { v4 as uuidv4 } from 'uuid';
 
-import { configureLocalDatabase } from '../lib/db-local';
-
-import { ALLOW_REMOTE_FLAG, assertModifiableTarget } from './db/migrations';
+import { ALLOW_REMOTE_FLAG } from './db/guard';
 import { resolveSeedUser } from './db/seed-user';
+import { resolveTarget } from './db/target';
 
 // Seeding inserts fake rows, so it must never reach a real ledger by accident:
-// refuse anything but a local database unless --allow-remote is passed.
-const connectionString = process.env.POSTGRES_URL;
-if (!connectionString) {
-  console.error('POSTGRES_URL is not set. See docs/local-database.md.');
-  process.exit(1);
-}
+// refuse anything but a local database unless --allow-remote is passed. `sql`
+// below connects with POSTGRES_URL, so that is the variable checked.
 try {
-  assertModifiableTarget(
-    connectionString,
-    process.argv.includes(ALLOW_REMOTE_FLAG),
-  );
+  resolveTarget(['POSTGRES_URL'], {
+    allowRemote: process.argv.includes(ALLOW_REMOTE_FLAG),
+  });
 } catch (error) {
   console.error((error as Error).message);
   process.exit(1);
 }
-configureLocalDatabase(connectionString);
 
 // The rows belong to the first DEV_CREDENTIALS user, the id the dev sign-in
 // puts in the session, so signing in locally shows this data.
