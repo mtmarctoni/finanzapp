@@ -9,7 +9,13 @@ export default defineConfig([
     // Local agent tool directories are git-ignored developer environment, not
     // project source. Linting them fails type-aware parsing because they are
     // not part of the tsconfig project.
-    ignores: ['.agents/**', '.claude/**', '.opencode/**'],
+    ignores: [
+      '.agents/**',
+      '.claude/**',
+      '.opencode/**',
+      'playwright-report/**',
+      'test-results/**',
+    ],
   },
   {
     extends: [...nextCoreWebVitals, ...nextTypescript, prettier],
@@ -29,7 +35,7 @@ export default defineConfig([
             '.dependency-cruiser.js',
             'commitlint.config.mjs',
             'release.config.mjs',
-            'scripts/ci/*.test.mjs',
+            'scripts/ci/*.mjs',
           ],
           maximumDefaultProjectFileMatchCount_THIS_WILL_SLOW_DOWN_LINTING: 16,
         },
