@@ -19,6 +19,7 @@ import { NextRequest } from 'next/server';
 import { getServerSession } from 'next-auth';
 
 import { GET as analytics } from '@/app/api/analytics/route';
+import { updateEntry } from '@/lib/actions';
 import { parseOrigen } from '@/lib/captures/origen';
 import { processCapture } from '@/lib/captures/process';
 import { countPendingCaptures, listCaptures } from '@/lib/captures/repo';
@@ -34,6 +35,11 @@ import {
 import type { GuardedImage } from '@/lib/receipts/image';
 
 jest.mock('next-auth');
+jest.mock('next/cache', () => ({ revalidatePath: jest.fn() }));
+// The server action reads the session cookie; outside a request it cannot.
+jest.mock('@/lib/session', () => ({
+  requireSessionUserId: jest.fn(async () => USER),
+}));
 jest.mock('@/lib/receipts/extract', () => ({
   ...jest.requireActual('@/lib/receipts/extract'),
   readPaymentImage: jest.fn(),
@@ -219,9 +225,7 @@ describeDb('captures on a real database', () => {
     expect(body.categoryStats).toEqual([]);
 
     // Confirming it as it is is refused.
-    expect(
-      await promoteCapture(row.id, USER, { pendingOnly: true }),
-    ).toBeNull();
+    expect(await promoteCapture(row.id, USER)).toBeNull();
     expect(await countPendingCaptures(USER)).toBe(1);
 
     // After the euros are entered, it can be confirmed.
@@ -240,9 +244,9 @@ describeDb('captures on a real database', () => {
       },
       USER,
     );
-    expect(
-      await promoteCapture(row.id, USER, { pendingOnly: true }),
-    ).toMatchObject({ que: 'Mercadona' });
+    expect(await promoteCapture(row.id, USER)).toMatchObject({
+      que: 'Mercadona',
+    });
     const [after] = await rows();
     expect(after.origen).toBe('captura');
     expect(Number(after.cantidad)).toBe(9.3);
@@ -271,5 +275,42 @@ describeDb('captures on a real database', () => {
     };
     expect(temporalData).toHaveLength(1);
     expect(temporalData[0].period).toMatch(/^2026-12-01T00:00:00/);
+  });
+
+  it('teaches the merchant memory once, however often the capture is edited', async () => {
+    readAs({ ...FACTS, confianza: 0.4 });
+    const outcome = await processCapture({
+      userId: USER,
+      image: image('edit-twice'),
+      now: NOW,
+    });
+    expect(outcome.status).toBe('needs_review');
+    const [row] = await rows();
+
+    sessionMock.mockResolvedValue({ user: { id: USER } } as never);
+    const edit = {
+      fecha: '2026-12-06T13:32:00.000Z',
+      tipo: 'Supermercado',
+      accion: 'Gasto',
+      que: 'Mercadona',
+      plataforma_pago: 'Revolut',
+      cantidad: 43.2,
+      detalle1: '',
+      detalle2: '',
+      quien: 'Yo',
+    };
+    await updateEntry(row.id, edit);
+    await updateEntry(row.id, { ...edit, detalle1: 'Compra semanal' });
+    await updateEntry(row.id, { ...edit, detalle1: 'Compra de la semana' });
+
+    const confirmed = await withClient(async (client) => {
+      const result = await client.query(
+        'SELECT veces_confirmado FROM merchants WHERE user_id = $1',
+        [USER],
+      );
+      return result.rows.map((merchant) => Number(merchant.veces_confirmado));
+    });
+    expect(confirmed).toEqual([1]);
+    expect((await rows())[0].origen).toBe('captura');
   });
 });
