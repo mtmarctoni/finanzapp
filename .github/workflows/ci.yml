@@ -18,8 +18,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
-      # 'false' only when every changed file is documentation. The e2e job
-      # reads it; any other value, including empty, runs everything.
+      # 'false' only when every changed file of a pull request is
+      # documentation. The e2e job reads it; any other value, including the
+      # empty one a push to main produces, runs everything.
       code: ${{ steps.scope.outputs.code }}
     steps:
       - uses: actions/checkout@v5
@@ -37,13 +38,15 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - name: Detect change scope
-        # A change that only touches documentation skips the code checks
-        # below and the browser tests. See scripts/ci/change-scope.mjs for
-        # what counts as documentation; it runs everything when in doubt.
+        # A pull request that only touches documentation skips the code
+        # checks below and the browser tests. See scripts/ci/change-scope.mjs
+        # for what counts as documentation; it runs everything when in doubt.
+        # Pushes to main never skip: without this step the output is empty.
         id: scope
+        if: github.event_name == 'pull_request'
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: node scripts/ci/change-scope.mjs "$BASE_SHA" "$HEAD_SHA"
       - run: pnpm install --frozen-lockfile
       - name: Check commit messages
