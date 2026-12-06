@@ -7,8 +7,8 @@
  *
  *   CAPTURES_DB_TEST=1 pnpm exec jest __tests__/integration
  *
- * with POSTGRES_URL / POSTGRES_URL_NON_POOLING / LOCAL_NEON_PROXY_PORT
- * pointing at a throwaway local database (docs/local-database.md). Each run
+ * with POSTGRES_URL and POSTGRES_URL_NON_POOLING (both required, both local)
+ * and LOCAL_NEON_PROXY_PORT pointing at a throwaway local database (docs/local-database.md). Each run
  * uses a fresh random user id and deletes its rows afterwards. Only the model
  * is replaced; everything else, including the lock, is the real code.
  */
@@ -66,10 +66,18 @@ jest.mock('@/lib/logger', () => ({
   logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() },
 }));
 
-const url = process.env.POSTGRES_URL_NON_POOLING ?? process.env.POSTGRES_URL;
+/*
+ * Both variables must be set and local: `withClient` connects through one
+ * and the app's pool through the other, so one local and one remote would
+ * split the test across two databases and write to the remote one.
+ */
+const pooled = process.env.POSTGRES_URL;
+const url = process.env.POSTGRES_URL_NON_POOLING;
 const enabled =
   process.env.CAPTURES_DB_TEST === '1' &&
+  pooled !== undefined &&
   url !== undefined &&
+  isLocalConnectionString(pooled) &&
   isLocalConnectionString(url);
 const describeDb = enabled ? describe : describe.skip;
 
