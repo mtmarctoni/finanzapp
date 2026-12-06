@@ -46,7 +46,7 @@ fuerte, Cripto, Perfil). Sign-in is restricted to the names in
 ## Stack
 
 Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, Radix UI
-primitives, Recharts and Chart.js, NextAuth.js 4 (GitHub OAuth plus a
+primitives, Chart.js, NextAuth.js 4 (GitHub OAuth plus a
 development Credentials provider), PostgreSQL on Neon through
 `@vercel/postgres`, the Vercel AI SDK, and Upstash Redis for rate limiting
 (in-memory fallback when unset).
