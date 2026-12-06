@@ -13,7 +13,7 @@ What it does today is listed in [README.md](README.md#what-it-does-today).
 ## Stack
 
 - Next.js 16 with the App Router, React 19, TypeScript
-- Tailwind CSS 4 and Radix UI primitives; Recharts and Chart.js for charts
+- Tailwind CSS 4 and Radix UI primitives; Chart.js for charts
 - PostgreSQL on Neon, accessed through `@vercel/postgres`; schema and
   migrations in `db/`
 - NextAuth.js 4: GitHub OAuth, plus a development Credentials provider for
