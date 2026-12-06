@@ -13,7 +13,7 @@
  */
 import { neonConfig } from '@neondatabase/serverless';
 
-import { isLocalConnectionString } from '@/lib/db-host';
+import { isLocalConnectionString } from '@/lib/db-host.mjs';
 
 const DEFAULT_PROXY_PORT = '4444';
 
