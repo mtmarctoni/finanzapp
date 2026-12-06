@@ -2,6 +2,7 @@ import { type Session } from 'next-auth';
 
 import type { Entry } from './definitions';
 
+import { COUNTED_ENTRY_SQL } from '@/lib/captures/origen';
 import { mergeCategoryOptions } from '@/lib/categories';
 import { getPool } from '@/lib/db';
 
@@ -40,6 +41,7 @@ export async function getSummaryStats(
     // (nullable). When month is omitted, the date predicate is no-op.
     const whereSql = `
       WHERE user_id = $1
+        AND ${COUNTED_ENTRY_SQL}
         AND ($2::text IS NULL
              OR date_trunc('month', fecha) =
                 date_trunc('month', $2::date))
@@ -84,6 +86,7 @@ export async function getSummaryStats(
            FROM finance_entries
           WHERE fecha >= NOW() - INTERVAL '6 months'
             AND user_id = $1
+            AND ${COUNTED_ENTRY_SQL}
           GROUP BY date_trunc('month', fecha)
           ORDER BY month DESC
           LIMIT 6`,

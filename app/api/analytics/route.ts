@@ -3,6 +3,7 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';
+import { COUNTED_ENTRY_SQL } from '@/lib/captures/origen';
 import { getPool } from '@/lib/db';
 import { escapeLikePattern } from '@/lib/utils';
 
@@ -46,7 +47,7 @@ export async function GET(request: NextRequest) {
     const pool = getPool();
 
     const queryParams: string[] = [session.user.id];
-    const whereClauses: string[] = [`user_id = $1`];
+    const whereClauses: string[] = [`user_id = $1`, COUNTED_ENTRY_SQL];
     let paramIndex = 2;
 
     if (search) {
@@ -284,16 +285,13 @@ export async function GET(request: NextRequest) {
           COUNT(*) as count
         FROM finance_entries
         ${whereClause}
-          -- A capture saved without its euro amount waits at 0 for review;
-          -- it is not a 0 € purchase, so it stays out of min/avg/count.
-          AND cantidad <> 0
         GROUP BY que, tipo, accion`,
         queryParams,
       ),
       pool.query(
         `SELECT DISTINCT EXTRACT(YEAR FROM fecha) as year
         FROM finance_entries
-        WHERE user_id = $1
+        WHERE user_id = $1 AND ${COUNTED_ENTRY_SQL}
         ORDER BY year DESC`,
         [session.user.id],
       ),

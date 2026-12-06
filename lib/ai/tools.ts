@@ -3,6 +3,8 @@ import { tool } from 'ai';
 import { v4 as uuidv4 } from 'uuid';
 import { z } from 'zod';
 
+import { PENDING_ORIGEN_PATTERN } from '@/lib/captures/origen';
+
 /**
  * Helper function to execute database operations with proper connection management.
  * Ensures client is always closed, even if connection fails.
@@ -136,6 +138,7 @@ export function getRecentEntriesTool(userId: string) {
               SELECT id, fecha, tipo, accion, que, plataforma_pago, cantidad, detalle1, detalle2
               FROM finance_entries
               WHERE user_id = ${userId} AND accion = ${input.accion}
+                AND (cantidad <> 0 OR COALESCE(origen, '') NOT LIKE ${PENDING_ORIGEN_PATTERN})
               ORDER BY fecha DESC
               LIMIT ${input.limit}
             `;
@@ -144,6 +147,7 @@ export function getRecentEntriesTool(userId: string) {
               SELECT id, fecha, tipo, accion, que, plataforma_pago, cantidad, detalle1, detalle2
               FROM finance_entries
               WHERE user_id = ${userId}
+                AND (cantidad <> 0 OR COALESCE(origen, '') NOT LIKE ${PENDING_ORIGEN_PATTERN})
               ORDER BY fecha DESC
               LIMIT ${input.limit}
             `;
@@ -197,6 +201,7 @@ export function getSpendingByCategoryTool(userId: string) {
             FROM finance_entries
             WHERE user_id = ${userId}
               AND accion = 'Gasto'
+              AND (cantidad <> 0 OR COALESCE(origen, '') NOT LIKE ${PENDING_ORIGEN_PATTERN})
               AND fecha >= ${input.from}::timestamptz
               AND fecha <= ${input.to}::timestamptz
             GROUP BY tipo
@@ -253,6 +258,7 @@ export function getTotalByPeriodTool(userId: string) {
             SELECT accion, SUM(cantidad) as total, COUNT(*) as count
             FROM finance_entries
             WHERE user_id = ${userId}
+              AND (cantidad <> 0 OR COALESCE(origen, '') NOT LIKE ${PENDING_ORIGEN_PATTERN})
               AND fecha >= ${input.from}::timestamptz
               AND fecha <= ${input.to}::timestamptz
             GROUP BY accion
