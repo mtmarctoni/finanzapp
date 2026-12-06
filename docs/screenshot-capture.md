@@ -183,6 +183,24 @@ fields into the stored instant (`components/entry-date.ts`):
   when the owner saves it, and then its instant changes only if they changed
   its date or time.
 
+## Known limits
+
+Both are rare and left as they are for now.
+
+- **The missing hour on the spring clock-change night.** On the last Sunday
+  of March, Madrid's clocks jump from 02:00 to 03:00, so 02:00 to 02:59 does
+  not exist that night. A time typed in that hour in the edit form is saved
+  as another hour without a warning: 02:30 on 29 March 2026 is stored as
+  01:30 UTC, which the form then shows as 03:30.
+- **Receipt times when the owner is outside Spain.** The in-app receipt
+  route fills the form's date and time in Madrid time: the time printed on
+  the receipt, or Madrid's "now" when none was read. The form saves its
+  fields in the browser's zone. In a browser outside Madrid's zone the saved
+  instant is off by the difference: a receipt read at 22:30 UTC in winter is
+  prefilled as 23:30 on that day, and a UTC browser saves 23:30 UTC instead of
+  22:30 UTC. Manual entries are not affected; they use the browser's zone
+  throughout.
+
 ## Deliberately left out
 
 - **Direct bank connections** (PSD2 aggregators, scraping): accounts,
