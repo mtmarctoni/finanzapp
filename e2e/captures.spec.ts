@@ -42,30 +42,61 @@ test.describe('Capture review list', () => {
 
   let id: string;
   let que: string;
+  let userId: string;
+  const created: string[] = [];
+
+  /** A capture as `/api/v1/captures` stores one waiting for review. */
+  async function insertCapture(values: {
+    que: string;
+    cantidad: number;
+    detalle2: string | null;
+    origen: string;
+  }): Promise<string> {
+    const entryId = randomUUID();
+    created.push(entryId);
+    await withDb(async (client) => {
+      await client.query(
+        `INSERT INTO finance_entries (
+           id, fecha, tipo, accion, que, plataforma_pago, cantidad,
+           detalle2, quien, user_id, content_hash, origen, confianza
+         ) VALUES ($1, NOW(), 'Supermercado', 'Gasto', $2, 'Revolut', $3,
+           $4, 'Yo', $5, $6, $7, 0.55)`,
+        [
+          entryId,
+          values.que,
+          values.cantidad,
+          values.detalle2,
+          userId,
+          randomBytes(32).toString('hex'),
+          values.origen,
+        ],
+      );
+    });
+    return entryId;
+  }
 
   test.beforeEach(async ({ page }) => {
     await signInAsTestUser(page);
     const session = (await (
       await page.request.get('/api/auth/session')
     ).json()) as { user: { id: string } };
+    userId = session.user.id;
 
-    id = randomUUID();
     que = `Captura E2E ${randomBytes(4).toString('hex')}`;
-    await withDb(async (client) => {
-      await client.query(
-        `INSERT INTO finance_entries (
-           id, fecha, tipo, accion, que, plataforma_pago, cantidad,
-           detalle2, quien, user_id, content_hash, origen, confianza
-         ) VALUES ($1, NOW(), 'Supermercado', 'Gasto', $2, 'Revolut', 12.34,
-           'Sin convertir: 12,34 USD', 'Yo', $3, $4, 'captura_revisar', 0.55)`,
-        [id, que, session.user.id, randomBytes(32).toString('hex')],
-      );
+    // Low confidence and a possible duplicate.
+    id = await insertCapture({
+      que,
+      cantidad: 12.34,
+      detalle2: null,
+      origen: 'captura_revisar:cd',
     });
   });
 
   test.afterEach(async () => {
     await withDb(async (client) => {
-      await client.query('DELETE FROM finance_entries WHERE id = $1', [id]);
+      await client.query('DELETE FROM finance_entries WHERE id = ANY($1)', [
+        created.splice(0),
+      ]);
     });
   });
 
@@ -89,7 +120,9 @@ test.describe('Capture review list', () => {
       has: page.getByRole('heading', { name: 'Por revisar' }),
     });
     await expect(pending.getByText(que)).toBeVisible();
-    await expect(pending.getByText('Sin convertir: 12,34 USD')).toBeVisible();
+    // Each stored reason, in plain Spanish.
+    await expect(pending.getByText('Lectura poco segura')).toBeVisible();
+    await expect(pending.getByText('Posible duplicado')).toBeVisible();
 
     // Nothing may overflow sideways at phone width.
     const overflow = await page.evaluate(
@@ -142,5 +175,52 @@ test.describe('Capture review list', () => {
       has: page.getByRole('heading', { name: 'Recientes' }),
     });
     await expect(recent.getByText(que)).toBeVisible();
+  });
+
+  test('a capture without euros shows its real amount and confirms only after an edit', async ({
+    page,
+  }) => {
+    const yen = `Yen E2E ${randomBytes(4).toString('hex')}`;
+    const yenId = await insertCapture({
+      que: yen,
+      cantidad: 0,
+      detalle2: 'Importe original: 1.500,00 JPY',
+      origen: 'captura_revisar:m',
+    });
+
+    await page.goto('/records/captures');
+    const pending = page.locator('section', {
+      has: page.getByRole('heading', { name: 'Por revisar' }),
+    });
+    const row = pending.getByRole('listitem').filter({ hasText: yen });
+    await expect(row.getByText('1.500,00 JPY')).toBeVisible();
+    await expect(row.getByText('Importe en otra moneda')).toBeVisible();
+    await expect(row.getByText(/Se guardó sin importe en euros/)).toBeVisible();
+    await expect(
+      row.getByRole('button', { name: `Confirmar ${yen}` }),
+    ).toBeDisabled();
+
+    await row.getByRole('link', { name: `Editar ${yen}` }).click();
+    await expect(page).toHaveURL(
+      new RegExp(`/edit/${yenId}\\?volver=capturas$`),
+    );
+    await page.locator('input[name="cantidad"]').fill('9.3');
+    await page.getByRole('button', { name: /Guardar|Actualizar/ }).click();
+    await expect(page).toHaveURL(/\/records\/captures$/);
+
+    const recent = page.locator('section', {
+      has: page.getByRole('heading', { name: 'Recientes' }),
+    });
+    await expect(recent.getByText(yen)).toBeVisible();
+    const stored = await withDb(
+      async (client) =>
+        (
+          await client.query(
+            'SELECT cantidad, origen FROM finance_entries WHERE id = $1',
+            [yenId],
+          )
+        ).rows,
+    );
+    expect(stored).toEqual([{ cantidad: '9.3', origen: 'captura' }]);
   });
 });
