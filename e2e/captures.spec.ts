@@ -120,9 +120,11 @@ test.describe('Capture review list', () => {
       has: page.getByRole('heading', { name: 'Por revisar' }),
     });
     await expect(pending.getByText(que)).toBeVisible();
-    // Each stored reason, in plain Spanish.
-    await expect(pending.getByText('Lectura poco segura')).toBeVisible();
-    await expect(pending.getByText('Posible duplicado')).toBeVisible();
+    // Each stored reason, in plain Spanish, on this capture's own row:
+    // other pending captures may carry the same reasons.
+    const row = pending.getByRole('listitem').filter({ hasText: que });
+    await expect(row.getByText('Lectura poco segura')).toBeVisible();
+    await expect(row.getByText('Posible duplicado')).toBeVisible();
 
     // Nothing may overflow sideways at phone width.
     const overflow = await page.evaluate(
