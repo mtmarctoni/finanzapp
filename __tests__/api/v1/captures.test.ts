@@ -570,7 +570,7 @@ describe('POST /api/v1/captures: saving rules', () => {
       );
     });
 
-    it('looks for duplicates with the half that will be stored', async () => {
+    it('looks for duplicates with the whole payment, not the stored half', async () => {
       onSharedAccount();
       readAs({ ...FACTS, cantidad: 40, cantidad_eur: 40 });
       similarMock.mockResolvedValue({
@@ -579,7 +579,7 @@ describe('POST /api/v1/captures: saving rules', () => {
       });
       const { body } = await send();
       expect(similarMock).toHaveBeenCalledWith(
-        expect.objectContaining({ cantidad: 20 }),
+        expect.objectContaining({ cantidad: 40 }),
         'user-1',
         'Gasto',
         LOCKED_DB,

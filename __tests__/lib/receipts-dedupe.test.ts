@@ -77,6 +77,33 @@ describe('looksLikeSameReceipt', () => {
     ).toBe(true);
   });
 
+  it('reads an entry on the shared account as twice its stored half', () => {
+    expect(
+      looksLikeSameReceipt(
+        CANDIDATE,
+        entry({ cantidad: 21.6, plataforma_pago: 'Joyntlanda' }),
+      ),
+    ).toBe(true);
+    expect(
+      looksLikeSameReceipt(
+        CANDIDATE,
+        entry({ cantidad: 21.6, detalle1: 'Cena joyntlanda' }),
+      ),
+    ).toBe(true);
+  });
+
+  it('does not take a half on another platform for the whole payment', () => {
+    expect(looksLikeSameReceipt(CANDIDATE, entry({ cantidad: 21.6 }))).toBe(
+      false,
+    );
+  });
+
+  it('accepts the amount as the driver returns it, a string', () => {
+    expect(
+      looksLikeSameReceipt(CANDIDATE, entry({ cantidad: '43.20' as never })),
+    ).toBe(true);
+  });
+
   it('rejects a different amount at the same shop', () => {
     expect(looksLikeSameReceipt(CANDIDATE, entry({ cantidad: 18.55 }))).toBe(
       false,
@@ -175,6 +202,8 @@ describe('findSimilarReceiptEntry', () => {
     await findSimilarReceiptEntry(CANDIDATE, 'user-1');
     const [sql, params] = query.mock.calls[0] ?? [];
     expect(sql).toContain('ABS(cantidad - $4::numeric) <= $5::numeric');
+    // A stored half on the shared account is also a candidate.
+    expect(sql).toContain('ABS(cantidad * 2 - $4::numeric) <= $5::numeric');
     expect(sql).not.toMatch(/LIMIT/i);
     expect(params?.[3]).toBe(43.2);
     expect(params?.[4]).toBeCloseTo(0.011);

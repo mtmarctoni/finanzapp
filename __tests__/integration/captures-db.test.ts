@@ -249,6 +249,45 @@ describeDb('captures on a real database', () => {
     expect(outcome.review).toContain('duplicado');
   }, 20_000);
 
+  // The shared account stores only the owner's half, so the same payment can
+  // sit in the ledger as 21,60 € on one side and 43,20 € on the other.
+  it('flags a payment already typed by hand as a half on the shared account', async () => {
+    await insertEntryRows([
+      {
+        fecha: '2026-12-06T09:00:00Z',
+        que: 'Mercadona',
+        cantidad: 21.6,
+        plataforma_pago: 'Joyntlanda',
+      },
+    ]);
+    readAs(FACTS);
+    const outcome = await processCapture({
+      userId: USER,
+      image: image('typed-half'),
+      now: NOW,
+    });
+    expect(outcome.status).toBe('needs_review');
+    if (outcome.status !== 'needs_review') return;
+    expect(outcome.review).toContain('duplicado');
+  });
+
+  it('flags a shared-account capture of a payment already stored in full', async () => {
+    await insertEntryRows([
+      { fecha: '2026-12-06T09:00:00Z', que: 'Mercadona', cantidad: 43.2 },
+    ]);
+    readAs({ ...FACTS, detalle1: 'Cena joyntlanda' });
+    const outcome = await processCapture({
+      userId: USER,
+      image: image('shared-capture'),
+      now: NOW,
+    });
+    expect(outcome.status).toBe('needs_review');
+    if (outcome.status !== 'needs_review') return;
+    expect(outcome.review).toEqual(['compartido', 'duplicado']);
+    const saved = (await rows()).find((row) => row.id === outcome.entry.id);
+    expect(Number(saved?.cantidad)).toBe(21.6);
+  });
+
   it('answers duplicate for the same image sent twice at once', async () => {
     readAs(FACTS);
     const same = image('same');
