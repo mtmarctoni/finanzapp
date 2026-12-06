@@ -77,9 +77,16 @@ const PNG = Buffer.from([
 const HTML = Buffer.from('<!doctype html><script>alert(1)</script>');
 
 const FACTS = {
+  documento: 'recibo',
+  movimiento_destacado: false,
   fecha: '2026-09-20',
+  hora: '',
   cantidad: 43.2,
+  moneda: 'EUR',
+  cantidad_eur: 43.2,
   comercio: 'Mercadona',
+  direccion: 'gasto',
+  banco: '',
   tipo: 'Supermercado',
   plataforma_pago: 'Visa',
   detalle1: 'Leche y pan',
@@ -286,7 +293,7 @@ describe('POST /api/ai/parse-receipt', () => {
     expect(parts[1]?.image).toMatch(/^data:image\/png;base64,/);
   });
 
-  it('returns prefilled form data with the action fixed to Gasto', async () => {
+  it('returns prefilled form data with the action defaulting to Gasto', async () => {
     const res = await POST(multipartRequest(withImage()));
     const body = await res.json();
 
@@ -303,6 +310,46 @@ describe('POST /api/ai/parse-receipt', () => {
     });
     expect(body.receipt.confianza).toBe(0.92);
     expect(body.receipt.contentHash).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('prefills a refund on a bank screen as Ingreso', async () => {
+    succeedWith({
+      ...FACTS,
+      documento: 'movimiento',
+      direccion: 'ingreso',
+      comercio: 'Zalando',
+    });
+    const body = await (await POST(multipartRequest(withImage()))).json();
+    expect(body.parsedData.accion).toBe('Ingreso');
+    expect(similarMock).toHaveBeenCalledWith(
+      expect.anything(),
+      'user-1',
+      'Ingreso',
+    );
+  });
+
+  it('uses the euro charge of a foreign-currency payment', async () => {
+    succeedWith({ ...FACTS, cantidad: 12, moneda: 'USD', cantidad_eur: 11.05 });
+    const body = await (await POST(multipartRequest(withImage()))).json();
+    expect(body.parsedData.cantidad).toBe(11.05);
+  });
+
+  it('refuses to pick a movement from a list with none highlighted', async () => {
+    succeedWith({ ...FACTS, documento: 'lista', movimiento_destacado: false });
+    const res = await POST(multipartRequest(withImage()));
+    const body = await res.json();
+    expect(res.status).toBe(422);
+    expect(body.field).toBe('documento');
+    expect(resolveMock).not.toHaveBeenCalled();
+  });
+
+  it('falls back to today in Madrid when no date is readable', async () => {
+    succeedWith({ ...FACTS, fecha: '' });
+    const body = await (await POST(multipartRequest(withImage()))).json();
+    const madrid = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Europe/Madrid',
+    }).format(new Date());
+    expect(body.parsedData.fecha).toBe(madrid);
   });
 
   it('flags a low-confidence read for review without failing', async () => {
@@ -374,6 +421,7 @@ describe('POST /api/ai/parse-receipt', () => {
     expect(similarMock).toHaveBeenCalledWith(
       expect.objectContaining({ comercio: 'Mercadona', cantidad: 43.2 }),
       'user-1',
+      'Gasto',
     );
   });
 

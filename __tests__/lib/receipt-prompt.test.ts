@@ -1,54 +1,79 @@
-import { RECEIPT_PARSE_SYSTEM_PROMPT } from '@/lib/ai/prompts';
+import { buildReceiptParseSystemPrompt } from '@/lib/ai/prompts';
 import { STANDARD_CATEGORIES } from '@/lib/categories';
 
-describe('RECEIPT_PARSE_SYSTEM_PROMPT', () => {
+const PROMPT = buildReceiptParseSystemPrompt('2026-12-06', '2026-12-05');
+
+describe('buildReceiptParseSystemPrompt', () => {
   it('tells the model the exact date format it must return', () => {
-    expect(RECEIPT_PARSE_SYSTEM_PROMPT).toContain('YYYY-MM-DD');
+    expect(PROMPT).toContain('YYYY-MM-DD');
   });
 
-  it('grounds relative dates in today', () => {
-    expect(RECEIPT_PARSE_SYSTEM_PROMPT).toContain(
-      new Date().toISOString().split('T')[0] ?? '',
-    );
+  it('grounds "Hoy" and "Ayer" in the dates it is given', () => {
+    expect(PROMPT).toContain('"Hoy" es 2026-12-06');
+    expect(PROMPT).toContain('"Ayer" es 2026-12-05');
+  });
+
+  // The old prompt was a module-level constant, so a long-lived server kept
+  // telling the model the day it had started. Two calls with two dates must
+  // produce two prompts.
+  it('is built per call, not frozen at module load', () => {
+    const later = buildReceiptParseSystemPrompt('2027-01-02', '2027-01-01');
+    expect(later).toContain('2027-01-02');
+    expect(later).not.toContain('2026-12-06');
   });
 
   it('names every field the schema requires', () => {
     for (const field of [
-      'fecha',
-      'cantidad',
+      'documento',
+      'movimiento_destacado',
       'comercio',
-      'tipo',
+      'cantidad',
+      'moneda',
+      'cantidad_eur',
+      'fecha',
+      'hora',
+      'direccion',
+      'banco',
       'plataforma_pago',
+      'tipo',
       'detalle1',
       'confianza',
     ]) {
-      expect(RECEIPT_PARSE_SYSTEM_PROMPT).toContain(field);
+      expect(PROMPT).toContain(field);
     }
   });
 
   it('lists every standard category so the answer is normalizable', () => {
     for (const category of STANDARD_CATEGORIES) {
-      expect(RECEIPT_PARSE_SYSTEM_PROMPT).toContain(category);
+      expect(PROMPT).toContain(category);
     }
   });
 
   it('forbids inventing a category outside the list', () => {
-    expect(RECEIPT_PARSE_SYSTEM_PROMPT).toContain('No inventes categorías');
+    expect(PROMPT).toContain('No inventes categorías');
+  });
+
+  it('forbids converting currencies', () => {
+    expect(PROMPT).toContain('NUNCA calcules un cambio de divisa');
+  });
+
+  it('tells the model not to pick a movement from an unhighlighted list', () => {
+    expect(PROMPT).toContain('no elijas ninguno');
   });
 
   it('has no unresolved template placeholder', () => {
-    expect(RECEIPT_PARSE_SYSTEM_PROMPT).not.toContain('${');
+    expect(PROMPT).not.toContain('${');
   });
 
-  it('never asks for accion, which the route fixes to Gasto', () => {
-    expect(RECEIPT_PARSE_SYSTEM_PROMPT).not.toContain('accion');
+  it('asks for a direction, never for the ledger accion', () => {
+    expect(PROMPT).not.toContain('accion');
   });
 
   it('renders the field code spans instead of closing the literal', () => {
     // A raw backtick inside the template literal would truncate the string
     // and break compilation, so every code span must be escaped as \`field\`.
-    for (const field of ['cantidad', 'detalle1', 'confianza']) {
-      expect(RECEIPT_PARSE_SYSTEM_PROMPT).toContain(`\`${field}\``);
+    for (const field of ['cantidad', 'detalle1', 'documento']) {
+      expect(PROMPT).toContain(`\`${field}\``);
     }
   });
 });

@@ -1,11 +1,7 @@
-import { generateObject } from 'ai';
 import { type NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
-import { z } from 'zod';
 
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';
-import { raceFreeProviders } from '@/lib/ai/fallback';
-import { RECEIPT_PARSE_SYSTEM_PROMPT } from '@/lib/ai/prompts';
 import { checkRateLimit, getRateLimitHeaders } from '@/lib/ai/rate-limit';
 import { logger } from '@/lib/logger';
 import { recordMerchantSeen } from '@/lib/merchants/repo';
@@ -14,46 +10,13 @@ import {
   findSimilarReceiptEntry,
   type ReceiptCandidate,
 } from '@/lib/receipts/dedupe';
-import {
-  ReceiptImageError,
-  toDataUrl,
-  validateImageUpload,
-} from '@/lib/receipts/image';
+import { readPaymentImage } from '@/lib/receipts/extract';
+import { ReceiptImageError, validateImageUpload } from '@/lib/receipts/image';
+import { madridClock, madridToday } from '@/lib/receipts/madrid-date';
 import { resolveMerchantClassification } from '@/lib/receipts/resolve';
 
-/**
- * The facts read off a receipt image. Nothing else: no category decision, no
- * `accion` (a receipt is an expense), no `que` (the merchant name is that).
- *
- * `cantidad` is `nonnegative` rather than `positive` so that an unreadable
- * total comes back as a *successful read of a zero* and the route can answer
- * with a field-level error, instead of every model throwing and the whole
- * request degrading to `503`.
- */
-export const receiptFactsSchema = z.object({
-  fecha: z.string().describe('Fecha de la compra en formato YYYY-MM-DD'),
-  cantidad: z
-    .number()
-    .nonnegative()
-    .describe('Importe total pagado, siempre positivo (12.5)'),
-  comercio: z.string().describe('Nombre del comercio tal como aparece'),
-  tipo: z
-    .string()
-    .describe(
-      'Categoría de gasto propuesta, de la lista del prompt. El servidor la normaliza y la memoria del usuario tiene prioridad.',
-    ),
-  plataforma_pago: z
-    .string()
-    .describe('Método de pago impreso; cadena vacía si no aparece'),
-  detalle1: z
-    .string()
-    .describe('Descripción corta de lo comprado; cadena vacía si no se lee'),
-  confianza: z
-    .number()
-    .min(0)
-    .max(1)
-    .describe('Confianza entre 0 y 1 en la lectura del importe'),
-});
+/** Vision reads take 7 to 20 s; see the same setting on /api/v1/captures. */
+export const maxDuration = 60;
 
 /** Images cost more than text, so the budget is tighter than parse-for-form. */
 const RATE_LIMIT_CONFIG = { maxRequests: 3, windowMs: 60 * 1000 };
@@ -146,41 +109,13 @@ export async function POST(request: NextRequest) {
     bytes: image.byteLength,
   });
 
-  const freeResult = await raceFreeProviders(
-    async (model) => {
-      const result = await generateObject({
-        model,
-        schema: receiptFactsSchema,
-        system: RECEIPT_PARSE_SYSTEM_PROMPT,
-        messages: [
-          {
-            role: 'user',
-            content: [
-              {
-                type: 'text',
-                text: 'Extrae los datos de este recibo.',
-              },
-              {
-                type: 'image',
-                image: toDataUrl(image),
-                mediaType: image.mediaType,
-              },
-            ],
-          },
-        ],
-        maxRetries: 1,
-      });
-
-      return {
-        result: { facts: result.object },
-        usage: {
-          inputTokens: result.usage.inputTokens ?? 0,
-          outputTokens: result.usage.outputTokens ?? 0,
-        },
-      };
-    },
-    { endpoint: '/api/ai/parse-receipt', visionOnly: true },
-  );
+  // The same reader the screenshot capture endpoint uses, so a bank-app
+  // screen dropped into the quick-add sheet is understood just as well.
+  const now = new Date();
+  const freeResult = await readPaymentImage(image, {
+    endpoint: '/api/ai/parse-receipt',
+    now,
+  });
 
   if (!freeResult.success) {
     logger.warn(`[Parse Receipt] All vision models failed ${requestId}`, {
@@ -198,11 +133,31 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const facts = freeResult.result.facts;
+  const facts = freeResult.facts;
+
+  // A list of several movements with none singled out names no purchase:
+  // prefilling one of them would be a guess.
+  if (facts.documento === 'lista' && !facts.destacado) {
+    return NextResponse.json(
+      {
+        success: false,
+        field: 'documento',
+        error: 'La imagen muestra varios movimientos.',
+        message:
+          'Abre el movimiento concreto en tu banco y haz la captura de esa pantalla.',
+      },
+      { status: 422, headers },
+    );
+  }
+
+  // In a foreign currency the euro charge is the amount, when the screen
+  // shows it. Otherwise the form gets the shown amount and the user corrects
+  // it: the form is a prefill, and nothing here converts currencies.
+  const cantidad = facts.cantidadEur ?? facts.cantidad;
 
   // A successful read is not a usable read. An unreadable total must never
   // reach the form, where it would be saved as a 0 expense.
-  if (!Number.isFinite(facts.cantidad) || facts.cantidad <= 0) {
+  if (!Number.isFinite(cantidad) || cantidad <= 0) {
     return NextResponse.json(
       {
         success: false,
@@ -215,7 +170,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const comercio = facts.comercio.trim();
+  const comercio = facts.comercio;
   if (!comercio) {
     return NextResponse.json(
       {
@@ -229,21 +184,21 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const now = new Date();
-  const fecha = /^\d{4}-\d{2}-\d{2}$/.test(facts.fecha.trim())
-    ? facts.fecha.trim()
-    : now.toISOString().split('T')[0];
+  // "Today" and the fallback clock are Madrid's, not the server's UTC.
+  const fecha = facts.fecha ?? madridToday(now);
+  const clock = madridClock(now);
+  const accion = facts.direccion === 'ingreso' ? 'Ingreso' : 'Gasto';
 
   const candidate: ReceiptCandidate = {
     fecha,
-    hora: now.getHours(),
-    minuto: now.getMinutes(),
+    hora: clock.hora,
+    minuto: clock.minuto,
     comercio,
-    cantidad: facts.cantidad,
-    plataforma_pago: facts.plataforma_pago.trim(),
+    cantidad,
+    plataforma_pago: facts.plataforma_pago,
   };
 
-  const similar = await findSimilarReceiptEntry(candidate, userId);
+  const similar = await findSimilarReceiptEntry(candidate, userId, accion);
   if (similar) {
     logger.info(`[Parse Receipt] Similar duplicate ${requestId}`, {
       userId,
@@ -287,7 +242,7 @@ export async function POST(request: NextRequest) {
     });
   }
 
-  const confianza = Math.min(1, Math.max(0, facts.confianza));
+  const confianza = facts.confianza;
 
   logger.info(`[Parse Receipt Success] ${requestId}`, {
     userId,
@@ -304,10 +259,10 @@ export async function POST(request: NextRequest) {
       contentHash: image.contentHash,
       parsedData: {
         fecha,
-        hora: now.getHours(),
-        minuto: now.getMinutes(),
+        hora: clock.hora,
+        minuto: clock.minuto,
         tipo: classification.tipo,
-        accion: 'Gasto',
+        accion,
         que: comercio,
         // Placeholder only. The column is NOT NULL and the form requires a
         // value, so the prefill cannot stay empty — but the truth is reported
@@ -316,8 +271,8 @@ export async function POST(request: NextRequest) {
         // must fall through to the placeholder. The rule does not ask for
         // `??` here because the operand is a plain, non-nullable `string`.
         plataforma_pago: classification.plataforma_pago || 'Efectivo',
-        cantidad: facts.cantidad,
-        detalle1: facts.detalle1.trim(),
+        cantidad,
+        detalle1: facts.detalle1,
         detalle2: '',
         merchant_id: merchantId ?? undefined,
       },

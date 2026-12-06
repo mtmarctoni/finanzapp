@@ -163,9 +163,17 @@ describe('findSimilarReceiptEntry', () => {
     await findSimilarReceiptEntry(CANDIDATE, 'user-1');
     const [sql, params] = query.mock.calls[0] ?? [];
     expect(sql).toContain('user_id = $1');
-    expect(sql).toContain("accion = 'Gasto'");
+    expect(sql).toContain('accion = $3');
+    expect(params?.[2]).toBe('Gasto');
     expect(sql).toContain("INTERVAL '1 day'");
     // Noon UTC anchors the window on the local calendar date.
     expect(params?.[1]).toBe('2026-09-26T12:00:00.000Z');
+  });
+
+  it('compares a refund only with other incoming money', async () => {
+    const query = mockRead([]);
+    await findSimilarReceiptEntry(CANDIDATE, 'user-1', 'Ingreso');
+    const [, params] = query.mock.calls[0] ?? [];
+    expect(params?.[2]).toBe('Ingreso');
   });
 });
