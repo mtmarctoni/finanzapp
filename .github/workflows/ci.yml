@@ -67,14 +67,14 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    # Every run resets the one shared CI database, so e2e runs from different
-    # refs must not overlap. Queue them instead of cancelling a run mid-reset.
-    concurrency:
-      group: e2e-db
-      cancel-in-progress: false
+    # Each run gets its own throwaway database: the db and neon-proxy services
+    # from docker-compose.yml, started on this runner and gone with it. Runs
+    # therefore never share state, need no queue, and need no secrets.
+    permissions:
+      contents: read
     env:
-      POSTGRES_URL: ${{ secrets.CI_POSTGRES_URL }}
-      POSTGRES_URL_NON_POOLING: ${{ secrets.CI_POSTGRES_URL_NON_POOLING }}
+      POSTGRES_URL: postgres://finanzapp:finanzapp_dev@localhost:5432/finanzapp
+      POSTGRES_URL_NON_POOLING: postgres://finanzapp:finanzapp_dev@localhost:5432/finanzapp
       NEXTAUTH_URL: http://localhost:3000
       NEXTAUTH_SECRET: ci-test-secret-do-not-use-in-production
       DEV_CREDENTIALS: '[{"id":"f7a8b9c0-1e2f-3d45-6a7b-1234567890cd","email":"test@example.com","password":"password123","name":"Test User"}]'
@@ -89,14 +89,10 @@ jobs:
             exit 1
           fi
 
-      - name: Validate database configuration
-        run: |
-          if [ -z "$POSTGRES_URL" ] || [ -z "$POSTGRES_URL_NON_POOLING" ]; then
-            echo '::error::CI database URLs are missing. Dependabot runs require Dependabot secrets with the same names as the Actions secrets.'
-            exit 1
-          fi
-
       - uses: actions/checkout@v5
+        with:
+          # Nothing later in the job pushes, so keep the token off the disk.
+          persist-credentials: false
 
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
 
@@ -111,16 +107,15 @@ jobs:
       - name: Install Playwright browsers
         run: pnpm exec playwright install --with-deps chromium firefox webkit
 
-      # Rebuild the shared CI database from scratch on every run: drop every
-      # table, then apply all migrations. A migration from an unmerged or
-      # edited branch therefore never outlives the run that applied it. The
-      # e2e-db concurrency group above keeps runs from overlapping. ci-reset
-      # only runs when CI=true and GITHUB_ACTIONS=true (both set by Actions).
-      - name: Rebuild database schema
-        run: pnpm tsx scripts/db/cli.ts ci-reset --allow-remote
+      # docker compose up --wait: returns once db passes its healthcheck.
+      - name: Start database
+        run: pnpm db:start
+
+      - name: Apply migrations
+        run: pnpm db:migrate
 
       - name: Seed test data
-        run: pnpm tsx scripts/reset-test-user-data.ts --allow-remote
+        run: pnpm reset:test
 
       - name: Run e2e tests
         run: pnpm test:e2e
