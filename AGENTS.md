@@ -13,7 +13,7 @@ This document provides an overview of the agents or automated processes used in 
 - **Configuration**:
   - Requires a PostgreSQL database connection.
   - Environment variables:
-    - `DATABASE_URL`: Connection string for the database.
+    - `POSTGRES_URL`: Connection string for the database (read by `@vercel/postgres`).
 - **Dependencies**:
   - `tsx` for executing TypeScript scripts.
   - `uuid` for generating unique identifiers.
@@ -26,7 +26,7 @@ This document provides an overview of the agents or automated processes used in 
 - **Configuration**:
   - Requires a PostgreSQL database connection.
   - Environment variables:
-    - `DATABASE_URL`: Connection string for the database.
+    - `POSTGRES_URL`: Connection string for the database (read by `@vercel/postgres`).
 - **Dependencies**:
   - `tsx` for executing TypeScript scripts.
 - **Logs/Monitoring**: Outputs logs to the terminal during execution.
@@ -36,9 +36,11 @@ This document provides an overview of the agents or automated processes used in 
 - **Purpose**: Runs end-to-end tests to ensure application functionality.
 - **Trigger**: Manually triggered using the `test:e2e` or `test:e2e:ui` scripts.
 - **Configuration**:
-  - Requires a running development server.
+  - Playwright starts `pnpm dev` itself (`webServer` in `playwright.config.ts`),
+    or reuses a server already running on port 3000 outside CI.
   - Environment variables:
-    - `NEXTAUTH_URL`: URL of the running application.
+    - `NEXTAUTH_URL`: Base URL for the tests (defaults to `http://localhost:3000`).
+    - `DEV_CREDENTIALS` and `ALLOWED_USERS`: the test user the specs sign in as.
 - **Dependencies**:
   - `@playwright/test` for browser automation.
 - **Logs/Monitoring**: Generates test reports and logs in the `playwright-report/` directory.
