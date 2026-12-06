@@ -2,11 +2,12 @@ import {
   captureOrigen,
   parseOrigen,
   PENDING_ORIGEN_PATTERN,
-  REVIEW_LABELS,
+  REVIEW_REASONS,
+  reviewLabel,
   type ReviewReason,
 } from '@/lib/captures/origen';
 
-const ALL = Object.keys(REVIEW_LABELS) as ReviewReason[];
+const ALL: ReviewReason[] = REVIEW_REASONS;
 
 describe('captureOrigen', () => {
   it('is a plain captura with nothing to review', () => {
@@ -81,5 +82,27 @@ describe('PENDING_ORIGEN_PATTERN', () => {
     expect(like(captureOrigen(['fecha']), PENDING_ORIGEN_PATTERN)).toBe(true);
     expect(like('captura', PENDING_ORIGEN_PATTERN)).toBe(false);
     expect(like('capturaXrevisar', PENDING_ORIGEN_PATTERN)).toBe(false);
+  });
+});
+
+describe('reviewLabel', () => {
+  const plain = { sinEuros: false, mitad: false };
+
+  it('says whether the euro amount is missing or needs checking', () => {
+    expect(reviewLabel('moneda', { ...plain, sinEuros: true })).toBe(
+      'Falta el importe en euros',
+    );
+    expect(reviewLabel('moneda', plain)).toBe('Comprueba el importe en euros');
+  });
+
+  it('says whether the half was stored or the account is in doubt', () => {
+    expect(reviewLabel('compartido', { ...plain, mitad: true })).toBe(
+      'Cuenta compartida: mitad',
+    );
+    expect(reviewLabel('compartido', plain)).toBe('¿Cuenta compartida?');
+  });
+
+  it('has a label for every reason', () => {
+    for (const reason of ALL) expect(reviewLabel(reason, plain)).toBeTruthy();
   });
 });

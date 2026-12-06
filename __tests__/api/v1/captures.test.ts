@@ -549,12 +549,23 @@ describe('POST /api/v1/captures: saving rules', () => {
     expect(insertMock).toHaveBeenCalledTimes(1);
   });
 
-  it('never converts currencies: a foreign charge uses the euros on screen', async () => {
+  it('never converts currencies: a foreign charge uses the euros on screen, flagged', async () => {
     readAs({ ...FACTS, moneda: 'USD', cantidad: 12, cantidad_eur: 11.05 });
     const { body } = await send();
-    expect(body.status).toBe('saved');
+    expect(body.status).toBe('needs_review');
+    expect(body.review).toEqual(['moneda']);
+    expect(body.message).toContain('comprueba el importe en euros');
     expect(body.entry.cantidad).toBe(11.05);
     expect(body.entry.detalle2).toBe('Importe original: 12,00 USD');
+  });
+
+  it('flags a euro read whose euro amounts disagree', async () => {
+    readAs({ ...FACTS, moneda: 'EUR', cantidad: 23.8, cantidad_eur: 21.95 });
+    const { body } = await send();
+    expect(body.status).toBe('needs_review');
+    expect(body.review).toEqual(['moneda']);
+    expect(body.entry.cantidad).toBe(23.8);
+    expect(body.entry.origen).toBe('captura_revisar:m');
   });
 
   it('does not save the same image twice', async () => {

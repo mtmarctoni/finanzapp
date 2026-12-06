@@ -13,6 +13,7 @@ const FACTS: NormalizedFacts = {
   moneda: 'EUR',
   monedaLeida: 'EUR',
   cantidadEur: 43.2,
+  otroImporteEur: null,
   fecha: '2026-12-06',
   hora: '14:32',
   direccion: 'gasto',
@@ -99,16 +100,28 @@ describe('decideCapture: saved for review', () => {
     ]);
   });
 
-  it('uses the euro charge of a foreign payment and keeps the original as a note', () => {
+  it('uses the euro charge of a foreign payment, keeps the original and flags it', () => {
     const decision = save({
       divisa: 'foreign',
       moneda: 'USD',
       cantidad: 12,
       cantidadEur: 11.05,
     });
-    expect(decision.review).toEqual([]);
+    // Nothing proves the euro figure was on screen; confirming is one tap.
+    expect(decision.review).toEqual(['moneda']);
     expect(decision.draft.cantidad).toBe(11.05);
     expect(decision.draft.detalle2).toBe('Importe original: 12,00 USD');
+  });
+
+  it('flags a euro read with a second, different euro amount', () => {
+    const decision = save({
+      cantidad: 23.8,
+      cantidadEur: 23.8,
+      otroImporteEur: 21.95,
+    });
+    expect(decision.review).toEqual(['moneda']);
+    expect(decision.draft.cantidad).toBe(23.8);
+    expect(decision.draft.detalle2).toBe('Otro importe leído: 21,95 EUR');
   });
 
   it('saves a foreign amount with no euro charge at 0 €, keeping the original', () => {
@@ -223,7 +236,7 @@ describe('decideCapture: amount limits', () => {
         cantidad: 1600,
         cantidadEur: 1480,
       }).review,
-    ).toEqual(['importe_alto']);
+    ).toEqual(['moneda', 'importe_alto']);
   });
 
   it('does not flag a large number in a small currency it did not convert', () => {

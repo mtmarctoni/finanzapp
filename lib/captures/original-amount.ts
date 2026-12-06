@@ -29,6 +29,14 @@ export function originalNote(amount: number, currency: string): string {
   return `${PREFIX}${formatOriginal(amount, currency)}`;
 }
 
+/**
+ * A euro read that also showed a different euro figure: the stored amount is
+ * the main one, and the other is kept here so the owner can pick.
+ */
+export function otherEuroNote(amount: number): string {
+  return `Otro importe leído: ${formatOriginal(amount, 'EUR')}`;
+}
+
 /** "1.500,00 JPY" from a note this module wrote; `null` for anything else. */
 export function readOriginal(note: string | null | undefined): string | null {
   const value = note?.trim();

@@ -1,5 +1,9 @@
 import type { ReviewReason } from '@/lib/captures/origen';
-import { formatOriginal, originalNote } from '@/lib/captures/original-amount';
+import {
+  formatOriginal,
+  originalNote,
+  otherEuroNote,
+} from '@/lib/captures/original-amount';
 import type { NormalizedFacts } from '@/lib/receipts/extract';
 import { daysBetween, madridWallTimeToIso } from '@/lib/receipts/madrid-date';
 
@@ -17,8 +21,10 @@ import { daysBetween, madridWallTimeToIso } from '@/lib/receipts/madrid-date';
  *    is shaky in a way that could put a wrong number in the ledger:
  *    - the model's confidence is below `CONFIDENT`;
  *    - it is a list where one movement was highlighted (the model chose);
- *    - the amount is in another currency and no euro charge is on screen,
- *      or no currency was read at all (never assumed to be euros);
+ *    - the amount is in another currency, whether or not a euro charge was
+ *      read (`moneda`); no currency was read at all, never assumed to be
+ *      euros (`sin_moneda`); or a euro read came with a second, different
+ *      euro amount (`moneda`);
  *    - the date is missing, in the future, or older than `MAX_AGE_DAYS`;
  *    - the document label or the direction was not recognised, or the
  *      printed sign contradicts the direction;
@@ -112,16 +118,26 @@ export function decideCapture(
   if (facts.documentoDudoso) review.push('documento');
   if (facts.direccionDudosa) review.push('direccion');
 
-  // Euros are the ledger's unit and nothing here converts currencies. A
-  // foreign charge with its euro amount on screen is saved in euros. Without
-  // one, the entry is saved with 0 € and the shown amount only in the note:
-  // a placeholder in `cantidad` would be summed as euros until reviewed. An
-  // amount with no recognisable currency is treated the same way.
+  // Euros are the ledger's unit and nothing here converts currencies.
+  // - In euros, the shown amount is stored. A second, different euro amount
+  //   on the same read is the clearest sign a foreign amount was labelled
+  //   EUR, so it is flagged and the other figure kept in the note.
+  // - In another currency, the euro amount read off the screen is stored
+  //   and the original kept in the note. It is always flagged: nothing
+  //   proves the euro figure was on screen rather than worked out by the
+  //   model, and confirming it is one tap.
+  // - With no euro amount, or no recognisable currency, the entry is saved
+  //   with 0 € and the shown amount only in the note: a placeholder in
+  //   `cantidad` would be summed as euros until reviewed.
   let cantidad: number;
   let detalle2 = '';
   let original: string | null = null;
   if (facts.divisa === 'eur') {
     cantidad = facts.cantidadEur ?? facts.cantidad;
+    if (facts.otroImporteEur !== null) {
+      review.push('moneda');
+      detalle2 = otherEuroNote(facts.otroImporteEur);
+    }
   } else {
     const currency = facts.moneda || facts.monedaLeida;
     if (facts.cantidad > 0) {
@@ -130,6 +146,7 @@ export function decideCapture(
     }
     if (facts.divisa === 'foreign' && facts.cantidadEur !== null) {
       cantidad = facts.cantidadEur;
+      review.push('moneda');
     } else {
       cantidad = 0;
       review.push(facts.divisa === 'foreign' ? 'moneda' : 'sin_moneda');
