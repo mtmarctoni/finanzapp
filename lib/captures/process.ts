@@ -9,7 +9,7 @@ import {
 } from '@/lib/captures/messages';
 import { captureOrigen, type ReviewReason } from '@/lib/captures/origen';
 import { matchPaymentPlatform } from '@/lib/captures/platform';
-import { listPaymentPlatforms } from '@/lib/captures/repo';
+import { listPaymentPlatforms, withCaptureLock } from '@/lib/captures/repo';
 import { insertEntry, isUniqueViolation } from '@/lib/entries/repo';
 import { logger } from '@/lib/logger';
 import { recordMerchantSeen } from '@/lib/merchants/repo';
@@ -34,9 +34,10 @@ import { shouldSplitTransaction } from '@/lib/utils';
  * 3. Apply the saving rules (`decideCapture`). Unreadable: nothing saved.
  * 4. Resolve category and platform. On the shared account only the owner's
  *    half is kept, as the form does.
- * 5. Ask the database for a similar entry (same shop, stored amount, day):
- *    if one exists the new entry is still saved, but marked for review.
- * 6. Remember the merchant, insert.
+ * 5. Remember the merchant.
+ * 6. Under the user's capture lock, ask the database for a similar entry
+ *    (same shop, stored amount, day) and insert. A similar entry does not
+ *    stop the save; it marks the new one for review.
  *
  * The image itself is never stored; only its SHA-256 goes into
  * `content_hash`, which is what makes step 1 work.
@@ -185,23 +186,6 @@ export async function processCapture(input: {
     }
   }
 
-  // Asked with the amount that will be stored, so a split payment is
-  // compared with other stored halves.
-  const clock = madridClock(now);
-  const similar = await findSimilarReceiptEntry(
-    {
-      fecha: draft.dia,
-      hora: clock.hora,
-      minuto: clock.minuto,
-      comercio: draft.que,
-      cantidad,
-      plataforma_pago,
-    },
-    userId,
-    draft.accion,
-  );
-  if (similar) review.push('duplicado');
-
   let merchantId = classification.merchantId;
   try {
     const seen = await recordMerchantSeen(
@@ -217,28 +201,53 @@ export async function processCapture(input: {
     });
   }
 
-  const origen = captureOrigen(review);
-
+  // The similar-entry check and the insert run under this user's capture
+  // lock, so two different screenshots of one payment arriving together are
+  // checked one after the other: the second sees the first and is flagged.
+  // The check uses the amount that will be stored, so a split payment is
+  // compared with other stored halves.
+  const clock = madridClock(now);
   let id: string;
+  let origen: string;
   try {
-    id = await insertEntry(
-      {
-        fecha: draft.fecha,
-        tipo: classification.tipo,
-        accion: draft.accion,
-        que: draft.que,
-        plataforma_pago,
-        cantidad,
-        detalle1: draft.detalle1,
-        detalle2,
-        quien: 'Yo',
-        merchant_id: merchantId ?? undefined,
-        content_hash: image.contentHash,
-        origen,
-        confianza: draft.confianza,
-      },
-      userId,
-    );
+    ({ id, origen } = await withCaptureLock(userId, async (db) => {
+      const similar = await findSimilarReceiptEntry(
+        {
+          fecha: draft.dia,
+          hora: clock.hora,
+          minuto: clock.minuto,
+          comercio: draft.que,
+          cantidad,
+          plataforma_pago,
+        },
+        userId,
+        draft.accion,
+        db,
+      );
+      if (similar) review.push('duplicado');
+
+      const stored = captureOrigen(review);
+      const entryId = await insertEntry(
+        {
+          fecha: draft.fecha,
+          tipo: classification.tipo,
+          accion: draft.accion,
+          que: draft.que,
+          plataforma_pago,
+          cantidad,
+          detalle1: draft.detalle1,
+          detalle2,
+          quien: 'Yo',
+          merchant_id: merchantId ?? undefined,
+          content_hash: image.contentHash,
+          origen: stored,
+          confianza: draft.confianza,
+        },
+        userId,
+        db,
+      );
+      return { id: entryId, origen: stored };
+    }));
   } catch (error) {
     // The same image sent twice at once: the unique index on
     // (user_id, content_hash) let exactly one of them in.

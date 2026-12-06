@@ -11,7 +11,7 @@ const mockedCreateClient = createClient as jest.MockedFunction<
   typeof createClient
 >;
 
-const sql = jest.fn();
+const query = jest.fn();
 const connect = jest.fn();
 const end = jest.fn();
 
@@ -26,29 +26,28 @@ const BASE: EntryInput = {
   quien: 'Yo',
 };
 
-function lastCall(): [TemplateStringsArray, ...unknown[]] {
-  const call = sql.mock.calls.at(-1) ?? [];
-  return call as [TemplateStringsArray, ...unknown[]];
+function lastCall(): [string, ...unknown[]] {
+  const [text, params] = (query.mock.calls.at(-1) ?? []) as [string, unknown[]];
+  return [text, ...params];
 }
 
 beforeEach(() => {
   jest.clearAllMocks();
   mockedCreateClient.mockReturnValue({
     connect,
-    sql,
-    query: jest.fn(),
+    query,
     end,
   } as unknown as ReturnType<typeof createClient>);
   connect.mockResolvedValue(undefined);
   end.mockResolvedValue(undefined);
-  sql.mockResolvedValue({ rows: [], rowCount: 1 });
+  query.mockResolvedValue({ rows: [], rowCount: 1 });
 });
 
 describe('insertEntry provenance', () => {
   it('stores manual defaults when nothing is known about a receipt', async () => {
     await insertEntry(BASE, 'user-1');
-    const [strings, ...values] = lastCall();
-    expect(strings.join(' ')).toContain('origen');
+    const [text, ...values] = lastCall();
+    expect(text).toContain('origen');
     expect(values).toContain('manual');
     expect(values).toContain('user-1');
   });
@@ -64,8 +63,7 @@ describe('insertEntry provenance', () => {
       },
       'user-1',
     );
-    const [strings, ...values] = lastCall();
-    const sqlText = strings.join(' ');
+    const [sqlText, ...values] = lastCall();
     expect(sqlText).toContain('merchant_id');
     expect(sqlText).toContain('content_hash');
     expect(sqlText).toContain('confianza');
@@ -80,5 +78,12 @@ describe('insertEntry provenance', () => {
     const [, ...values] = lastCall();
     expect(values).toContain(null);
     expect(values).not.toContain('');
+  });
+
+  it('runs inside the caller transaction when given its client', async () => {
+    const tx = { query: jest.fn().mockResolvedValue({ rows: [] }) };
+    await expect(insertEntry(BASE, 'user-1', tx)).resolves.toBe('entry-id');
+    expect(tx.query).toHaveBeenCalledTimes(1);
+    expect(mockedCreateClient).not.toHaveBeenCalled();
   });
 });

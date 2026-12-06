@@ -1,4 +1,4 @@
-import { withPool } from '@/lib/db';
+import { withPool, type Queryable } from '@/lib/db';
 import { normalizeMerchantName } from '@/lib/merchants/normalize';
 
 /**
@@ -142,13 +142,15 @@ export async function findSimilarReceiptEntry(
   candidate: ReceiptCandidate,
   userId: string,
   accion: 'Gasto' | 'Ingreso' = 'Gasto',
+  /** Run inside the caller's transaction (see `withCaptureLock`). */
+  db?: Queryable,
 ): Promise<{ entry: ExistingEntrySummary; score: number } | null> {
   // Noon UTC centres the window on the candidate's local calendar date, so
   // the two-day span is symmetric around it regardless of the server's offset.
   const anchor = `${candidate.fecha}T12:00:00.000Z`;
 
-  const rows = await withPool(async (pool) => {
-    const result = await pool.query(
+  const select = async (executor: Queryable) => {
+    const result = await executor.query(
       `SELECT ${SUMMARY_COLUMNS}
          FROM finance_entries
         WHERE user_id = $1
@@ -160,7 +162,8 @@ export async function findSimilarReceiptEntry(
       [userId, anchor, accion],
     );
     return result.rows as ExistingEntrySummary[];
-  });
+  };
+  const rows = db ? await select(db) : await withPool(select);
 
   let best: { entry: ExistingEntrySummary; score: number } | null = null;
 
