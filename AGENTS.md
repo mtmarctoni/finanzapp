@@ -42,15 +42,20 @@ This document provides an overview of the agents or automated processes used in 
 - **Configuration**:
   - Playwright starts `pnpm dev` itself (`webServer` in `playwright.config.ts`),
     or reuses a server already running on port 3000 outside CI.
-  - In CI, the `e2e-tests` job starts its own throwaway database on the runner
-    from `docker-compose.yml` (`pnpm db:start`, `db:migrate`, `reset:test`),
-    so it needs no database secrets. See `docs/local-database.md#ci`.
+  - In CI it serves the production build instead (`pnpm start` after the e2e
+    job's `pnpm build`), against a throwaway database the job starts on the
+    runner from `docker-compose.yml`, so it needs no database secrets. See
+    `docs/local-database.md#ci`. The job sets `VERCEL_ENV=preview`, because a
+    production build only offers the test sign-in on a preview deployment.
+  - A change that only touches documentation skips the browser tests; see
+    `scripts/ci/change-scope.mjs`.
   - Environment variables:
     - `NEXTAUTH_URL`: Base URL for the tests (defaults to `http://localhost:3000`).
     - `DEV_CREDENTIALS` and `ALLOWED_USERS`: the test user the specs sign in as.
 - **Dependencies**:
   - `@playwright/test` for browser automation.
 - **Logs/Monitoring**: Generates test reports and logs in the `playwright-report/` directory.
+  CI uploads it with `test-results/` as the `playwright-report` artifact of the run.
 
 ---
 

@@ -140,9 +140,15 @@ values, how to write a migration and the one-time production baseline.
   goes to `playwright-report/`.
 - **CI** (`.github/workflows/ci.yml`) runs on every pull request and push to
   `main`: commitlint, formatting, audit, `test:ci`, depcruise, knip, typecheck,
-  lint, unit tests and a production build, then the e2e suite against a
-  throwaway local database started on the runner (see
-  [docs/local-database.md](docs/local-database.md#ci)).
+  lint, unit tests and a production build, then the e2e suite. The e2e job
+  starts a throwaway local database on the runner (see
+  [docs/local-database.md](docs/local-database.md#ci)), builds the app and runs
+  the tests against that production build; the Playwright report of each run is
+  kept as an artifact for 7 days.
+- **Documentation-only changes** (Markdown files, `docs/`, `LICENSE`) run only
+  the secret scan, commitlint, formatting and the audit. The other checks and
+  the browser tests are skipped; `scripts/ci/change-scope.mjs` decides, and
+  runs everything when it cannot tell.
 
 ## Deployment
 
