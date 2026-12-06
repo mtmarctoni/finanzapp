@@ -31,7 +31,8 @@ export type ReviewReason =
   | 'fecha'
   | 'lista'
   | 'documento'
-  | 'direccion';
+  | 'direccion'
+  | 'importe_alto';
 
 /** One letter each; never reuse a letter for a different reason. */
 const CODES: Record<ReviewReason, string> = {
@@ -43,6 +44,7 @@ const CODES: Record<ReviewReason, string> = {
   lista: 'l',
   documento: 'k',
   direccion: 'r',
+  importe_alto: 'a',
 };
 
 const BY_CODE = new Map(
@@ -59,6 +61,7 @@ export const REVIEW_LABELS: Record<ReviewReason, string> = {
   lista: 'Elegido de una lista',
   documento: 'Tipo de captura dudoso',
   direccion: 'Gasto o ingreso dudoso',
+  importe_alto: 'Importe alto',
 };
 
 /** The `origen` to store for a capture with these review reasons. */

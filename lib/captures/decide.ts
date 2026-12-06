@@ -21,7 +21,10 @@ import { daysBetween, madridWallTimeToIso } from '@/lib/receipts/madrid-date';
  *      or no currency was read at all (never assumed to be euros);
  *    - the date is missing, in the future, or older than `MAX_AGE_DAYS`;
  *    - the document label or the direction was not recognised, or the
- *      printed sign contradicts the direction.
+ *      printed sign contradicts the direction;
+ *    - the euro amount is above `LARGE_EUROS`.
+ *    An amount above `MAX_EUROS` (or `MAX_FOREIGN` in another currency) is
+ *    refused as unreadable instead.
  *    A possible duplicate is the remaining review reason, added by the
  *    caller after it has asked the database.
  */
@@ -35,8 +38,23 @@ const CONFIDENT = 0.7;
  */
 const MAX_AGE_DAYS = 60;
 
+/** Above this a screenshot payment is unusual enough to need a look. */
+const LARGE_EUROS = 1000;
+
+/**
+ * Hard caps: an amount above these is a misread (a reference number, an
+ * account balance), not a payment, and nothing is saved. The foreign cap is
+ * in units of whatever currency was shown, so it allows yen and forints.
+ */
+const MAX_EUROS = 50_000;
+const MAX_FOREIGN = 10_000_000;
+
 export type UnreadableReason =
-  'no_es_pago' | 'varios_movimientos' | 'sin_importe' | 'sin_comercio';
+  | 'no_es_pago'
+  | 'varios_movimientos'
+  | 'sin_importe'
+  | 'importe_imposible'
+  | 'sin_comercio';
 
 interface CaptureDraft {
   /** Instant to store: Madrid wall time when the screen shows a time, else the date at UTC midnight. */
@@ -71,6 +89,16 @@ export function decideCapture(
   if (facts.cantidad <= 0 && facts.cantidadEur === null) {
     return { kind: 'unreadable', reason: 'sin_importe' };
   }
+  if (
+    !Number.isFinite(facts.cantidad) ||
+    (facts.cantidadEur !== null && !Number.isFinite(facts.cantidadEur)) ||
+    (facts.cantidadEur ?? 0) > MAX_EUROS ||
+    (facts.divisa === 'eur'
+      ? facts.cantidad > MAX_EUROS
+      : facts.cantidad > MAX_FOREIGN)
+  ) {
+    return { kind: 'unreadable', reason: 'importe_imposible' };
+  }
   if (!facts.comercio) {
     return { kind: 'unreadable', reason: 'sin_comercio' };
   }
@@ -104,6 +132,8 @@ export function decideCapture(
       review.push(facts.divisa === 'foreign' ? 'moneda' : 'sin_moneda');
     }
   }
+
+  if (cantidad > LARGE_EUROS) review.push('importe_alto');
 
   let dia = facts.fecha;
   if (dia === null) {

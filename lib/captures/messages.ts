@@ -71,6 +71,7 @@ const REVIEW_TEXT: Record<ReviewReason, string> = {
   lista: 'venía de una lista',
   documento: 'no sé qué tipo de captura es',
   direccion: 'no sé si es gasto o ingreso',
+  importe_alto: 'importe alto',
 };
 
 export function savedMessage(entry: Summary & { tipo: string }, today: string) {
@@ -97,6 +98,8 @@ const UNREADABLE_TEXT: Record<UnreadableReason, string> = {
     'La captura muestra varios movimientos y no sé cuál es. Abre el movimiento en tu banco y compártelo de nuevo, o añádelo a mano.',
   sin_importe:
     'No he podido leer el importe. No se ha guardado nada; añádelo a mano en FinanzApp.',
+  importe_imposible:
+    'El importe leído no parece el de un pago. No se ha guardado nada; añádelo a mano en FinanzApp.',
   sin_comercio:
     'No he podido leer el comercio. No se ha guardado nada; añádelo a mano en FinanzApp.',
 };

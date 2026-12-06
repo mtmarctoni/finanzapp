@@ -181,6 +181,75 @@ describe('decideCapture: what the reader did not recognise', () => {
   });
 });
 
+describe('decideCapture: amount limits', () => {
+  it('saves up to 1000 € without a flag', () => {
+    expect(save({ cantidad: 1000, cantidadEur: 1000 }).review).toEqual([]);
+  });
+
+  it('flags a payment above 1000 €', () => {
+    expect(save({ cantidad: 1500, cantidadEur: 1500 }).review).toEqual([
+      'importe_alto',
+    ]);
+  });
+
+  it('flags a foreign payment whose euro charge is above 1000 €', () => {
+    expect(
+      save({
+        divisa: 'foreign',
+        moneda: 'USD',
+        cantidad: 1600,
+        cantidadEur: 1480,
+      }).review,
+    ).toEqual(['importe_alto']);
+  });
+
+  it('does not flag a large number in a small currency it did not convert', () => {
+    expect(
+      save({
+        divisa: 'foreign',
+        moneda: 'JPY',
+        cantidad: 150_000,
+        cantidadEur: null,
+      }).review,
+    ).toEqual(['moneda']);
+  });
+
+  it.each([
+    ['euros above the cap', { cantidad: 50_000.01, cantidadEur: 50_000.01 }],
+    [
+      'a euro charge above the cap',
+      {
+        divisa: 'foreign' as const,
+        moneda: 'USD',
+        cantidad: 60_000,
+        cantidadEur: 55_000,
+      },
+    ],
+    [
+      'a foreign amount above its cap',
+      {
+        divisa: 'foreign' as const,
+        moneda: 'JPY',
+        cantidad: 10_000_001,
+        cantidadEur: null,
+      },
+    ],
+    ['an infinite amount', { cantidad: Infinity, cantidadEur: Infinity }],
+    ['a NaN amount', { cantidad: Number.NaN, cantidadEur: null }],
+  ])('refuses %s as unreadable', (_label, facts) => {
+    expect(decideCapture({ ...FACTS, ...facts }, TODAY)).toEqual({
+      kind: 'unreadable',
+      reason: 'importe_imposible',
+    });
+  });
+
+  it('saves exactly 50 000 € for review', () => {
+    expect(save({ cantidad: 50_000, cantidadEur: 50_000 }).review).toEqual([
+      'importe_alto',
+    ]);
+  });
+});
+
 describe('decideCapture: nothing saved', () => {
   it.each([
     [{ documento: 'otro' as const }, 'no_es_pago'],
