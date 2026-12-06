@@ -95,7 +95,7 @@ describe('CaptureList', () => {
     const confirm = screen.getByLabelText('Confirmar Starbucks');
     expect(confirm).toBeDisabled();
     expect(confirm).toHaveAccessibleDescription(
-      /Se guardó sin importe en euros. Usa Editar para añadirlo/,
+      /Se guardó sin importe en euros. Añádelo con Editar: al guardarlo, la captura queda confirmada/,
     );
     fireEvent.click(confirm);
     expect(confirmMock).not.toHaveBeenCalled();
