@@ -63,7 +63,7 @@ describe('capture messages', () => {
       reviewMessage({ ...ENTRY, mitadDe: 86.4 }, ['compartido'], TODAY),
     ).toContain('guardada la mitad');
     expect(reviewMessage(ENTRY, ['compartido'], TODAY)).toContain(
-      'puede ser de la cuenta compartida',
+      'puede ser de la cuenta compartida, guardado entero',
     );
   });
 

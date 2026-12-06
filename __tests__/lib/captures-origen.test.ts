@@ -97,9 +97,11 @@ describe('reviewLabel', () => {
 
   it('says whether the half was stored or the account is in doubt', () => {
     expect(reviewLabel('compartido', { ...plain, mitad: true })).toBe(
-      'Cuenta compartida: mitad',
+      'Cuenta compartida: guardada la mitad',
     );
-    expect(reviewLabel('compartido', plain)).toBe('¿Cuenta compartida?');
+    expect(reviewLabel('compartido', plain)).toBe(
+      '¿Cuenta compartida? Guardado entero',
+    );
   });
 
   it('has a label for every reason', () => {

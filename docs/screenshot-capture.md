@@ -75,8 +75,10 @@ notification:
 
 - `moneda`: "Falta el importe en euros" when the entry was stored at 0 €,
   "Comprueba el importe en euros" when a euro amount was stored.
-- `compartido`: "Cuenta compartida: mitad" when only the half was stored,
-  "¿Cuenta compartida?" when it was stored in full.
+- `compartido`: "Cuenta compartida: guardada la mitad" when it was stored
+  on the shared account (as its half), "¿Cuenta compartida? Guardado entero"
+  when it was stored in full under another platform that the shop's memory
+  disagrees with.
 
 Details:
 
@@ -109,16 +111,22 @@ Details:
   as its absolute value plus a minus sign. When the label is unknown the sign
   decides, else `Gasto`, and the capture is flagged either way. A refund is
   only compared with other incoming money when looking for duplicates.
-- **Shared account.** The same rule as the form (`shouldSplitTransaction`):
-  an expense whose platform is the shared account, or whose description names
-  it, stores half, exactly as the form stores it (the exact half, so an odd
-  number of cents opens in the form with the same total). The note and the
-  notification say "mitad de 40,00 €", and the duplicate check compares the
-  stored half. No bank screen prints the owner's label for the shared
-  account, and a bank read off the screen wins over the shop's memory, so the
-  two can disagree: memory says the shop is paid from the shared account and
-  the screen says "BBVA", or the reverse. Then nothing is halved; the entry
-  is stored in full, flagged `compartido`, and the owner decides in review.
+- **Shared account.** The same rule as the form (`shouldSplitTransaction`),
+  and the form's invariant: the stored platform decides the stored amount.
+  The form doubles the amount of every entry on the shared account for
+  display and halves it again on save, so such an entry must hold the half.
+  - Stored on the shared account (or with a description naming it): the half
+    is stored, exactly as the form stores it, with "mitad de 40,00 €" in the
+    note and the notification. Always flagged `compartido`.
+  - Stored under any other platform: the full amount.
+  - The duplicate check compares the stored amount.
+  - No bank screen prints the owner's label for the shared account, and the
+    platform read off the screen wins over the shop's memory, so the two can
+    disagree: memory says the shop is paid from the shared account and the
+    screen says "BBVA" (stored in full under BBVA), or the reverse (stored as
+    the half on the shared account). Either way the capture is flagged
+    `compartido`, worded by which way it went, and the owner can switch the
+    platform in the edit form, which then stores the right amount.
 - **Concurrent captures.** The duplicate check and the insert run in one
   transaction holding a per-user advisory lock, so two different screenshots
   of one payment sent together are checked one after the other and the
