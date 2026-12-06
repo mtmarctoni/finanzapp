@@ -33,7 +33,9 @@ export interface CaptureRow {
 /** Saved without its euro amount: it cannot be confirmed as it is. */
 const needsEuros = (row: CaptureRow) => !(Number(row.cantidad) > 0);
 
-type Busy = { id: string; action: 'confirm' | 'delete' } | null;
+type Action = 'confirm' | 'delete';
+/** The rows with a change in flight, each with its own action. */
+type Busy = Readonly<Partial<Record<string, Action>>>;
 
 /**
  * The review list for screenshot captures: entries waiting for review first,
@@ -48,13 +50,15 @@ export function CaptureList({
   recent: CaptureRow[];
 }) {
   const router = useRouter();
-  const [busy, setBusy] = useState<Busy>(null);
+  const [busy, setBusy] = useState<Busy>({});
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [, startTransition] = useTransition();
 
-  function run(id: string, action: 'confirm' | 'delete') {
-    setBusy({ id, action });
+  // Each row tracks its own change, so one finishing never re-enables or
+  // closes another row that is still saving.
+  function run(id: string, action: Action) {
+    setBusy((current) => ({ ...current, [id]: action }));
     setError(null);
     startTransition(async () => {
       try {
@@ -70,7 +74,7 @@ export function CaptureList({
           form.set('entryId', id);
           await deleteEntry(form);
         }
-        setConfirmingDelete(null);
+        setConfirmingDelete((current) => (current === id ? null : current));
         router.refresh();
         void refreshPendingCaptures();
       } catch {
@@ -78,7 +82,7 @@ export function CaptureList({
           'No se ha podido guardar el cambio. Revisa tu conexión e inténtalo otra vez.',
         );
       } finally {
-        setBusy(null);
+        setBusy(({ [id]: _done, ...rest }) => rest);
       }
     });
   }
@@ -170,7 +174,8 @@ function CaptureItem({
   onAskDelete: (id: string | null) => void;
   onDelete: (id: string) => void;
 }) {
-  const working = busy?.id === row.id;
+  const action = busy[row.id];
+  const working = action !== undefined;
   const asking = confirmingDelete === row.id;
   const subtitle = [row.tipo, row.plataforma_pago].filter(Boolean).join(' · ');
   const confidence =
@@ -286,7 +291,7 @@ function CaptureItem({
               onClick={() => onConfirm(row.id)}
             >
               <Check />
-              {working && busy.action === 'confirm' ? 'Guardando' : 'Confirmar'}
+              {action === 'confirm' ? 'Guardando' : 'Confirmar'}
             </Button>
           )}
           <Button

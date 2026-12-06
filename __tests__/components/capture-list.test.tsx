@@ -131,6 +131,48 @@ describe('CaptureList', () => {
     expect(refreshPendingCaptures).toHaveBeenCalled();
   });
 
+  it('keeps a row saving while another row finishes first', async () => {
+    const answers = new Map<string, (ok: boolean) => void>();
+    confirmMock.mockImplementation(
+      async (id: string) =>
+        new Promise<boolean>((resolve) => answers.set(id, resolve)),
+    );
+    const SECOND: CaptureRow = { ...PENDING, id: 'e-4', que: 'Taxi' };
+    render(<CaptureList pending={[PENDING, SECOND]} recent={[]} />);
+
+    fireEvent.click(screen.getByLabelText('Confirmar Uber'));
+    fireEvent.click(screen.getByLabelText('Confirmar Taxi'));
+    await waitFor(() => expect(answers.size).toBe(2));
+
+    answers.get('e-1')?.(true);
+    await waitFor(() =>
+      expect(screen.getByLabelText('Confirmar Uber')).toBeEnabled(),
+    );
+    const taxi = screen.getByLabelText('Confirmar Taxi');
+    expect(taxi).toBeDisabled();
+    expect(taxi).toHaveTextContent('Guardando');
+    expect(screen.getByLabelText('Eliminar Taxi')).toBeDisabled();
+
+    answers.get('e-4')?.(true);
+    await waitFor(() => expect(taxi).toBeEnabled());
+  });
+
+  it('keeps a delete question open when another row finishes', async () => {
+    let answer: (ok: boolean) => void = () => undefined;
+    confirmMock.mockImplementation(
+      async () => new Promise<boolean>((resolve) => (answer = resolve)),
+    );
+    render(<CaptureList pending={[PENDING]} recent={[RECENT]} />);
+
+    fireEvent.click(screen.getByLabelText('Confirmar Uber'));
+    fireEvent.click(screen.getByLabelText('Eliminar Mercadona'));
+    answer(true);
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    expect(
+      screen.getByRole('alertdialog', { name: '¿Eliminar Mercadona?' }),
+    ).toBeInTheDocument();
+  });
+
   it('links edit to the existing edit flow and back here', () => {
     render(<CaptureList pending={[PENDING]} recent={[]} />);
     expect(screen.getByLabelText('Editar Uber')).toHaveAttribute(
