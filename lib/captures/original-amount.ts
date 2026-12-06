@@ -33,6 +33,7 @@ export function originalNote(amount: number, currency: string): string {
 export function readOriginal(note: string | null | undefined): string | null {
   const value = note?.trim();
   if (!value?.startsWith(PREFIX)) return null;
-  const original = value.slice(PREFIX.length).trim();
+  // Other notes may follow, joined with " · ".
+  const original = value.slice(PREFIX.length).split(' · ')[0].trim();
   return /^\d[\d.]*,\d{2} \S/.test(original) ? original : null;
 }

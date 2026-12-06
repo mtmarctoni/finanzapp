@@ -447,6 +447,76 @@ describe('POST /api/v1/captures: saving rules', () => {
     expect(body.message).toContain('no sé si es gasto o ingreso');
   });
 
+  describe('shared account', () => {
+    function onSharedAccount() {
+      resolveMock.mockImplementation(async () => ({
+        tipo: 'Supermercado',
+        plataforma_pago: 'Joyntlanda',
+        source: 'memory',
+        merchantId: 'm-1',
+        trusted: true,
+      }));
+    }
+
+    it('stores the owner half, says so, and always asks for review', async () => {
+      onSharedAccount();
+      readAs({ ...FACTS, cantidad: 40, cantidad_eur: 40 });
+      const { body } = await send();
+      expect(body.status).toBe('needs_review');
+      expect(body.review).toEqual(['compartido']);
+      expect(body.entry).toMatchObject({
+        cantidad: 20,
+        plataforma_pago: 'Joyntlanda',
+        detalle2: 'mitad de 40,00 €',
+      });
+      expect(body.message).toContain('20,00 € (mitad de 40,00 €) en Mercadona');
+      expect(insertMock).toHaveBeenCalledWith(
+        expect.objectContaining({ cantidad: 20 }),
+        'user-1',
+      );
+    });
+
+    it('looks for duplicates with the half that will be stored', async () => {
+      onSharedAccount();
+      readAs({ ...FACTS, cantidad: 40, cantidad_eur: 40 });
+      similarMock.mockResolvedValue({
+        entry: { ...EXISTING, cantidad: 20 },
+        score: 1,
+      });
+      const { body } = await send();
+      expect(similarMock).toHaveBeenCalledWith(
+        expect.objectContaining({ cantidad: 20 }),
+        'user-1',
+        'Gasto',
+      );
+      expect(body.review).toEqual(['compartido', 'duplicado']);
+    });
+
+    it('applies when the description names the shared account', async () => {
+      readAs({ ...FACTS, detalle1: 'Cena joyntlanda', cantidad: 43.2 });
+      const { body } = await send();
+      expect(body.entry.cantidad).toBe(21.6);
+      expect(body.review).toEqual(['compartido']);
+    });
+
+    it('never splits incoming money', async () => {
+      onSharedAccount();
+      readAs({ ...FACTS, direccion: 'ingreso' });
+      const { body } = await send();
+      expect(body.entry.cantidad).toBe(43.2);
+      expect(body.review).toEqual([]);
+    });
+
+    it('keeps an unconverted shared payment at 0 € and flags both', async () => {
+      onSharedAccount();
+      readAs({ ...FACTS, moneda: 'USD', cantidad: 30, cantidad_eur: 0 });
+      const { body } = await send();
+      expect(body.entry.cantidad).toBe(0);
+      expect(body.entry.detalle2).toBe('Importe original: 30,00 USD');
+      expect(body.review).toEqual(['moneda', 'compartido']);
+    });
+  });
+
   it('saves a possible duplicate for review instead of dropping it', async () => {
     similarMock.mockResolvedValue({ entry: EXISTING, score: 1 });
     const { body } = await send();
