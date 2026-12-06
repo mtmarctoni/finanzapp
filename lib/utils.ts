@@ -70,9 +70,12 @@ export function escapeLikePattern(input: string): string {
  * - detalle1 contains 'joyntlanda' (case-insensitive)
  */
 /**
- * The owner's half of a shared total, as the finance form stores it: the
- * exact half, not rounded to cents, so reopening the entry in the form shows
- * the same total (the column is unbounded NUMERIC).
+ * The owner's half of a shared total, used by both the finance form and
+ * screenshot captures. The total is rounded to whole cents, then halved, so
+ * the result is a multiple of half a cent and is not rounded again: 12,51
+ * gives 6,255, and the form, which shows twice the stored half, reopens it as
+ * 12,51 (the column is unbounded NUMERIC). A total with more than two
+ * decimals is rounded to cents first, so its half is not exact.
  */
 export function halfOf(total: number): number {
   return Math.round(total * 100) / 200;
