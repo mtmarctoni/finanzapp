@@ -11,7 +11,7 @@
 const PREFIX = 'Importe original: ';
 
 /** Shown when the image had an amount but no currency the server knows. */
-export const UNKNOWN_CURRENCY = '(moneda no indicada)';
+const UNKNOWN_CURRENCY = '(moneda no indicada)';
 
 const NUMBER = new Intl.NumberFormat('es-ES', {
   minimumFractionDigits: 2,
