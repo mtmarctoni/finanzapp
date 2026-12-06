@@ -69,6 +69,15 @@ export function escapeLikePattern(input: string): string {
  * - plataforma_pago equals 'joyntlanda' (case-insensitive)
  * - detalle1 contains 'joyntlanda' (case-insensitive)
  */
+/**
+ * The owner's half of a shared total, as the finance form stores it: the
+ * exact half, not rounded to cents, so reopening the entry in the form shows
+ * the same total (the column is unbounded NUMERIC).
+ */
+export function halfOf(total: number): number {
+  return Math.round(total * 100) / 200;
+}
+
 export function shouldSplitTransaction(
   plataforma_pago: string,
   detalle1: string | null | undefined,

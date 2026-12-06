@@ -174,6 +174,7 @@ beforeEach(() => {
     source: 'model',
     merchantId: null,
     trusted: false,
+    plataforma_recordada: '',
   });
   // The real upsert returns the row it touched, and the route stores its id as
   // the entry's merchant_id. A default is required here: a mock resolving to
@@ -486,6 +487,7 @@ describe('POST /api/ai/parse-receipt', () => {
       source: 'model',
       merchantId: null,
       trusted: false,
+      plataforma_recordada: '',
     });
 
     const body = await (await POST(multipartRequest(withImage()))).json();
@@ -501,6 +503,7 @@ describe('POST /api/ai/parse-receipt', () => {
       source: 'memory',
       merchantId: 'm-9',
       trusted: true,
+      plataforma_recordada: '',
     });
     recordSeenMock.mockRejectedValue(new Error('db down'));
 
@@ -520,6 +523,7 @@ describe('POST /api/ai/parse-receipt', () => {
       source: 'model',
       merchantId: null,
       trusted: false,
+      plataforma_recordada: '',
     });
 
     const body = await (await POST(multipartRequest(withImage()))).json();

@@ -23,7 +23,7 @@ import type { GuardedImage } from '@/lib/receipts/image';
 import { madridClock, madridToday } from '@/lib/receipts/madrid-date';
 import { resolveMerchantClassification } from '@/lib/receipts/resolve';
 import { ensureCategory } from '@/lib/server-data';
-import { shouldSplitTransaction } from '@/lib/utils';
+import { halfOf, shouldSplitTransaction } from '@/lib/utils';
 
 /**
  * One screenshot in, at most one entry out. The order matters:
@@ -173,15 +173,28 @@ export async function processCapture(input: {
 
   // The form's shared-account rule: an expense on the shared account (or
   // naming it in the description) is split, and only the owner's half is
-  // stored. Always shown for review, because the rule is easy to miss.
+  // stored, exactly as the form would store it. Always shown for review,
+  // because the rule is easy to miss.
+  //
+  // No bank screen prints the owner's own label for the shared account, and
+  // a bank name read off the screen wins over the shop's memory, so the
+  // memory and the read can disagree. Then nothing is halved: the entry is
+  // stored in full and flagged, and the owner decides in review.
+  const splits = (platform: string) =>
+    shouldSplitTransaction(platform, draft.detalle1, draft.accion);
+  const remembered = classification.plataforma_recordada.trim();
+  const splitShown = splits(plataforma_pago);
+  const splitRemembered = remembered ? splits(remembered) : splitShown;
   let cantidad = draft.cantidad;
   let detalle2 = draft.detalle2;
   let total: number | undefined;
-  if (shouldSplitTransaction(plataforma_pago, draft.detalle1, draft.accion)) {
+  if (splitShown !== splitRemembered) {
+    review.push('compartido');
+  } else if (splitShown) {
     review.push('compartido');
     if (draft.cantidad > 0) {
       total = draft.cantidad;
-      cantidad = Number((draft.cantidad / 2).toFixed(2));
+      cantidad = halfOf(draft.cantidad);
       detalle2 = [detalle2, halfNote(total)].filter(Boolean).join(' · ');
     }
   }

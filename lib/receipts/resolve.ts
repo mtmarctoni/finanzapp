@@ -35,6 +35,12 @@ export interface ClassificationInput {
 export interface Classification {
   tipo: string;
   plataforma_pago: string;
+  /**
+   * The platform merchant memory holds for this shop, `''` when none. Kept
+   * apart from `plataforma_pago` so a caller can see when the read and the
+   * memory disagree.
+   */
+  plataforma_recordada: string;
   source: 'memory' | 'alias' | 'model' | 'seen_guess' | 'default';
   merchantId: string | null;
   trusted: boolean;
@@ -97,6 +103,7 @@ export async function resolveMerchantClassification(
     // empty string counts as "not printed on the receipt", so `||` and not
     // `??` is the operator we want here.
     plataforma_pago: printed || remembered || '',
+    plataforma_recordada: remembered,
     source,
     merchantId: merchant?.id ?? null,
     trusted,
