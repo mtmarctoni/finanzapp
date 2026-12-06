@@ -60,8 +60,8 @@ hooks/       client-side hooks
 lib/         server-side data access, repos, AI and API-key logic, client fetch wrappers
 config/      app constants and navigation
 types/       shared TypeScript types
-db/          schema.sql, init.sql and SQL migrations (db/ and db/migrations/)
-scripts/     database seed and reset scripts, CI helper tests (scripts/ci/)
+db/          SQL migrations (db/migrations/) and archived early scripts (db/archive/)
+scripts/     migration runner (scripts/db/), seed and reset scripts, CI helper tests (scripts/ci/)
 __tests__/   Jest unit and component tests
 e2e/         Playwright tests
 docs/        API reference and finished implementation plans
@@ -91,10 +91,13 @@ connection is read by `@vercel/postgres` from `POSTGRES_URL` (pooled) and
 
 ### Database
 
-The schema lives in `db/`. `db/init.sql` builds the base schema in one go (it
-is what CI uses); the crypto tables and later features come from the dated
-files in `db/` and `db/migrations/`. `pnpm seed:dev` adds sample data for the
-development user.
+The schema is defined only by the SQL files in `db/migrations/`, applied in
+order by the runner in `scripts/db/`. For everyday work use the local Docker
+database instead of the real one: `pnpm db:start`, then `pnpm db:reset` builds
+it from the migrations and seeds sample data for the dev sign-in user. The
+scripts refuse to change a non-local database unless `--allow-remote` is passed.
+See [docs/local-database.md](docs/local-database.md) for the `.env.local`
+values, how to write a migration and the one-time production baseline.
 
 ## Scripts
 
@@ -111,7 +114,10 @@ development user.
 | `test` / `test:watch`                | Jest                                                                    |
 | `test:ci`                            | Node tests for the CI workflow files (`scripts/ci/*.test.mjs`)          |
 | `test:e2e` / `test:e2e:ui`           | Playwright, headless / UI mode                                          |
-| `seed:dev`                           | Seed the development database (`scripts/seed-db.ts`)                    |
+| `db:start` / `db:stop`               | Start / stop the local Docker Postgres and its proxy                    |
+| `db:migrate` / `db:status`           | Apply pending migrations / list applied and pending ones                |
+| `db:seed` / `db:reset`               | Seed sample data / rebuild the local database and seed it               |
+| `db:baseline`                        | One-time: record existing migrations on a database built by hand        |
 | `reset:test`                         | Reset the test user's data (`scripts/reset-test-user-data.ts`)          |
 | `setup:hooks`                        | Point `core.hooksPath` at `.githooks`                                   |
 | `audit` / `audit:high` / `audit:all` | `pnpm audit` at critical / high / any level                             |
@@ -146,10 +152,10 @@ Vercel dashboard; there is no `vercel.json`).
   from the conventional commit messages. See [AGENTS.md](AGENTS.md) for the
   commit and merge rules.
 
-A `Dockerfile` and `docker-compose.yml` are also in the repo. They are not how
-the app is deployed and are not kept working: the Dockerfile expects Next.js
-standalone output, which `next.config.mjs` does not enable, and the compose file
-sets `DATABASE_URL`, which the app does not read.
+`docker-compose.yml` provides the local database (`db` and `neon-proxy`
+services, see above). Its `app` service and the `Dockerfile` are not how the
+app is deployed and are not kept working: the Dockerfile expects Next.js
+standalone output, which `next.config.mjs` does not enable.
 
 ## Docs
 
