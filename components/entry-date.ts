@@ -20,6 +20,12 @@ import { OWNER_TIME_ZONE } from '@/lib/utils';
  *
  * Every function takes the zone explicitly; nothing reads the process zone,
  * because the form is also rendered on the server, which runs in UTC.
+ *
+ * Opening an entry and saving it without touching the date or the time never
+ * changes its stored instant (`savedInstant`). Older entries were not all
+ * stored by these rules (the previous form stored a typed 00:00 as Madrid
+ * midnight, and a wall time inside the autumn clock change has two
+ * instants), so rebuilding them from the fields could move them.
  */
 
 export interface EntryDateFields {
@@ -135,4 +141,28 @@ export function entryInstant(
       );
   }
   return new Date(guess).toISOString();
+}
+
+/**
+ * The instant to save from the form. When editing, and the date and time
+ * shown are still the ones the entry opened with, the stored instant is
+ * written back exactly as it was; only a real change to the date or time
+ * computes a new one with `entryInstant`.
+ */
+export function savedInstant(
+  original: string | Date | undefined,
+  fields: EntryDateFields,
+  timeZone: string,
+): string {
+  if (original !== undefined) {
+    const opened = entryDateFields(original, timeZone);
+    if (
+      opened.fecha === fields.fecha &&
+      opened.hora === fields.hora &&
+      opened.minuto === fields.minuto
+    ) {
+      return new Date(original).toISOString();
+    }
+  }
+  return entryInstant(fields, timeZone);
 }
