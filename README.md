@@ -23,6 +23,10 @@ fuerte, Cripto, Perfil). Sign-in is restricted to the names in
   for duplicate detection and never stored. A category confirmed or corrected
   for a shop is remembered (`lib/merchants/`) and reused next time. The memory
   can be reviewed on `/user`.
+- **Screenshot capture from the iPhone**: an Apple Shortcut in the share sheet
+  sends a bank-app screenshot to `POST /api/v1/captures`, which reads it with a
+  free vision model and saves the entry; doubtful ones wait for review at
+  `/records/captures`. See [docs/screenshot-capture.md](docs/screenshot-capture.md).
 - **Recurring records** (`/recurring`): bills, salary and other repeating
   entries.
 - **Analytics** (`/analytics`): summary cards, trends, spending breakdown,
@@ -162,6 +166,8 @@ standalone output, which `next.config.mjs` does not enable.
 ## Docs
 
 - [docs/public-entry-api.md](docs/public-entry-api.md): the public entry API.
+- [docs/screenshot-capture.md](docs/screenshot-capture.md): saving bank
+  screenshots from the iPhone share sheet.
 - [AGENTS.md](AGENTS.md): commit convention, release versioning and the PR
   workflow.
 - [initial-context.md](initial-context.md): short project context for an agent

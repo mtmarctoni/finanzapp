@@ -4,6 +4,10 @@ This endpoint lets a third-party app create a normal finance entry in FinanzApp.
 
 It is designed for tools like `n8n`, `Zapier`, `Make`, custom scripts, or mobile shortcuts.
 
+To save an entry from a screenshot instead of from JSON, use
+`POST /api/v1/captures` with the same API key; see
+[screenshot-capture.md](screenshot-capture.md).
+
 ## Endpoint
 
 - Method: `POST`
