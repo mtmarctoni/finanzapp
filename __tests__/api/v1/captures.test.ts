@@ -400,16 +400,16 @@ describe('POST /api/v1/captures: saving rules', () => {
       { direccion: 'ingreso', cantidad: -43.2 },
       'direccion',
     ],
-  ])('saves %s as captura_revisar', async (_label, facts, reason) => {
+  ])('saves %s for review with its reason', async (_label, facts, reason) => {
     readAs({ ...FACTS, ...facts });
     const { res, body } = await send();
     expect(res.status).toBe(201);
     expect(body.status).toBe('needs_review');
     expect(body.review).toEqual([reason]);
-    expect(body.entry.origen).toBe('captura_revisar');
+    expect(body.entry.origen).toMatch(/^captura_revisar:[a-z]$/);
     expect(body.message).toMatch(/^Guardado para revisar/);
     expect(insertMock).toHaveBeenCalledWith(
-      expect.objectContaining({ origen: 'captura_revisar' }),
+      expect.objectContaining({ origen: body.entry.origen }),
       'user-1',
     );
   });

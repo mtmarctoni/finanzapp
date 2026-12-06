@@ -24,6 +24,8 @@ export interface CaptureRow {
   detalle1: string | null;
   detalle2: string | null;
   confianza: number | null;
+  /** Why it waits for review, in plain Spanish; empty when it does not. */
+  reasons: string[];
 }
 
 type Busy = { id: string; action: 'confirm' | 'delete' } | null;
@@ -194,11 +196,17 @@ function CaptureItem({
 
       {(pending || note) && (
         <p className="mt-2 flex flex-wrap gap-x-2 gap-y-1 pl-[52px] text-[12px] leading-[18px] text-subtle">
-          {pending && (
-            <span className="rounded-full bg-primary/15 px-2 font-semibold text-primary">
-              Por revisar
-            </span>
-          )}
+          {pending &&
+            (row.reasons.length > 0 ? row.reasons : ['Por revisar']).map(
+              (reason) => (
+                <span
+                  key={reason}
+                  className="rounded-full bg-primary/15 px-2 font-semibold text-primary"
+                >
+                  {reason}
+                </span>
+              ),
+            )}
           {pending && confidence !== null && (
             <span className="num">Confianza {confidence}%</span>
           )}

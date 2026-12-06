@@ -1,10 +1,4 @@
-import {
-  decideCapture,
-  ORIGEN_CAPTURA,
-  ORIGEN_CAPTURA_REVISAR,
-  type ReviewReason,
-  type UnreadableReason,
-} from '@/lib/captures/decide';
+import { decideCapture, type UnreadableReason } from '@/lib/captures/decide';
 import {
   duplicateMessage,
   reviewMessage,
@@ -12,6 +6,7 @@ import {
   UNAVAILABLE_MESSAGE,
   unreadableMessage,
 } from '@/lib/captures/messages';
+import { captureOrigen, type ReviewReason } from '@/lib/captures/origen';
 import { matchPaymentPlatform } from '@/lib/captures/platform';
 import { listPaymentPlatforms } from '@/lib/captures/repo';
 import { insertEntry, isUniqueViolation } from '@/lib/entries/repo';
@@ -57,7 +52,8 @@ interface SavedCapture {
   cantidad: number;
   detalle1: string;
   detalle2: string;
-  origen: typeof ORIGEN_CAPTURA | typeof ORIGEN_CAPTURA_REVISAR;
+  /** `captura`, or `captura_revisar:<codes>`; see `lib/captures/origen.ts`. */
+  origen: string;
   confianza: number;
 }
 
@@ -200,7 +196,7 @@ export async function processCapture(input: {
     });
   }
 
-  const origen = review.length > 0 ? ORIGEN_CAPTURA_REVISAR : ORIGEN_CAPTURA;
+  const origen = captureOrigen(review);
 
   let id: string;
   try {

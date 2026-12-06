@@ -1,3 +1,4 @@
+import { ORIGEN_CAPTURA, PENDING_ORIGEN_PATTERN } from '@/lib/captures/origen';
 import { withPool } from '@/lib/db';
 
 /**
@@ -16,7 +17,8 @@ export interface CaptureEntry {
   detalle1: string | null;
   detalle2: string | null;
   quien: string | null;
-  origen: 'captura' | 'captura_revisar';
+  /** Read it with `parseOrigen`. */
+  origen: string;
   confianza: number | null;
   created_at: string;
 }
@@ -43,7 +45,8 @@ export async function listPaymentPlatforms(userId: string): Promise<string[]> {
 
 /**
  * Every capture still waiting for review, then the most recent reviewed or
- * confident ones. Both halves use the `(user_id, origen, fecha DESC)` index.
+ * confident ones. Both halves use the `(user_id, origen, fecha DESC)` index
+ * (the pending half as a prefix match on `origen`).
  */
 export async function listCaptures(
   userId: string,
@@ -56,17 +59,17 @@ export async function listCaptures(
       pool.query(
         `SELECT ${columns}
            FROM finance_entries
-          WHERE user_id = $1 AND origen = 'captura_revisar'
+          WHERE user_id = $1 AND origen LIKE $2
           ORDER BY fecha DESC, created_at DESC`,
-        [userId],
+        [userId, PENDING_ORIGEN_PATTERN],
       ),
       pool.query(
         `SELECT ${columns}
            FROM finance_entries
-          WHERE user_id = $1 AND origen = 'captura'
+          WHERE user_id = $1 AND origen = $2
           ORDER BY fecha DESC, created_at DESC
-          LIMIT $2`,
-        [userId, recentLimit],
+          LIMIT $3`,
+        [userId, ORIGEN_CAPTURA, recentLimit],
       ),
     ]);
     return {
@@ -81,8 +84,8 @@ export async function countPendingCaptures(userId: string): Promise<number> {
     const result = await pool.query(
       `SELECT COUNT(*)::int AS count
          FROM finance_entries
-        WHERE user_id = $1 AND origen = 'captura_revisar'`,
-      [userId],
+        WHERE user_id = $1 AND origen LIKE $2`,
+      [userId, PENDING_ORIGEN_PATTERN],
     );
     return (result.rows[0]?.count as number | undefined) ?? 0;
   });

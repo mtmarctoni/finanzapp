@@ -35,6 +35,7 @@ const PENDING: CaptureRow = {
   detalle1: null,
   detalle2: 'Sin convertir: 12,00 USD',
   confianza: 0.55,
+  reasons: ['Lectura poco segura', 'Importe en otra moneda'],
 };
 
 const RECENT: CaptureRow = {
@@ -45,6 +46,7 @@ const RECENT: CaptureRow = {
   cantidad: 43.2,
   detalle2: null,
   confianza: 0.95,
+  reasons: [],
 };
 
 beforeEach(() => {
@@ -60,6 +62,19 @@ describe('CaptureList', () => {
     expect(headings).toEqual(['Por revisar', 'Recientes']);
     expect(screen.getByText('Sin convertir: 12,00 USD')).toBeInTheDocument();
     expect(screen.getByText('Confianza 55%')).toBeInTheDocument();
+  });
+
+  it('shows each stored review reason on its row', () => {
+    render(<CaptureList pending={[PENDING]} recent={[RECENT]} />);
+    expect(screen.getByText('Lectura poco segura')).toBeInTheDocument();
+    expect(screen.getByText('Importe en otra moneda')).toBeInTheDocument();
+  });
+
+  it('marks a pending capture without stored reasons as pending', () => {
+    render(<CaptureList pending={[{ ...PENDING, reasons: [] }]} recent={[]} />);
+    expect(
+      screen.getByText('Por revisar', { selector: 'span' }),
+    ).toBeInTheDocument();
   });
 
   it('offers confirm only on pending captures', () => {

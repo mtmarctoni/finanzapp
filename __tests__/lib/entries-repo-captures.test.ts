@@ -34,7 +34,8 @@ describe('promoteCapture', () => {
     const [sql, params] = query.mock.calls[0] ?? [];
     expect(sql).toContain("SET origen = 'captura'");
     expect(sql).toContain('user_id = $2');
-    expect(params).toEqual(['e-1', 'user-1', ['captura', 'captura_revisar']]);
+    expect(sql).toContain('origen LIKE $3');
+    expect(params).toEqual(['e-1', 'user-1', 'captura\\_revisar%', true]);
   });
 
   it('limits a confirmation to entries still waiting for review', async () => {
@@ -45,7 +46,8 @@ describe('promoteCapture', () => {
     expect(query.mock.calls[0]?.[1]).toEqual([
       'e-1',
       'user-1',
-      ['captura_revisar'],
+      'captura\\_revisar%',
+      false,
     ]);
   });
 });
