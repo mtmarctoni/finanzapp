@@ -247,4 +247,29 @@ describeDb('captures on a real database', () => {
     expect(after.origen).toBe('captura');
     expect(Number(after.cantidad)).toBe(9.3);
   });
+
+  it('puts a payment at 00:30 Madrid on the first of a month in that month', async () => {
+    readAs({ ...FACTS, fecha: '2026-12-01', hora: '00:30' });
+    const outcome = await processCapture({
+      userId: USER,
+      image: image('midnight'),
+      now: new Date('2026-12-01T00:05:00Z'),
+    });
+    expect(outcome.status).toBe('saved');
+
+    const { recent } = await listCaptures(USER);
+    expect(new Date(recent[0].fecha).toISOString()).toBe(
+      '2026-12-01T00:00:00.000Z',
+    );
+
+    sessionMock.mockResolvedValue({ user: { id: USER } } as never);
+    const response = await analytics(
+      new NextRequest('http://localhost/api/analytics?groupBy=month'),
+    );
+    const { temporalData } = (await response.json()) as {
+      temporalData: { period: string; total: string }[];
+    };
+    expect(temporalData).toHaveLength(1);
+    expect(temporalData[0].period).toMatch(/^2026-12-01T00:00:00/);
+  });
 });
