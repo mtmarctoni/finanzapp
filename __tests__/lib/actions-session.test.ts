@@ -19,6 +19,7 @@ jest.mock('next/cache', () => ({ revalidatePath: jest.fn() }));
 jest.mock('@/lib/entries/repo', () => ({
   insertEntry: jest.fn(),
   isUniqueViolation: jest.fn(() => false),
+  promoteCapture: jest.fn(async () => null),
   updateEntryById: jest.fn(),
   deleteEntryById: jest.fn(),
   deleteEntriesByIds: jest.fn(),

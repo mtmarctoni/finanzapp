@@ -391,3 +391,40 @@ export async function deleteEntriesByIds(
     );
   });
 }
+
+/**
+ * Mark a screenshot capture as reviewed: `captura_revisar` (or an already
+ * reviewed `captura`) becomes `captura`. Returns what the owner confirmed, so
+ * the caller can teach the merchant memory, or `null` when the entry is not a
+ * capture of this user at all, which makes the call a no-op for every other
+ * entry. One statement, so the check and the change cannot interleave.
+ *
+ * `pendingOnly` limits it to entries still waiting for review: confirming an
+ * entry twice must not count as two confirmations of its merchant.
+ */
+export async function promoteCapture(
+  entryId: string,
+  userId: string,
+  options: { pendingOnly?: boolean } = {},
+): Promise<{ que: string; tipo: string; plataforma_pago: string } | null> {
+  const origins = options.pendingOnly
+    ? ['captura_revisar']
+    : ['captura', 'captura_revisar'];
+  return withClient(async (client) => {
+    const result = await client.query(
+      `UPDATE finance_entries
+          SET origen = 'captura',
+              updated_at = NOW()
+        WHERE id = $1
+          AND user_id = $2
+          AND origen = ANY($3::text[])
+        RETURNING que, tipo, plataforma_pago`,
+      [entryId, userId, origins],
+    );
+    return (
+      (result.rows[0] as
+        { que: string; tipo: string; plataforma_pago: string } | undefined) ??
+      null
+    );
+  });
+}
