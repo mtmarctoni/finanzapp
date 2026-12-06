@@ -1,5 +1,18 @@
 const isDev = process.env.NODE_ENV === 'development';
 
+// Local database support (docs/local-database.md). lib/db-local.ts points the
+// Neon driver at the local proxy from instrumentation.ts, which Next.js runs in
+// its own bundle. A bundled driver would be a separate copy per bundle, so the
+// settings would never reach the route handlers. Loading the driver from
+// node_modules instead gives the whole server one shared copy. This applies
+// only when POSTGRES_URL names this machine: builds against Neon, production
+// included, bundle exactly as before.
+const LOCAL_DATABASE_URL =
+  /^postgres(ql)?:\/\/([^/]*@)?(localhost|127\.0\.0\.1|\[::1\])(:\d+)?\//;
+const usesLocalDatabase = LOCAL_DATABASE_URL.test(
+  process.env.POSTGRES_URL ?? '',
+);
+
 // Derive the canonical site URL on per-deployment environments (e.g. Vercel
 // previews), where NEXTAUTH_URL is unset. This keeps NextAuth's redirect and
 // callback URLs on the deployment host and lets the __Secure- session cookie
@@ -40,6 +53,9 @@ const securityHeaders = [
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  ...(usesLocalDatabase && {
+    serverExternalPackages: ['@neondatabase/serverless'],
+  }),
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];
   },

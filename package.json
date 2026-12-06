@@ -25,6 +25,8 @@
     "test:ci": "node --test scripts/ci/*.test.mjs",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
+    "db:start": "docker compose up -d --wait db neon-proxy",
+    "db:stop": "docker compose stop db neon-proxy",
     "db:status": "tsx --env-file-if-exists=.env.local scripts/db/cli.ts status",
     "db:migrate": "tsx --env-file-if-exists=.env.local scripts/db/cli.ts migrate",
     "db:baseline": "tsx --env-file-if-exists=.env.local scripts/db/cli.ts baseline",

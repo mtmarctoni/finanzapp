@@ -1,3 +1,5 @@
+# Local development database. Start it with `pnpm db:start`; see
+# docs/local-database.md for the full workflow.
 services:
   db:
     image: postgres:16-alpine
@@ -6,9 +8,34 @@ services:
       POSTGRES_PASSWORD: finanzapp_dev
       POSTGRES_DB: finanzapp
     ports:
-      - '5432:5432'
+      # Override with LOCAL_POSTGRES_PORT when 5432 is taken on this machine.
+      - '${LOCAL_POSTGRES_PORT:-5432}:5432'
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U finanzapp -d finanzapp']
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  # The app talks to Postgres through @vercel/postgres, whose Neon driver only
+  # speaks WebSocket and HTTP, never plain TCP. This proxy accepts both on one
+  # port and forwards to `db`, so the app and the db:* scripts run unchanged
+  # against a local database. lib/db-local.ts points the driver at it.
+  # Pinned by digest: it is a community image (referenced from Neon's local
+  # development guide), not one published by Neon.
+  neon-proxy:
+    image: ghcr.io/timowilhelm/local-neon-http-proxy@sha256:cd2ae14edf2feafbc3330492de5c80506f77274c3bd013154cdef697bdeb768a
+    environment:
+      PG_CONNECTION_STRING: postgres://finanzapp:finanzapp_dev@db:5432/finanzapp
+    ports:
+      # Override with LOCAL_NEON_PROXY_PORT (and set the same variable for the
+      # app) when 4444 is taken.
+      - '${LOCAL_NEON_PROXY_PORT:-4444}:4444'
+    depends_on:
+      db:
+        condition: service_healthy
+
   app:
     build: .
     ports:
