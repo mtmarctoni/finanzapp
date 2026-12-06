@@ -140,8 +140,9 @@ values, how to write a migration and the one-time production baseline.
   goes to `playwright-report/`.
 - **CI** (`.github/workflows/ci.yml`) runs on every pull request and push to
   `main`: commitlint, formatting, audit, `test:ci`, depcruise, knip, typecheck,
-  lint, unit tests and a production build, then the e2e suite against a shared
-  CI database.
+  lint, unit tests and a production build, then the e2e suite against a
+  throwaway local database started on the runner (see
+  [docs/local-database.md](docs/local-database.md#ci)).
 
 ## Deployment
 

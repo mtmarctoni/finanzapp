@@ -25,7 +25,8 @@ This document provides an overview of the agents or automated processes used in 
 ### 2. **Test Data Reset**
 
 - **Purpose**: Resets test user data to a clean state.
-- **Trigger**: Manually triggered using the `reset:test` script.
+- **Trigger**: Manually triggered using the `reset:test` script; the CI e2e
+  job also runs it to seed its database.
 - **Configuration**:
   - Requires a PostgreSQL database connection.
   - Environment variables:
@@ -41,6 +42,9 @@ This document provides an overview of the agents or automated processes used in 
 - **Configuration**:
   - Playwright starts `pnpm dev` itself (`webServer` in `playwright.config.ts`),
     or reuses a server already running on port 3000 outside CI.
+  - In CI, the `e2e-tests` job starts its own throwaway database on the runner
+    from `docker-compose.yml` (`pnpm db:start`, `db:migrate`, `reset:test`),
+    so it needs no database secrets. See `docs/local-database.md#ci`.
   - Environment variables:
     - `NEXTAUTH_URL`: Base URL for the tests (defaults to `http://localhost:3000`).
     - `DEV_CREDENTIALS` and `ALLOWED_USERS`: the test user the specs sign in as.

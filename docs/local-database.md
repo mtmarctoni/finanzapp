@@ -54,7 +54,7 @@ Safety rules, each refused with a message that says why:
 - A database listed in `PROTECTED_DB_HOSTS` (see
   [Protected databases](#protected-databases)) is refused by every command
   that changes data, whatever the flags, unless a person confirms a deliberate
-  production run at the terminal. `db:reset` and `ci-reset` refuse it always.
+  production run at the terminal. `db:reset` refuses it always.
 - A connection string with a `host` or `hostaddr` parameter is refused
   everywhere: the driver lets those replace the host in the URL, so the
   checked host and the connected host could differ. The scripts also compare
@@ -90,7 +90,7 @@ For a protected target:
 | --------------------------------------------------------- | ----------------------------------------------------------------------- |
 | `db:status`                                               | Runs. It is read-only.                                                  |
 | `db:migrate`, `db:baseline`, `db:seed`, `pnpm reset:test` | Refused, even with `--allow-remote`. See below for the one way through. |
-| `db:reset`, `ci-reset`                                    | Always refused, with any flags.                                         |
+| `db:reset`                                                | Always refused, with any flags.                                         |
 
 The refusal names the fragment that matched. The only way through is a
 deliberate run that you type yourself:
@@ -108,8 +108,7 @@ missing or mistyped entry shows up instead of silently passing.
 
 When `--allow-remote` is used while `PROTECTED_DB_HOSTS` is empty or unset, the
 command prints a warning that no production host is protected and then
-continues as before. CI relies on this: its test database is not production
-and it sets no list.
+continues as before.
 
 ## First run
 
@@ -305,19 +304,13 @@ records migrations, so it cannot be repeated by mistake.
 
 ### CI
 
-The e2e job rebuilds its shared test database from scratch on every run:
-`pnpm tsx scripts/db/cli.ts ci-reset --allow-remote` drops every table and
-applies all migrations, then `reset-test-user-data.ts --allow-remote` seeds it.
-A migration from an unmerged or edited branch therefore never outlives the run
-that applied it. The job's `e2e-db` concurrency group keeps runs from
-overlapping.
-
-`ci-reset` is the one command that drops tables on a remote database, so it is
-fenced off: it only runs when both `CI=true` and `GITHUB_ACTIONS=true` are set
-(GitHub Actions sets both), still needs `--allow-remote` for a remote host,
-refuses pooled hosts, and refuses any host in `PROTECTED_DB_HOSTS` with any
-flags. It has no package script. Locally, use `db:reset`. CI sets no
-`PROTECTED_DB_HOSTS`, so its runs print the empty-list warning and continue.
+The e2e job uses this same setup on the GitHub Actions runner: `pnpm db:start`,
+`pnpm db:migrate`, `pnpm reset:test`, then Playwright, with `POSTGRES_URL` and
+`POSTGRES_URL_NON_POOLING` pointing at `localhost`. Every run starts from an
+empty database that disappears with the runner, so runs from different pull
+requests never wait on or interfere with each other, and the job needs no
+database secrets (Dependabot pull requests get none). No command needs
+`--allow-remote` there.
 
 ## Known differences
 
