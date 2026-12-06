@@ -1,0 +1,40 @@
+/**
+ * Local-database support for the Neon serverless driver.
+ *
+ * `@vercel/postgres` sits on `@neondatabase/serverless`, which never opens a
+ * plain TCP connection: queries go over WebSocket (`Client`, `Pool`) or HTTP
+ * (`pool.sql`, the `sql` export). A stock Postgres container speaks neither, so
+ * local work runs the `neon-proxy` service from `docker-compose.yml`, which
+ * accepts both on one port and forwards to the `db` container.
+ *
+ * `configureLocalDatabase` points the driver at that proxy, and only when the
+ * connection string names a local host. Against Neon it returns without
+ * touching anything, so production keeps the driver's defaults.
+ */
+import { neonConfig } from '@neondatabase/serverless';
+
+import { isLocalConnectionString } from '@/lib/db-host';
+
+const DEFAULT_PROXY_PORT = '4444';
+
+/**
+ * Route the Neon driver through the local proxy when `connectionString`
+ * targets this machine. Returns whether it did, so callers can log it.
+ *
+ * The settings live on a process-wide singleton, so one call before the first
+ * query covers every `createClient`, `createPool` and `sql` in the process.
+ */
+export function configureLocalDatabase(
+  connectionString: string | undefined = process.env.POSTGRES_URL,
+  proxyPort: string = process.env.LOCAL_NEON_PROXY_PORT ?? DEFAULT_PROXY_PORT,
+): boolean {
+  if (!connectionString || !isLocalConnectionString(connectionString)) {
+    return false;
+  }
+  neonConfig.wsProxy = (host) => `${host}:${proxyPort}/v2`;
+  neonConfig.useSecureWebSocket = false;
+  neonConfig.pipelineTLS = false;
+  neonConfig.pipelineConnect = false;
+  neonConfig.fetchEndpoint = (host) => `http://${host}:${proxyPort}/sql`;
+  return true;
+}
