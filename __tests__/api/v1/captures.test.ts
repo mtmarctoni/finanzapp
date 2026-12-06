@@ -484,7 +484,11 @@ describe('POST /api/v1/captures: saving rules', () => {
       }));
     }
 
-    it('flags but does not halve when memory says shared and the screen says a bank', async () => {
+    // The stored platform decides the stored amount, so the edit form
+    // (which doubles any entry on the shared account) shows the screenshot's
+    // total. `__tests__/components/finance-form-shared.test.tsx` opens these
+    // exact stored entries in the form.
+    it('stores the full amount under a bank, flagged, when memory says shared', async () => {
       readVersusMemory('BBVA', 'Joyntlanda');
       readAs({ ...FACTS, banco: 'BBVA', cantidad: 40, cantidad_eur: 40 });
       const { body } = await send();
@@ -495,15 +499,22 @@ describe('POST /api/v1/captures: saving rules', () => {
         plataforma_pago: 'BBVA',
         detalle2: '',
       });
-      expect(body.message).toContain('puede ser de la cuenta compartida');
+      expect(body.message).toContain(
+        'puede ser de la cuenta compartida, guardado entero',
+      );
     });
 
-    it('flags but does not halve when the screen says shared and memory says a bank', async () => {
+    it('stores the half under the shared account, flagged, when memory says a bank', async () => {
       readVersusMemory('Joyntlanda', 'BBVA');
       readAs({ ...FACTS, cantidad: 40, cantidad_eur: 40 });
       const { body } = await send();
       expect(body.review).toEqual(['compartido']);
-      expect(body.entry.cantidad).toBe(40);
+      expect(body.entry).toMatchObject({
+        cantidad: 20,
+        plataforma_pago: 'Joyntlanda',
+        detalle2: 'mitad de 40,00 €',
+      });
+      expect(body.message).toContain('cuenta compartida, guardada la mitad');
     });
 
     it('halves when the shared account is shown and nothing is remembered', async () => {
@@ -512,6 +523,14 @@ describe('POST /api/v1/captures: saving rules', () => {
       const { body } = await send();
       expect(body.review).toEqual(['compartido']);
       expect(body.entry.cantidad).toBe(20);
+    });
+
+    it('raises nothing when neither the screen nor memory is the shared account', async () => {
+      readVersusMemory('BBVA', 'Revolut');
+      readAs({ ...FACTS, cantidad: 40, cantidad_eur: 40 });
+      const { body } = await send();
+      expect(body.review).toEqual([]);
+      expect(body.entry.cantidad).toBe(40);
     });
 
     it('stores the same half as the form for an odd number of cents', async () => {

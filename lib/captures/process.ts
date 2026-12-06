@@ -171,32 +171,32 @@ export async function processCapture(input: {
   const plataforma_pago =
     classification.plataforma_pago.trim() || FALLBACK_PLATFORM;
 
-  // The form's shared-account rule: an expense on the shared account (or
-  // naming it in the description) is split, and only the owner's half is
-  // stored, exactly as the form would store it. Always shown for review,
-  // because the rule is easy to miss.
+  // The form's shared-account rule, with the form's invariant: the stored
+  // platform decides the stored amount. The form doubles the amount of any
+  // entry whose platform triggers the split and halves it again on save, so
+  // an entry on the shared account must hold the half, and any other entry
+  // the full amount. Anything else would show double in the form.
   //
-  // No bank screen prints the owner's own label for the shared account, and
-  // a bank name read off the screen wins over the shop's memory, so the
-  // memory and the read can disagree. Then nothing is halved: the entry is
-  // stored in full and flagged, and the owner decides in review.
+  // So the platform being stored decides: on the shared account (or naming
+  // it in the description) only the owner's half is stored, exactly as the
+  // form stores it; otherwise the full amount. Shown for review whenever it
+  // splits, because the rule is easy to miss, and whenever the shop's memory
+  // disagrees with the screenshot about the shared account, in either
+  // direction: no bank screen prints the owner's own label for it, and the
+  // screenshot wins over memory. The wording says which way it went.
   const splits = (platform: string) =>
     shouldSplitTransaction(platform, draft.detalle1, draft.accion);
   const remembered = classification.plataforma_recordada.trim();
-  const splitShown = splits(plataforma_pago);
-  const splitRemembered = remembered ? splits(remembered) : splitShown;
+  const split = splits(plataforma_pago);
+  const memoryDisagrees = remembered !== '' && splits(remembered) !== split;
   let cantidad = draft.cantidad;
   let detalle2 = draft.detalle2;
   let total: number | undefined;
-  if (splitShown !== splitRemembered) {
-    review.push('compartido');
-  } else if (splitShown) {
-    review.push('compartido');
-    if (draft.cantidad > 0) {
-      total = draft.cantidad;
-      cantidad = halfOf(draft.cantidad);
-      detalle2 = [detalle2, halfNote(total)].filter(Boolean).join(' · ');
-    }
+  if (split || memoryDisagrees) review.push('compartido');
+  if (split && draft.cantidad > 0) {
+    total = draft.cantidad;
+    cantidad = halfOf(draft.cantidad);
+    detalle2 = [detalle2, halfNote(total)].filter(Boolean).join(' · ');
   }
 
   let merchantId = classification.merchantId;

@@ -91,7 +91,9 @@ const LABELS: Record<ReviewReason, string | ((ctx: ReasonContext) => string)> =
     direccion: 'Gasto o ingreso dudoso',
     importe_alto: 'Importe alto',
     compartido: ({ mitad }) =>
-      mitad ? 'Cuenta compartida: mitad' : '¿Cuenta compartida?',
+      mitad
+        ? 'Cuenta compartida: guardada la mitad'
+        : '¿Cuenta compartida? Guardado entero',
   };
 
 /** Every reason, in code order. */

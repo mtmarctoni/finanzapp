@@ -95,7 +95,7 @@ const REVIEW_TEXT: Record<
   compartido: ({ mitad }) =>
     mitad
       ? 'cuenta compartida, guardada la mitad'
-      : 'puede ser de la cuenta compartida',
+      : 'puede ser de la cuenta compartida, guardado entero',
 };
 
 export function savedMessage(entry: Summary & { tipo: string }, today: string) {
