@@ -348,10 +348,43 @@ describe('POST /api/ai/parse-receipt', () => {
     });
   });
 
-  it('ignores a printed time when the date was not read', async () => {
-    succeedWith({ ...FACTS, fecha: '', hora: '09:05' });
-    const body = await (await POST(multipartRequest(withImage()))).json();
-    expect([body.parsedData.hora, body.parsedData.minuto]).not.toEqual([9, 5]);
+  /** Only `Date` is frozen; timers and promises run as usual. */
+  function freezeClock(iso: string) {
+    jest.useFakeTimers({
+      now: new Date(iso),
+      doNotFake: [
+        'hrtime',
+        'nextTick',
+        'performance',
+        'queueMicrotask',
+        'requestAnimationFrame',
+        'cancelAnimationFrame',
+        'requestIdleCallback',
+        'cancelIdleCallback',
+        'setImmediate',
+        'clearImmediate',
+        'setInterval',
+        'clearInterval',
+        'setTimeout',
+        'clearTimeout',
+      ],
+    });
+  }
+
+  it('ignores a printed time when the date was not read, using Madrid now', async () => {
+    // 15:40 UTC is 17:40 in Madrid in September.
+    freezeClock('2026-09-20T15:40:00Z');
+    try {
+      succeedWith({ ...FACTS, fecha: '', hora: '09:05' });
+      const body = await (await POST(multipartRequest(withImage()))).json();
+      expect(body.parsedData).toMatchObject({
+        fecha: '2026-09-20',
+        hora: 17,
+        minuto: 40,
+      });
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('takes a receipt that prints no currency as euros, without a warning', async () => {
@@ -386,12 +419,15 @@ describe('POST /api/ai/parse-receipt', () => {
   });
 
   it('falls back to today in Madrid when no date is readable', async () => {
-    succeedWith({ ...FACTS, fecha: '' });
-    const body = await (await POST(multipartRequest(withImage()))).json();
-    const madrid = new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'Europe/Madrid',
-    }).format(new Date());
-    expect(body.parsedData.fecha).toBe(madrid);
+    // 22:30 UTC on the 20th is already the 21st in Madrid.
+    freezeClock('2026-09-20T22:30:00Z');
+    try {
+      succeedWith({ ...FACTS, fecha: '' });
+      const body = await (await POST(multipartRequest(withImage()))).json();
+      expect(body.parsedData.fecha).toBe('2026-09-21');
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('flags a low-confidence read for review without failing', async () => {
