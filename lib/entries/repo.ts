@@ -404,6 +404,9 @@ export async function deleteEntriesByIds(
  *
  * `pendingOnly` limits it to entries still waiting for review: confirming an
  * entry twice must not count as two confirmations of its merchant.
+ *
+ * An entry with a zero amount (a foreign payment with no euros on screen) is
+ * never promoted: it stays pending until the owner enters the euros.
  */
 export async function promoteCapture(
   entryId: string,
@@ -419,6 +422,7 @@ export async function promoteCapture(
         WHERE id = $1
           AND user_id = $2
           AND (origen LIKE $3 OR ($4 AND origen = 'captura'))
+          AND cantidad > 0
         RETURNING que, tipo, plataforma_pago`,
       [entryId, userId, PENDING_ORIGEN_PATTERN, includeReviewed],
     );

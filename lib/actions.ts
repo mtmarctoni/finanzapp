@@ -158,10 +158,13 @@ export async function updateEntry(entryId: string, formData: EntryInput) {
 
 /**
  * One-tap confirmation of a capture waiting for review: the entry is right
- * as saved. Only `captura_revisar` entries are affected, so a double tap
- * cannot count as two confirmations of the merchant.
+ * as saved. Only pending captures are affected, so a double tap cannot count
+ * as two confirmations of the merchant, and one saved with 0 € is refused:
+ * its euros have to be entered through the edit form first.
+ *
+ * Returns whether the capture was confirmed.
  */
-export async function confirmCapture(entryId: string) {
+export async function confirmCapture(entryId: string): Promise<boolean> {
   const userId = await requireSessionUserId();
   const capture = await promoteCapture(entryId, userId, { pendingOnly: true });
   if (capture) {
@@ -177,6 +180,7 @@ export async function confirmCapture(entryId: string) {
     }
   }
   revalidatePath('/');
+  return capture !== null;
 }
 
 export async function deleteEntry(formData: FormData) {

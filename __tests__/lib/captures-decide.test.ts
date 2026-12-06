@@ -44,6 +44,7 @@ describe('decideCapture: confident read', () => {
       detalle1: 'Compra semanal',
       detalle2: '',
       confianza: 0.92,
+      original: null,
     });
   });
 
@@ -87,16 +88,17 @@ describe('decideCapture: saved for review', () => {
     expect(decision.draft.detalle2).toBe('Importe original: 12,00 USD');
   });
 
-  it('never converts a foreign amount with no euro charge on screen', () => {
+  it('saves a foreign amount with no euro charge at 0 €, keeping the original', () => {
     const decision = save({
       divisa: 'foreign',
-      moneda: 'USD',
-      cantidad: 12,
+      moneda: 'JPY',
+      cantidad: 1500,
       cantidadEur: null,
     });
     expect(decision.review).toEqual(['moneda']);
-    expect(decision.draft.cantidad).toBe(12);
-    expect(decision.draft.detalle2).toBe('Sin convertir: 12,00 USD');
+    expect(decision.draft.cantidad).toBe(0);
+    expect(decision.draft.detalle2).toBe('Importe original: 1.500,00 JPY');
+    expect(decision.draft.original).toBe('1.500,00 JPY');
   });
 
   it('uses today and flags a missing date', () => {
@@ -149,8 +151,9 @@ describe('decideCapture: what the reader did not recognise', () => {
       cantidadEur: null,
     });
     expect(decision.review).toEqual(['sin_moneda']);
+    expect(decision.draft.cantidad).toBe(0);
     expect(decision.draft.detalle2).toBe(
-      'Sin convertir: 12,50 (moneda no indicada)',
+      'Importe original: 12,50 (moneda no indicada)',
     );
   });
 
@@ -163,7 +166,8 @@ describe('decideCapture: what the reader did not recognise', () => {
       cantidadEur: null,
     });
     expect(decision.review).toEqual(['sin_moneda']);
-    expect(decision.draft.detalle2).toBe('Sin convertir: 1500,00 ¥');
+    expect(decision.draft.cantidad).toBe(0);
+    expect(decision.draft.original).toBe('1.500,00 ¥');
   });
 
   it('flags a document label it does not know', () => {

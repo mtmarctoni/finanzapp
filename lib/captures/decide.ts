@@ -1,4 +1,5 @@
 import type { ReviewReason } from '@/lib/captures/origen';
+import { formatOriginal, originalNote } from '@/lib/captures/original-amount';
 import type { NormalizedFacts } from '@/lib/receipts/extract';
 import { daysBetween, madridWallTimeToIso } from '@/lib/receipts/madrid-date';
 
@@ -44,20 +45,18 @@ interface CaptureDraft {
   dia: string;
   accion: 'Gasto' | 'Ingreso';
   que: string;
-  /** Euros, or the foreign amount as a placeholder when `moneda` is a review reason. */
+  /** Euros; 0 when the image showed no euro amount (see `original`). */
   cantidad: number;
   detalle1: string;
   detalle2: string;
   confianza: number;
+  /** The amount in the shown currency when it was not euros, e.g. "4,20 GBP". */
+  original: string | null;
 }
 
 export type CaptureDecision =
   | { kind: 'unreadable'; reason: UnreadableReason }
   | { kind: 'save'; draft: CaptureDraft; review: ReviewReason[] };
-
-function formatForeign(amount: number, currency: string): string {
-  return `${amount.toFixed(2).replace('.', ',')} ${currency || '(moneda no indicada)'}`;
-}
 
 export function decideCapture(
   facts: NormalizedFacts,
@@ -82,22 +81,28 @@ export function decideCapture(
   if (facts.documentoDudoso) review.push('documento');
   if (facts.direccionDudosa) review.push('direccion');
 
-  // Euros are the ledger's unit. A foreign charge with its euro amount on
-  // screen is fine; without it, the shown amount is kept only as a visible
-  // placeholder, never converted, and the owner fixes it in review.
+  // Euros are the ledger's unit and nothing here converts currencies. A
+  // foreign charge with its euro amount on screen is saved in euros. Without
+  // one, the entry is saved with 0 € and the shown amount only in the note:
+  // a placeholder in `cantidad` would be summed as euros until reviewed. An
+  // amount with no recognisable currency is treated the same way.
   let cantidad: number;
   let detalle2 = '';
+  let original: string | null = null;
   if (facts.divisa === 'eur') {
     cantidad = facts.cantidadEur ?? facts.cantidad;
-  } else if (facts.cantidadEur !== null) {
-    cantidad = facts.cantidadEur;
-    if (facts.cantidad > 0) {
-      detalle2 = `Importe original: ${formatForeign(facts.cantidad, facts.moneda)}`;
-    }
   } else {
-    cantidad = facts.cantidad;
-    detalle2 = `Sin convertir: ${formatForeign(facts.cantidad, facts.moneda || facts.monedaLeida)}`;
-    review.push(facts.divisa === 'foreign' ? 'moneda' : 'sin_moneda');
+    const currency = facts.moneda || facts.monedaLeida;
+    if (facts.cantidad > 0) {
+      detalle2 = originalNote(facts.cantidad, currency);
+      original = formatOriginal(facts.cantidad, currency);
+    }
+    if (facts.divisa === 'foreign' && facts.cantidadEur !== null) {
+      cantidad = facts.cantidadEur;
+    } else {
+      cantidad = 0;
+      review.push(facts.divisa === 'foreign' ? 'moneda' : 'sin_moneda');
+    }
   }
 
   let dia = facts.fecha;
@@ -133,6 +138,7 @@ export function decideCapture(
       detalle1: facts.detalle1.slice(0, 255),
       detalle2,
       confianza: Math.round(facts.confianza * 100) / 100,
+      original,
     },
   };
 }

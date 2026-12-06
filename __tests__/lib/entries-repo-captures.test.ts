@@ -35,6 +35,8 @@ describe('promoteCapture', () => {
     expect(sql).toContain("SET origen = 'captura'");
     expect(sql).toContain('user_id = $2');
     expect(sql).toContain('origen LIKE $3');
+    // A capture saved without its euros cannot be promoted.
+    expect(sql).toContain('cantidad > 0');
     expect(params).toEqual(['e-1', 'user-1', 'captura\\_revisar%', true]);
   });
 
