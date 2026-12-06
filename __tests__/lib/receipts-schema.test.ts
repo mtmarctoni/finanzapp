@@ -3,11 +3,9 @@ import { join } from 'node:path';
 
 const read = (file: string) => readFileSync(join(process.cwd(), file), 'utf8');
 
-const MIGRATION = 'db/migrations/20260926_add_receipt_ingestion.sql';
-const INIT = 'db/init.sql';
-const SCHEMA = 'db/schema.sql';
-
-const SQL_FILES = [MIGRATION, INIT, SCHEMA];
+// db/init.sql and db/schema.sql used to repeat this SQL and were checked for
+// agreement here. Both are gone: the migrations are the only schema source.
+const SQL_FILES = ['db/migrations/20260926_add_receipt_ingestion.sql'];
 
 describe('receipt ingestion schema', () => {
   it.each(SQL_FILES)('%s declares merchants and is safe to re-run', (file) => {
@@ -41,32 +39,4 @@ describe('receipt ingestion schema', () => {
       );
     },
   );
-
-  it('declares merchants before finance_entries in schema.sql', () => {
-    // schema.sql embeds the merchant_id REFERENCES clause inline, unlike
-    // init.sql which adds the column after merchants exists, so an inline FK
-    // pointing at a later table makes the script README tells users to run
-    // fail outright.
-    const sql = read(SCHEMA);
-    const merchants = sql.indexOf('CREATE TABLE IF NOT EXISTS merchants');
-    const financeEntries = sql.indexOf(
-      'CREATE TABLE IF NOT EXISTS finance_entries',
-    );
-
-    expect(merchants).toBeGreaterThan(-1);
-    expect(financeEntries).toBeGreaterThan(-1);
-    expect(merchants).toBeLessThan(financeEntries);
-  });
-
-  it('keeps the migration and init.sql in agreement', () => {
-    // The two are applied to different environments, so silent drift means dev
-    // and CI disagree about the receipt-ingestion surface.
-    const normalise = (sql: string) =>
-      sql
-        .replace(/--[^\n]*/g, '')
-        .replace(/\s+/g, ' ')
-        .trim();
-
-    expect(normalise(read(INIT))).toContain(normalise(read(MIGRATION)));
-  });
 });

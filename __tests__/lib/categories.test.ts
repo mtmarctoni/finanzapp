@@ -16,10 +16,7 @@ jest.mock('@/lib/db', () => ({
   getPool: jest.fn(() => ({ query: mockQuery })),
 }));
 
-const SQL_FILES = [
-  'db/migrations/20260926_create_categories.sql',
-  'db/init.sql',
-];
+const SQL_FILES = ['db/migrations/20260926_create_categories.sql'];
 
 const session = { user: { id: 'user-1' } } as unknown as Session;
 
@@ -244,22 +241,6 @@ describe('categories backfill SQL', () => {
     const sql = read(file);
     expect(sql).toContain('CREATE TABLE IF NOT EXISTS categories');
     expect(sql).toContain('ON CONFLICT (user_id, name) DO NOTHING');
-  });
-
-  it('keeps the migration and init.sql backfills in agreement', () => {
-    const migration = read('db/migrations/20260926_create_categories.sql');
-    const init = read('db/init.sql');
-
-    // The two files are applied to different environments, so a silent drift
-    // between them means dev and CI disagree about the seeded category list.
-    const normalise = (sql: string) =>
-      sql
-        .replace(/--[^\n]*/g, '')
-        .replace(/TRIM\(tipo\)/g, 'TRIM')
-        .replace(/\s+/g, ' ')
-        .trim();
-
-    expect(normalise(init)).toContain(normalise(migration));
   });
 });
 
