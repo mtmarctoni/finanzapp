@@ -6,6 +6,7 @@ import { useTheme } from 'next-themes';
 import { useState, useSyncExternalStore } from 'react';
 
 import { ApiKeyManager } from '@/components/api-key-manager';
+import { ShortcutSetup } from '@/components/captures/shortcut-setup';
 import { MerchantMemoryCard } from '@/components/merchants/MerchantMemoryCard';
 import { PageHeader } from '@/components/page-header';
 import {
@@ -200,6 +201,8 @@ export default function UserPage() {
         </SettingsGroup>
 
         <ApiKeyManager />
+
+        <ShortcutSetup />
 
         <MerchantMemoryCard />
 
