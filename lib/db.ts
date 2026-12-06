@@ -8,6 +8,13 @@ import {
 let pool: VercelPool | null = null;
 
 /**
+ * Anything that runs a parameterised query: the pool, or one client inside a
+ * transaction. Repository functions that may run inside a caller's
+ * transaction take one of these.
+ */
+export type Queryable = Pick<VercelClient, 'query'>;
+
+/**
  * Return the application's singleton connection pool, creating it on
  * first call. The pool lives for the lifetime of the process so
  * connections are reused across requests.

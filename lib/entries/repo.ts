@@ -1,7 +1,7 @@
 import { v4 as uuidv4 } from 'uuid';
 
 import { PENDING_ORIGEN_PATTERN } from '@/lib/captures/origen';
-import { withClient, withPool } from '@/lib/db';
+import { withClient, withPool, type Queryable } from '@/lib/db';
 import { escapeLikePattern } from '@/lib/utils';
 
 /**
@@ -268,51 +268,48 @@ export async function exportEntries(
 export async function insertEntry(
   data: EntryInput,
   userId: string,
+  db?: Queryable,
 ): Promise<string> {
   const entryId = uuidv4();
-  await withClient(async (client) => {
-    await client.sql`
-      INSERT INTO finance_entries (
-        id, fecha, tipo, accion, que, plataforma_pago, cantidad,
-        detalle1, detalle2, quien, user_id,
-        merchant_id, content_hash, origen, confianza
-      ) VALUES (
-        ${entryId},
-        ${data.fecha}::timestamptz,
-        ${data.tipo},
-        ${data.accion},
-        ${data.que},
-        ${data.plataforma_pago},
-        ${data.cantidad},
-        ${
-          /* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty string must be stored as NULL, not '' */
-          data.detalle1 || null
-        },
-        ${
-          /* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty string must be stored as NULL, not '' */
-          data.detalle2 || null
-        },
-        ${
-          /* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty string must fall back to 'Yo', not be stored as '' */
-          data.quien || 'Yo'
-        },
-        ${userId},
-        ${
-          /* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty string must become NULL; '' is not a valid UUID */
-          data.merchant_id || null
-        },
-        ${
-          /* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty string must become NULL; '' would never match the unique index */
-          data.content_hash || null
-        },
-        ${
-          /* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- an absent origen is a manual entry, not an empty one */
-          data.origen || 'manual'
-        },
-        ${data.confianza ?? null}::numeric
-      )
-    `;
-  });
+  const run = async (executor: Queryable) => {
+    await executor.query(
+      `INSERT INTO finance_entries (
+         id, fecha, tipo, accion, que, plataforma_pago, cantidad,
+         detalle1, detalle2, quien, user_id,
+         merchant_id, content_hash, origen, confianza
+       ) VALUES (
+         $1, $2::timestamptz, $3, $4, $5, $6, $7,
+         $8, $9, $10, $11,
+         $12, $13, $14, $15::numeric
+       )`,
+      [
+        entryId,
+        data.fecha,
+        data.tipo,
+        data.accion,
+        data.que,
+        data.plataforma_pago,
+        data.cantidad,
+        /* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty string must be stored as NULL, not '' */
+        data.detalle1 || null,
+        /* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty string must be stored as NULL, not '' */
+        data.detalle2 || null,
+        /* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty string must fall back to 'Yo', not be stored as '' */
+        data.quien || 'Yo',
+        userId,
+        /* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty string must become NULL; '' is not a valid UUID */
+        data.merchant_id || null,
+        /* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty string must become NULL; '' would never match the unique index */
+        data.content_hash || null,
+        /* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- an absent origen is a manual entry, not an empty one */
+        data.origen || 'manual',
+        data.confianza ?? null,
+      ],
+    );
+  };
+  // Inside the caller's transaction when given one, else on its own client.
+  if (db) await run(db);
+  else await withClient(run);
   return entryId;
 }
 

@@ -7,7 +7,7 @@ import { POST } from '@/app/api/v1/captures/route';
 import { raceFreeProviders } from '@/lib/ai/fallback';
 import { checkRateLimit } from '@/lib/ai/rate-limit';
 import { authenticateApiRequest } from '@/lib/api-auth';
-import { listPaymentPlatforms } from '@/lib/captures/repo';
+import { listPaymentPlatforms, withCaptureLock } from '@/lib/captures/repo';
 import { insertEntry } from '@/lib/entries/repo';
 import { recordMerchantSeen } from '@/lib/merchants/repo';
 import {
@@ -25,7 +25,12 @@ jest.mock('@/lib/ai/rate-limit', () => ({
   getRateLimitHeaders: jest.fn(() => ({ 'X-RateLimit-Limit': '6' })),
 }));
 jest.mock('@/lib/api-auth', () => ({ authenticateApiRequest: jest.fn() }));
-jest.mock('@/lib/captures/repo', () => ({ listPaymentPlatforms: jest.fn() }));
+/** The transaction client `withCaptureLock` hands to the locked section. */
+const LOCKED_DB = { query: jest.fn() };
+jest.mock('@/lib/captures/repo', () => ({
+  listPaymentPlatforms: jest.fn(),
+  withCaptureLock: jest.fn(),
+}));
 jest.mock('@/lib/entries/repo', () => ({
   insertEntry: jest.fn(),
   // The real predicate: the race between two identical uploads depends on it.
@@ -75,6 +80,7 @@ const insertMock = insertEntry as jest.MockedFunction<typeof insertEntry>;
 const platformsMock = listPaymentPlatforms as jest.MockedFunction<
   typeof listPaymentPlatforms
 >;
+const lockMock = withCaptureLock as jest.MockedFunction<typeof withCaptureLock>;
 const categoryMock = ensureCategory as jest.MockedFunction<
   typeof ensureCategory
 >;
@@ -216,6 +222,7 @@ beforeEach(() => {
     veces_corregido: 0,
   });
   insertMock.mockResolvedValue('e-new');
+  lockMock.mockImplementation(async (_userId, fn) => fn(LOCKED_DB));
   categoryMock.mockResolvedValue('Supermercado');
   readAs(FACTS);
 });
@@ -308,6 +315,7 @@ describe('POST /api/v1/captures: saving rules', () => {
         quien: 'Yo',
       }),
       'user-1',
+      LOCKED_DB,
     );
   });
 
@@ -360,6 +368,7 @@ describe('POST /api/v1/captures: saving rules', () => {
       expect.objectContaining({ comercio: 'Zalando', fecha: '2026-12-06' }),
       'user-1',
       'Ingreso',
+      LOCKED_DB,
     );
   });
 
@@ -416,6 +425,7 @@ describe('POST /api/v1/captures: saving rules', () => {
     expect(insertMock).toHaveBeenCalledWith(
       expect.objectContaining({ origen: body.entry.origen }),
       'user-1',
+      LOCKED_DB,
     );
   });
 
@@ -427,6 +437,7 @@ describe('POST /api/v1/captures: saving rules', () => {
     expect(insertMock).toHaveBeenCalledWith(
       expect.objectContaining({ cantidad: 0 }),
       'user-1',
+      LOCKED_DB,
     );
     expect(body.message).toContain('4,20 GBP en Mercadona');
     expect(body.message).not.toContain('€');
@@ -473,6 +484,7 @@ describe('POST /api/v1/captures: saving rules', () => {
       expect(insertMock).toHaveBeenCalledWith(
         expect.objectContaining({ cantidad: 20 }),
         'user-1',
+        LOCKED_DB,
       );
     });
 
@@ -488,6 +500,7 @@ describe('POST /api/v1/captures: saving rules', () => {
         expect.objectContaining({ cantidad: 20 }),
         'user-1',
         'Gasto',
+        LOCKED_DB,
       );
       expect(body.review).toEqual(['compartido', 'duplicado']);
     });
@@ -515,6 +528,16 @@ describe('POST /api/v1/captures: saving rules', () => {
       expect(body.entry.detalle2).toBe('Importe original: 30,00 USD');
       expect(body.review).toEqual(['moneda', 'compartido']);
     });
+  });
+
+  it('checks for a similar entry and inserts under the user capture lock', async () => {
+    await send();
+    expect(lockMock).toHaveBeenCalledWith('user-1', expect.any(Function));
+    const locked = lockMock.mock.invocationCallOrder[0];
+    expect(similarMock.mock.invocationCallOrder[0]).toBeGreaterThan(locked);
+    expect(insertMock.mock.invocationCallOrder[0]).toBeGreaterThan(
+      similarMock.mock.invocationCallOrder[0],
+    );
   });
 
   it('saves a possible duplicate for review instead of dropping it', async () => {

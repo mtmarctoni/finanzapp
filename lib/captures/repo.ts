@@ -1,5 +1,5 @@
 import { ORIGEN_CAPTURA, PENDING_ORIGEN_PATTERN } from '@/lib/captures/origen';
-import { withPool } from '@/lib/db';
+import { withClient, withPool, type Queryable } from '@/lib/db';
 
 /**
  * Reads for the screenshot capture flow. Writes go through
@@ -88,5 +88,35 @@ export async function countPendingCaptures(userId: string): Promise<number> {
       [userId, PENDING_ORIGEN_PATTERN],
     );
     return (result.rows[0]?.count as number | undefined) ?? 0;
+  });
+}
+
+/**
+ * Run `fn` in a transaction that holds this user's capture lock, so two
+ * captures of the same payment arriving together (two different screenshots,
+ * so different hashes) cannot both pass the similar-entry check before
+ * either is inserted. The second waits, then sees the first.
+ *
+ * `pg_advisory_xact_lock` is released by COMMIT or ROLLBACK, so a crash
+ * cannot leave it held. It needs one connection for the whole transaction,
+ * hence `withClient` (a WebSocket session on Neon), not the pool.
+ */
+export async function withCaptureLock<T>(
+  userId: string,
+  fn: (db: Queryable) => Promise<T>,
+): Promise<T> {
+  return withClient(async (client) => {
+    await client.query('BEGIN');
+    try {
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
+        `capture:${userId}`,
+      ]);
+      const result = await fn(client);
+      await client.query('COMMIT');
+      return result;
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    }
   });
 }
