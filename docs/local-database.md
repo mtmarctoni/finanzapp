@@ -51,6 +51,10 @@ Safety rules, each refused with a message that says why:
   error, not a no-op: it usually means a different variable won than the one
   you meant.
 - `db:reset` has no override at all.
+- A database listed in `PROTECTED_DB_HOSTS` (see
+  [Protected databases](#protected-databases)) is refused by every command
+  that changes data, whatever the flags, unless a person confirms a deliberate
+  production run at the terminal. `db:reset` and `ci-reset` refuse it always.
 - A connection string with a `host` or `hostaddr` parameter is refused
   everywhere: the driver lets those replace the host in the URL, so the
   checked host and the connected host could differ. The scripts also compare
@@ -59,13 +63,62 @@ Safety rules, each refused with a message that says why:
   name). They hold a session lock, which pooling does not preserve; use the
   direct URL.
 
+### Protected databases
+
+`PROTECTED_DB_HOSTS` is a second barrier in front of production, for the case
+where its connection string reaches a command anyway: a stray variable in the
+shell, a copied command line, or a command run by a script or an AI agent.
+
+It is a comma-separated list of host fragments, not secrets. Put the
+distinctive part of the production host in `.env.local`, for example the Neon
+endpoint ID:
+
+```dotenv
+PROTECTED_DB_HOSTS=ep-your-endpoint-id
+```
+
+A target is protected when the host the driver will connect to contains any
+fragment, ignoring case. Empty entries are ignored. The scripts read the
+variable both from the environment and from `.env.local` and combine the two,
+so the list applies even to a command started without `.env.local` (such as
+`pnpm reset:test` or a copied `pnpm tsx scripts/...` line), and an empty or
+different value in the shell cannot remove a fragment the file lists.
+
+For a protected target:
+
+| Command                                                   | What happens                                                            |
+| --------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `db:status`                                               | Runs. It is read-only.                                                  |
+| `db:migrate`, `db:baseline`, `db:seed`, `pnpm reset:test` | Refused, even with `--allow-remote`. See below for the one way through. |
+| `db:reset`, `ci-reset`                                    | Always refused, with any flags.                                         |
+
+The refusal names the fragment that matched. The only way through is a
+deliberate run that you type yourself:
+
+1. Pass both `--allow-remote` and `--production`. Either one alone is refused.
+2. Run it in an interactive terminal. When standard input is not a terminal
+   (CI, a script, a pipe, an AI agent's shell), the command refuses outright;
+   no flag or variable skips this.
+3. When asked, type the full target host exactly as printed in the `Target:`
+   line. Anything else, including an empty answer or Ctrl+D, stops the command
+   before it connects.
+
+`--production` against a host that matches no fragment is refused too, so a
+missing or mistyped entry shows up instead of silently passing.
+
+When `--allow-remote` is used while `PROTECTED_DB_HOSTS` is empty or unset, the
+command prints a warning that no production host is protected and then
+continues as before. CI relies on this: its test database is not production
+and it sets no list.
+
 ## First run
 
 1. Install Docker, then `pnpm install`.
 2. Put the values below in `.env.local`. **Take the production connection
    strings out of `.env.local`**; it is the file `pnpm dev` reads. Keep them in
    your password manager and pass them inline only when you mean to touch
-   production (see [Production](#production)).
+   production (see [Production](#production)). Do keep `PROTECTED_DB_HOSTS`
+   in it, naming the production host.
 3. `pnpm db:start`
 4. `pnpm db:reset`
 5. `pnpm dev`, open http://localhost:3000 and sign in with
@@ -86,6 +139,10 @@ NEXTAUTH_SECRET=any-long-random-string-for-local-use
 # session user id and the data shows up after signing in.
 DEV_CREDENTIALS='[{"id":"f7a8b9c0-1e2f-3d45-6a7b-1234567890cd","email":"test@example.com","password":"password123","name":"Test User"}]'
 ALLOWED_USERS=Test User
+
+# Host fragments of databases the scripts must never change by accident.
+# Use a distinctive part of the production host, such as the Neon endpoint ID.
+PROTECTED_DB_HOSTS=ep-your-endpoint-id
 ```
 
 The other variables in `.env.example` (AI keys, Upstash, CoinGecko, GitHub
@@ -171,10 +228,14 @@ applied there. It has no `schema_migrations` table, and on such a database
 must be baselined once, and only after its schema has been compared with what
 the migrations build.
 
-Pass the production connection string inline for these commands only, using
-the direct (non-pooling) Neon URL. A variable set in the shell takes
-precedence over `.env.local`, and every command prints which host and variable
-it used: read that line before anything else.
+The production connection string does not live in `.env.local`. Pass it
+inline for these commands only, using the direct (non-pooling) Neon URL, and
+type them yourself in a terminal: production is listed in `PROTECTED_DB_HOSTS`
+(see [Protected databases](#protected-databases)), so every command that
+changes it needs `--allow-remote --production` and asks you to type the host.
+A variable set in the shell takes precedence over `.env.local`, and every
+command prints which host and variable it used: read that line before
+anything else.
 
 ```sh
 PROD='postgresql://...direct Neon URL...'
@@ -222,9 +283,12 @@ PROD='postgresql://...direct Neon URL...'
    migration, if anything is absent. Nothing is recorded in that case.
 
    ```sh
-   POSTGRES_URL_NON_POOLING="$PROD" pnpm db:baseline --allow-remote
+   POSTGRES_URL_NON_POOLING="$PROD" pnpm db:baseline --allow-remote --production
    POSTGRES_URL_NON_POOLING="$PROD" pnpm db:status
    ```
+
+   The baseline prints `Target: <host>` and asks you to type that host before
+   it connects.
 
    If only the newest migrations are missing, `--through <file name>` records
    up to the last complete one and leaves the rest for `db:migrate`.
@@ -233,7 +297,7 @@ From then on, after a migration is merged:
 
 ```sh
 POSTGRES_URL_NON_POOLING="$PROD" pnpm db:status
-POSTGRES_URL_NON_POOLING="$PROD" pnpm db:migrate --allow-remote
+POSTGRES_URL_NON_POOLING="$PROD" pnpm db:migrate --allow-remote --production
 ```
 
 `baseline` refuses to run on an empty database and on a database that already
@@ -250,8 +314,10 @@ overlapping.
 
 `ci-reset` is the one command that drops tables on a remote database, so it is
 fenced off: it only runs when both `CI=true` and `GITHUB_ACTIONS=true` are set
-(GitHub Actions sets both), still needs `--allow-remote` for a remote host, and
-refuses pooled hosts. It has no package script. Locally, use `db:reset`.
+(GitHub Actions sets both), still needs `--allow-remote` for a remote host,
+refuses pooled hosts, and refuses any host in `PROTECTED_DB_HOSTS` with any
+flags. It has no package script. Locally, use `db:reset`. CI sets no
+`PROTECTED_DB_HOSTS`, so its runs print the empty-list warning and continue.
 
 ## Known differences
 
