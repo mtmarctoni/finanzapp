@@ -237,8 +237,8 @@ function CaptureItem({
           id={`needs-euros-${row.id}`}
           className="mt-2 pl-[52px] text-[12px] leading-[18px] text-subtle"
         >
-          Se guardó sin importe en euros. Usa Editar para añadirlo; después
-          podrás confirmarla.
+          Se guardó sin importe en euros. Añádelo con Editar: al guardarlo, la
+          captura queda confirmada.
         </p>
       )}
 
