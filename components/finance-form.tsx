@@ -128,6 +128,10 @@ export function FinanceForm({
   const [quienOptions, setQuienOptions] = useState<string[]>([]);
   const [optionsLoading, setOptionsLoading] = useState(true);
   const [saveError, setSaveError] = useState<string | null>(null);
+  // Resolved once per form session and used for both the fields shown and
+  // the instant saved, so a zone change while the form is open (travel, a
+  // manual change) cannot turn an untouched date into a different instant.
+  const [timeZone] = useState(formTimeZone);
 
   // Fetch dynamic options on mount
   useEffect(() => {
@@ -159,7 +163,7 @@ export function FinanceForm({
     if (entry) {
       // Use the existing date when editing
       return {
-        ...entryDateFields(entry.fecha, formTimeZone()),
+        ...entryDateFields(entry.fecha, timeZone),
         tipo: entry.tipo || '',
         accion: entry.accion || '',
         que: entry.que || '',
@@ -180,9 +184,9 @@ export function FinanceForm({
     if (parsedData) {
       // Use AI-parsed data
       return {
-        fecha: parsedData.fecha ?? localFields(now, formTimeZone()).fecha,
-        hora: parsedData.hora ?? localFields(now, formTimeZone()).hora,
-        minuto: parsedData.minuto ?? localFields(now, formTimeZone()).minuto,
+        fecha: parsedData.fecha ?? localFields(now, timeZone).fecha,
+        hora: parsedData.hora ?? localFields(now, timeZone).hora,
+        minuto: parsedData.minuto ?? localFields(now, timeZone).minuto,
         tipo: parsedData.tipo ?? '',
         accion: parsedData.accion ?? '',
         que: parsedData.que ?? '',
@@ -197,7 +201,7 @@ export function FinanceForm({
 
     // Default empty form
     return {
-      ...localFields(now, formTimeZone()),
+      ...localFields(now, timeZone),
       tipo: '',
       accion: '',
       que: '',
@@ -219,9 +223,9 @@ export function FinanceForm({
     if (parsedData && !entry) {
       const now = new Date();
       form.reset({
-        fecha: parsedData.fecha ?? localFields(now, formTimeZone()).fecha,
-        hora: parsedData.hora ?? localFields(now, formTimeZone()).hora,
-        minuto: parsedData.minuto ?? localFields(now, formTimeZone()).minuto,
+        fecha: parsedData.fecha ?? localFields(now, timeZone).fecha,
+        hora: parsedData.hora ?? localFields(now, timeZone).hora,
+        minuto: parsedData.minuto ?? localFields(now, timeZone).minuto,
         tipo: parsedData.tipo ?? '',
         accion: parsedData.accion ?? '',
         que: parsedData.que ?? '',
@@ -233,7 +237,7 @@ export function FinanceForm({
         quien: parsedData.quien ?? 'Yo',
       });
     }
-  }, [parsedData, entry, form]);
+  }, [parsedData, entry, form, timeZone]);
 
   const plataformaPago = useWatch({
     control: form.control,
@@ -252,7 +256,7 @@ export function FinanceForm({
       fecha: savedInstant(
         entry?.fecha,
         { fecha: values.fecha, hora, minuto },
-        formTimeZone(),
+        timeZone,
       ),
     };
 

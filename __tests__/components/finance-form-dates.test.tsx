@@ -85,4 +85,25 @@ describe('FinanceForm keeps the stored instant unless the date or time is edited
     }).format(new Date(saved.fecha));
     expect(wall).toBe(`${shownDay}, 10:15`);
   });
+
+  it('keeps the instant when the device zone changes while the form is open', async () => {
+    const stored = '2026-12-01T13:32:00.000Z';
+    render(<FinanceForm entry={entry(stored)} />);
+    // The owner lands somewhere else before saving.
+    const real = Intl.DateTimeFormat.prototype.resolvedOptions;
+    const spy = jest
+      .spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions')
+      .mockImplementation(function (this: Intl.DateTimeFormat) {
+        return { ...real.call(this), timeZone: 'Asia/Tokyo' };
+      });
+    try {
+      fireEvent.change(screen.getByLabelText('Nota'), {
+        target: { value: 'cambiado' },
+      });
+      const saved = await save();
+      expect(saved.fecha).toBe(stored);
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });
