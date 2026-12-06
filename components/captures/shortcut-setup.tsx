@@ -153,9 +153,11 @@ export function ShortcutSetup() {
             </Step>
           </ol>
           <p className="mt-3">
-            El paso 6 cubre las respuestas que no traen mensaje, como un
-            servidor que tarda demasiado o una imagen que pesa demasiado. Si el
-            iPhone no tiene conexión, Atajos muestra su propio error.
+            El paso 6 solo se ejecuta cuando el servidor responde con datos pero
+            sin mensaje. Si el servidor tarda demasiado, si responde con algo
+            que no son datos (por ejemplo, una página de error) o si el iPhone
+            no tiene conexión, el atajo se detiene antes y Atajos muestra su
+            propio error.
           </p>
 
           <h3 className="mt-5 text-[15px] font-medium text-foreground">
