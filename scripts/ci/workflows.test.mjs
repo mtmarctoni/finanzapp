@@ -56,20 +56,19 @@ test('a documentation-only change skips the code checks and nothing else', () =>
     scope.run,
     'node scripts/ci/change-scope.mjs "$BASE_SHA" "$HEAD_SHA"',
   );
-  assert.equal(scope.if, undefined);
-  assert.equal(
-    scope.env.BASE_SHA,
-    '${{ github.event.pull_request.base.sha || github.event.before }}',
-  );
-  assert.equal(
-    scope.env.HEAD_SHA,
-    '${{ github.event.pull_request.head.sha || github.sha }}',
-  );
+  // Only pull requests are scoped. A push to main leaves the output empty,
+  // which runs every check.
+  assert.equal(scope.if, "github.event_name == 'pull_request'");
+  assert.equal(scope.env.BASE_SHA, '${{ github.event.pull_request.base.sha }}');
+  assert.equal(scope.env.HEAD_SHA, '${{ github.event.pull_request.head.sha }}');
   assert.equal(quality.outputs.code, '${{ steps.scope.outputs.code }}');
 
+  // Exact match first: 'pnpm test' must not find the 'pnpm test:ci' step.
   const condition = (command) =>
-    steps.find((step) => step.run === command || step.run?.startsWith(command))
-      .if;
+    (
+      steps.find((step) => step.run === command) ??
+      steps.find((step) => step.run?.startsWith(command))
+    ).if;
   // Skipped only on an explicit 'false', so a missing answer runs them.
   for (const command of [
     'pnpm test:ci',
