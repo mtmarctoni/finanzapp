@@ -1,0 +1,139 @@
+import { decideCapture } from '@/lib/captures/decide';
+import type { NormalizedFacts } from '@/lib/receipts/extract';
+
+const TODAY = '2026-12-06';
+
+const FACTS: NormalizedFacts = {
+  documento: 'movimiento',
+  destacado: false,
+  comercio: 'Mercadona',
+  cantidad: 43.2,
+  moneda: 'EUR',
+  cantidadEur: 43.2,
+  fecha: '2026-12-06',
+  hora: '14:32',
+  direccion: 'gasto',
+  banco: 'Revolut',
+  plataforma_pago: '',
+  tipo: 'Supermercado',
+  detalle1: 'Compra semanal',
+  confianza: 0.92,
+};
+
+function save(facts: Partial<NormalizedFacts>) {
+  const decision = decideCapture({ ...FACTS, ...facts }, TODAY);
+  if (decision.kind !== 'save')
+    throw new Error(`not saved: ${decision.reason}`);
+  return decision;
+}
+
+describe('decideCapture: confident read', () => {
+  it('saves without review, at the Madrid time shown on screen', () => {
+    const decision = save({});
+    expect(decision.review).toEqual([]);
+    expect(decision.draft).toEqual({
+      fecha: '2026-12-06T13:32:00.000Z',
+      dia: '2026-12-06',
+      accion: 'Gasto',
+      que: 'Mercadona',
+      cantidad: 43.2,
+      detalle1: 'Compra semanal',
+      detalle2: '',
+      confianza: 0.92,
+    });
+  });
+
+  it('stores a date without a time as a date-only entry', () => {
+    expect(save({ hora: null }).draft.fecha).toBe('2026-12-06T00:00:00.000Z');
+  });
+
+  it('saves a refund or incoming money as Ingreso', () => {
+    expect(save({ direccion: 'ingreso' }).draft.accion).toBe('Ingreso');
+  });
+
+  it('saves a paper receipt the same way', () => {
+    expect(save({ documento: 'recibo' }).review).toEqual([]);
+  });
+});
+
+describe('decideCapture: saved for review', () => {
+  it('flags a read below the confidence threshold', () => {
+    expect(save({ confianza: 0.6 }).review).toEqual(['confianza']);
+  });
+
+  it('keeps a read exactly at the threshold confident', () => {
+    expect(save({ confianza: 0.7 }).review).toEqual([]);
+  });
+
+  it('flags a list where one movement was highlighted', () => {
+    expect(save({ documento: 'lista', destacado: true }).review).toEqual([
+      'lista',
+    ]);
+  });
+
+  it('uses the euro charge of a foreign payment and keeps the original as a note', () => {
+    const decision = save({ moneda: 'USD', cantidad: 12, cantidadEur: 11.05 });
+    expect(decision.review).toEqual([]);
+    expect(decision.draft.cantidad).toBe(11.05);
+    expect(decision.draft.detalle2).toBe('Importe original: 12,00 USD');
+  });
+
+  it('never converts a foreign amount with no euro charge on screen', () => {
+    const decision = save({ moneda: 'USD', cantidad: 12, cantidadEur: null });
+    expect(decision.review).toEqual(['moneda']);
+    expect(decision.draft.cantidad).toBe(12);
+    expect(decision.draft.detalle2).toBe('Sin convertir: 12,00 USD');
+  });
+
+  it('uses today and flags a missing date', () => {
+    const decision = save({ fecha: null });
+    expect(decision.review).toEqual(['fecha']);
+    expect(decision.draft.dia).toBe(TODAY);
+    // The time belonged to a date that was not read; it is dropped.
+    expect(decision.draft.fecha).toBe('2026-12-06T00:00:00.000Z');
+  });
+
+  it('replaces and flags a date in the future', () => {
+    const decision = save({ fecha: '2026-12-09' });
+    expect(decision.review).toEqual(['fecha']);
+    expect(decision.draft.dia).toBe(TODAY);
+  });
+
+  it('keeps but flags a date far in the past', () => {
+    const decision = save({ fecha: '2026-08-01', hora: null });
+    expect(decision.review).toEqual(['fecha']);
+    expect(decision.draft.dia).toBe('2026-08-01');
+  });
+
+  it('accepts yesterday and last month without a flag', () => {
+    expect(save({ fecha: '2026-12-05' }).review).toEqual([]);
+    expect(save({ fecha: '2026-11-06' }).review).toEqual([]);
+  });
+
+  it('collects every reason that applies', () => {
+    expect(
+      save({
+        confianza: 0.3,
+        documento: 'lista',
+        destacado: true,
+        moneda: 'GBP',
+        cantidadEur: null,
+        fecha: null,
+      }).review,
+    ).toEqual(['confianza', 'lista', 'moneda', 'fecha']);
+  });
+});
+
+describe('decideCapture: nothing saved', () => {
+  it.each([
+    [{ documento: 'otro' as const }, 'no_es_pago'],
+    [{ documento: 'lista' as const, destacado: false }, 'varios_movimientos'],
+    [{ cantidad: 0, cantidadEur: null }, 'sin_importe'],
+    [{ comercio: '' }, 'sin_comercio'],
+  ])('%p is unreadable (%s)', (facts, reason) => {
+    expect(decideCapture({ ...FACTS, ...facts }, TODAY)).toEqual({
+      kind: 'unreadable',
+      reason,
+    });
+  });
+});
