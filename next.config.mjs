@@ -53,12 +53,6 @@ const nextConfig = {
     NEXTAUTH_URL: process.env.NEXTAUTH_URL,
   },
   typescript: {
-    // TODO(security): a number of pre-existing type errors live in
-    // components/finance-form.tsx, components/ui/calendar.tsx, and
-    // components/monthly-trends-chart.tsx. They are tracked separately
-    // and need to be fixed so this flag can flip to false. Until then,
-    // CI must still run `pnpm exec tsc --noEmit` so the errors don't
-    // grow silently — see the verification step in CONTRIBUTING.
     ignoreBuildErrors: false,
   },
   images: {
