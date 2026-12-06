@@ -29,9 +29,11 @@ way in. It is built once by hand; the steps are below and on `/user` under
   `captura`; doubtful ones are `captura_revisar:<codes>`, one letter per
   reason, in the existing `VARCHAR(32)` column. `lib/captures/origen.ts` is
   the only code that writes or parses these values. Confirming a capture, or
-  saving it through the edit form, turns it into `captura` (which clears the
-  reasons) and teaches the merchant memory once, the same way a corrected
-  receipt does. Later edits of a reviewed capture teach nothing.
+  saving it through the edit form with an amount above zero, turns it into
+  `captura` (which clears the reasons) and teaches the merchant memory once,
+  the same way a corrected receipt does. A capture saved at 0 € stays pending
+  until it is saved with its euros. Later edits of a reviewed capture teach
+  nothing.
 - **It fails closed.** Anything the reader does not positively recognise (a
   currency, a direction, a document label, a sign) becomes a review reason;
   it is never mapped to the common case.
@@ -119,7 +121,10 @@ Details:
     is stored, exactly as the form stores it, with "mitad de 40,00 €" in the
     note and the notification. Always flagged `compartido`.
   - Stored under any other platform: the full amount.
-  - The duplicate check compares the stored amount.
+  - The duplicate check compares whole payments: the amount on screen, and
+    twice the stored amount of an existing entry on the shared account. So
+    the same payment is found whichever platform each copy is stored under,
+    including entries typed by hand.
   - No bank screen prints the owner's label for the shared account, and the
     platform read off the screen wins over the shop's memory, so the two can
     disagree: memory says the shop is paid from the shared account and the
@@ -185,7 +190,7 @@ fields into the stored instant (`components/entry-date.ts`):
 
 ## Known limits
 
-Both are rare and left as they are for now.
+Left as they are for now.
 
 - **The missing hour on the spring clock-change night.** On the last Sunday
   of March, Madrid's clocks jump from 02:00 to 03:00, so 02:00 to 02:59 does
@@ -200,6 +205,16 @@ Both are rare and left as they are for now.
   prefilled as 23:30 on that day, and a UTC browser saves 23:30 UTC instead of
   22:30 UTC. Manual entries are not affected; they use the browser's zone
   throughout.
+- **Uploads above the hosting platform's body limit.** Vercel refuses a
+  request body over 4.5 MB before the app runs, so the Shortcut gets
+  Vercel's error instead of the app's JSON and iOS shows its own alert. The
+  Shortcut's conversion to JPEG keeps a screenshot well below that.
+- **No per-address limit before the key check.** The rate limit counts
+  captures per user, after the API key is looked up; requests with wrong keys
+  are not limited by address.
+- **Images are checked by their first bytes only.** A file that starts like
+  an image but is not a valid one passes the upload check and is sent to the
+  model, which cannot read it, so nothing is saved.
 
 ## Deliberately left out
 
@@ -223,6 +238,8 @@ Both are rare and left as they are for now.
   [the public entry API](public-entry-api.md), created on `/user`.
 - Body: `multipart/form-data` with the image in the field `image`. JPEG, PNG,
   WebP or HEIC, 4 MB at most (checked by content, not by the declared type).
+  A body whose `Content-Length` is already above that, plus room for the
+  multipart wrapping, gets the 413 without being read.
 - Rate limit: 6 captures per minute per user.
 - Time: a read takes 7 to 25 seconds; `maxDuration` is 60 s.
 
@@ -240,7 +257,12 @@ Every response is JSON with `status` and a Spanish `message` ready to show:
 | 400  | `invalid_image` | Not multipart, or no `image` field |                                   |
 | 413  | `invalid_image` | Larger than 4 MB                   |                                   |
 | 415  | `invalid_image` | Not an image                       |                                   |
-| 500  | `error`         | Unexpected failure, nothing saved  |                                   |
+| 500  | `error`         | Unexpected failure, no entry saved |                                   |
+
+On a 500 no entry is saved, but the shop's memory may already have been
+updated: the shop is recorded before the entry is written, so a new shop can
+be remembered with the category and platform read, and a known shop counts
+one more sighting.
 
 `review` holds any of the reasons in the table above. `reason` is one of
 `no_es_pago`, `varios_movimientos`, `sin_importe`, `importe_imposible`,
@@ -324,8 +346,10 @@ cannot catch:
 
 - a request that times out;
 - a body that is not JSON, such as the platform's own error page when a
-  request runs past `maxDuration` or the upload is larger than the platform
-  accepts;
+  request runs past `maxDuration`;
+- an upload larger than the hosting platform accepts (4.5 MB on Vercel): it
+  is refused before it reaches the app, so the app's 413 message never
+  arrives;
 - an iPhone that cannot reach the server.
 
 **Back Tap.** Duplicate the shortcut and make **Hacer captura de pantalla**
@@ -353,7 +377,9 @@ Second run, after the fail-closed rules, through the real endpoint. It
 predates two later rules that the reader and prompt do not affect: the USD
 screen would now be `needs_review` (`moneda`) with the same entry, since
 every foreign-currency capture is flagged, and the shared-account rule now
-asks instead of halving when the read and the shop's memory disagree.
+lets the stored platform decide the stored amount, adding `compartido` for
+review when the screen and the shop's memory disagree about the shared
+account.
 
 | Screen                                         | Outcome                         | Entry                                                 |
 | ---------------------------------------------- | ------------------------------- | ----------------------------------------------------- |
