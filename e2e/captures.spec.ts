@@ -44,6 +44,8 @@ test.describe('Capture review list', () => {
   let que: string;
   let userId: string;
   const created: string[] = [];
+  /** Shop names the captures use; confirming one teaches the merchant memory. */
+  const shops: string[] = [];
 
   /** A capture as `/api/v1/captures` stores one waiting for review. */
   async function insertCapture(values: {
@@ -54,6 +56,7 @@ test.describe('Capture review list', () => {
   }): Promise<string> {
     const entryId = randomUUID();
     created.push(entryId);
+    shops.push(values.que);
     await withDb(async (client) => {
       await client.query(
         `INSERT INTO finance_entries (
@@ -97,6 +100,11 @@ test.describe('Capture review list', () => {
       await client.query('DELETE FROM finance_entries WHERE id = ANY($1)', [
         created.splice(0),
       ]);
+      // Only the shops these tests made up, by exact name, for this user.
+      await client.query(
+        'DELETE FROM merchants WHERE user_id = $1 AND canonical_name = ANY($2)',
+        [userId, shops.splice(0)],
+      );
     });
   });
 
