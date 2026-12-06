@@ -1,5 +1,6 @@
 import { withPool, type Queryable } from '@/lib/db';
 import { normalizeMerchantName } from '@/lib/merchants/normalize';
+import { shouldSplitTransaction } from '@/lib/utils';
 
 /**
  * Duplicate detection for receipt uploads.
@@ -20,6 +21,10 @@ export interface ReceiptCandidate {
   hora: number;
   minuto: number;
   comercio: string;
+  /**
+   * The whole payment, before any shared-account split: what the screen or
+   * the receipt shows, not the half that may be stored.
+   */
   cantidad: number;
   plataforma_pago: string;
 }
@@ -90,11 +95,40 @@ function dayNumber(fecha: string): number {
   return Number.isNaN(parsed) ? Number.NaN : parsed / 86_400_000;
 }
 
+/**
+ * The whole payment an entry stands for. An entry on the shared account holds
+ * only the owner's half (the form's rule), so it stands for twice that; the
+ * driver hands `NUMERIC` back as a string.
+ */
+function paymentAmount(
+  entry: Pick<
+    ExistingEntrySummary,
+    'cantidad' | 'plataforma_pago' | 'detalle1' | 'accion'
+  >,
+): number {
+  const stored = Number(entry.cantidad);
+  return shouldSplitTransaction(
+    entry.plataforma_pago,
+    entry.detalle1,
+    entry.accion,
+  )
+    ? stored * 2
+    : stored;
+}
+
+/**
+ * Same payment: whole amounts within a cent, days at most one apart, and
+ * similar merchant names. Whole amounts on both sides, so a capture stored as
+ * a half on the shared account and one stored in full elsewhere still match.
+ */
 export function looksLikeSameReceipt(
   candidate: ReceiptCandidate,
-  entry: Pick<ExistingEntrySummary, 'fecha' | 'cantidad' | 'que'>,
+  entry: Pick<
+    ExistingEntrySummary,
+    'fecha' | 'cantidad' | 'que' | 'plataforma_pago' | 'detalle1' | 'accion'
+  >,
 ): boolean {
-  if (Math.abs(candidate.cantidad - entry.cantidad) > AMOUNT_EPSILON) {
+  if (Math.abs(candidate.cantidad - paymentAmount(entry)) > AMOUNT_EPSILON) {
     return false;
   }
 
@@ -157,7 +191,8 @@ export async function findSimilarReceiptEntry(
   // names the table column, because a bare `fecha` would sort by the
   // formatted day selected above.
   // The amount band is a little wider than the match tolerance so float
-  // rounding never drops a row; `looksLikeSameReceipt` decides exactly.
+  // rounding never drops a row, and also takes stored halves (an entry on the
+  // shared account); `looksLikeSameReceipt` decides exactly.
   const select = async (executor: Queryable) => {
     const result = await executor.query(
       `SELECT ${SUMMARY_COLUMNS}
@@ -166,7 +201,8 @@ export async function findSimilarReceiptEntry(
           AND accion = $3
           AND fecha >= $2::timestamptz - INTERVAL '1 day'
           AND fecha <= $2::timestamptz + INTERVAL '1 day'
-          AND ABS(cantidad - $4::numeric) <= $5::numeric
+          AND (ABS(cantidad - $4::numeric) <= $5::numeric
+               OR ABS(cantidad * 2 - $4::numeric) <= $5::numeric)
         ORDER BY finance_entries.fecha DESC`,
       [userId, anchor, accion, candidate.cantidad, SQL_AMOUNT_BAND],
     );

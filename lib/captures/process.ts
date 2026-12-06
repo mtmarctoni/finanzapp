@@ -217,8 +217,9 @@ export async function processCapture(input: {
   // The similar-entry check and the insert run under this user's capture
   // lock, so two different screenshots of one payment arriving together are
   // checked one after the other: the second sees the first and is flagged.
-  // The check uses the amount that will be stored, so a split payment is
-  // compared with other stored halves.
+  // The check compares whole payments: the amount on screen here, and twice
+  // the stored half for an entry on the shared account, so the same payment
+  // matches whichever platform each copy was stored under.
   const clock = madridClock(now);
   let id: string;
   let origen: string;
@@ -230,7 +231,7 @@ export async function processCapture(input: {
           hora: clock.hora,
           minuto: clock.minuto,
           comercio: draft.que,
-          cantidad,
+          cantidad: draft.cantidad,
           plataforma_pago,
         },
         userId,
