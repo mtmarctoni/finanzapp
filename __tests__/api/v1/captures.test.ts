@@ -391,6 +391,11 @@ describe('POST /api/v1/captures: saving rules', () => {
     ['an unknown direction', { direccion: 'incoming' }, 'direccion'],
     ['an empty direction', { direccion: '' }, 'direccion'],
     [
+      'a payment above 1000 €',
+      { cantidad: 1500, cantidad_eur: 1500 },
+      'importe_alto',
+    ],
+    [
       'a sign that contradicts the direction',
       { direccion: 'gasto', signo: '+' },
       'direccion',
@@ -489,6 +494,11 @@ describe('POST /api/v1/captures: saving rules', () => {
     ],
     ['no amount', { cantidad: 0, cantidad_eur: 0 }, 'sin_importe'],
     ['no merchant', { comercio: '  ' }, 'sin_comercio'],
+    [
+      'an implausible amount',
+      { cantidad: 123_456_789, cantidad_eur: 123_456_789 },
+      'importe_imposible',
+    ],
   ])('saves nothing for %s', async (_label, facts, reason) => {
     readAs({ ...FACTS, ...facts });
     const { res, body } = await send();
