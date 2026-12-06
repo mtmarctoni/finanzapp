@@ -23,23 +23,41 @@ unaffected.
 
 ## Commands
 
-| Command            | What it does                                                                         |
-| ------------------ | ------------------------------------------------------------------------------------ |
-| `pnpm db:start`    | Start `db` and `neon-proxy` and wait until both are healthy.                         |
-| `pnpm db:stop`     | Stop both containers. The data stays in the volume.                                  |
-| `pnpm db:status`   | List applied and pending migrations. Read-only, changes nothing.                     |
-| `pnpm db:migrate`  | Apply pending migrations in filename order, each in its own transaction.             |
-| `pnpm db:seed`     | Insert demo data for the dev sign-in user (`scripts/seed-db.ts`).                    |
-| `pnpm db:reset`    | Drop every table, migrate from scratch, then seed. Local databases only.             |
-| `pnpm db:baseline` | Record every migration as applied without running it. Once, on an existing database. |
+| Command            | What it does                                                                     |
+| ------------------ | -------------------------------------------------------------------------------- |
+| `pnpm db:start`    | Start `db` and `neon-proxy` and wait until both are healthy.                     |
+| `pnpm db:stop`     | Stop both containers. The data stays in the volume.                              |
+| `pnpm db:status`   | List applied and pending migrations and any missing schema objects. Read-only.   |
+| `pnpm db:migrate`  | Apply pending migrations in filename order, each in its own transaction.         |
+| `pnpm db:seed`     | Insert demo data for the dev sign-in user (`scripts/seed-db.ts`).                |
+| `pnpm db:reset`    | Drop every table, migrate from scratch, then seed. Local databases only.         |
+| `pnpm db:baseline` | Verify an existing schema and record its migrations as applied. Once, see below. |
 
 All of them read `.env.local` when it exists. A variable already set in your
 shell wins over the file.
 
-`db:migrate`, `db:baseline` and `db:seed` refuse to run when the connection
-string does not point at this machine (`localhost`, `127.0.0.1` or `::1`),
-and say so. Pass `--allow-remote` to override, for example
-`pnpm db:migrate --allow-remote`. `db:reset` has no override.
+Before doing anything, every command prints the host it is about to use and
+the variable it came from, for example `Target: localhost (from
+POSTGRES_URL_NON_POOLING)`. The runner reads `POSTGRES_URL_NON_POOLING` first
+and falls back to `POSTGRES_URL`; `db:seed` and `pnpm reset:test` use
+`POSTGRES_URL`, like the app.
+
+Safety rules, each refused with a message that says why:
+
+- `db:migrate`, `db:baseline`, `db:seed` and `pnpm reset:test` only change a
+  database on this machine (`localhost`, `127.0.0.1` or `::1`). Pass
+  `--allow-remote` to override, for example `pnpm db:migrate --allow-remote`.
+- `--allow-remote` with a connection string that turns out to be local is an
+  error, not a no-op: it usually means a different variable won than the one
+  you meant.
+- `db:reset` has no override at all.
+- A connection string with a `host` or `hostaddr` parameter is refused
+  everywhere: the driver lets those replace the host in the URL, so the
+  checked host and the connected host could differ. The scripts also compare
+  their host with the one the driver itself resolves.
+- `db:migrate` and `db:baseline` refuse a Neon pooled host (`-pooler` in the
+  name). They hold a session lock, which pooling does not preserve; use the
+  direct URL.
 
 ## First run
 
@@ -93,8 +111,11 @@ If 4444 is taken, set `LOCAL_NEON_PROXY_PORT` both for `pnpm db:start` and in
 - Run the app with `pnpm dev`. A local `pnpm build` only routes through the
   proxy when `POSTGRES_URL` points at localhost at build time (see the comment
   in `next.config.mjs`).
-- `db:reset` drops the whole `public` schema. The proxy keeps its own
-  bookkeeping in a separate `neon_control_plane` schema, which is left alone.
+- `db:reset` drops every table in the `public` schema. The proxy keeps its
+  own bookkeeping in a separate `neon_control_plane` schema, which is left
+  alone.
+- Postgres and the proxy listen on `127.0.0.1` only, so they are not reachable
+  from other machines on your network.
 - To start from a completely empty volume: `docker compose down -v`, then
   `pnpm db:start`.
 
@@ -109,9 +130,15 @@ tracked).
 The runner keeps a `schema_migrations` table: one row per applied file, with a
 SHA-256 checksum of its content, the time it ran, and whether it was recorded
 by `baseline` instead of executed. `db:status` warns when an applied file has
-changed since, when a recorded file is missing, and when a pending file is
-older than the newest applied one. Two runs cannot overlap: the runner holds a
-Postgres advisory lock while it works.
+changed since, when a recorded file is missing, when a pending file is older
+than the newest applied one, and when an applied migration's tables, columns,
+indexes or constraints are missing. Two runs cannot overlap: the runner holds
+a Postgres advisory lock while it works.
+
+`scripts/db/expected-schema.ts` lists, per migration, the tables (with every
+column), added columns, indexes and constraints it creates. `baseline` checks
+the live catalog against it, and `status` reports gaps. Data changes such as
+backfills cannot be checked this way.
 
 ### Writing a new migration
 
@@ -124,56 +151,83 @@ Postgres advisory lock while it works.
    and rolls the whole file back on any error. `CREATE INDEX CONCURRENTLY` and
    `VACUUM` cannot run in a transaction, so the runner refuses files that
    contain them.
-4. Run `pnpm db:reset` to check that the full chain still builds, then
-   `pnpm test`; a unit test checks every file against these rules.
-5. Never edit a migration that has run anywhere. Write a new one.
-6. After the pull request is merged, apply it to production (next section).
+4. Add an entry for the file to `scripts/db/expected-schema.ts`: every table it
+   creates with all its columns, every column it adds, every index, and every
+   constraint (including the `<table>_pkey` primary key and Postgres'
+   generated names such as `<table>_<column>_fkey`). `pnpm test` fails when a
+   migration has no entry or its entry misses something the SQL creates.
+   PL/pgSQL `DO $$ ... $$` blocks are fine.
+5. Run `pnpm db:reset` to check that the full chain still builds, then
+   `pnpm db:status` (it should report no missing objects) and `pnpm test`.
+6. Never edit a migration that has run anywhere. Write a new one.
+7. After the pull request is merged, apply it to production (next section).
 
 ### Production
 
-Production predates the runner: every current migration was applied by hand,
-and it has no `schema_migrations` table. On such a database `db:migrate`
-refuses to run, because it cannot tell what is already there. It must be
-baselined once.
+Production predates the runner: every current migration was applied by hand
+with `psql -f`, which carries on past errors, so a file may be only partly
+applied there. It has no `schema_migrations` table, and on such a database
+`db:migrate` refuses to run because it cannot tell what is already there. It
+must be baselined once, and only after its schema has been compared with what
+the migrations build.
 
-Pass the production connection string inline for these commands only. Use the
-direct (non-pooling) Neon URL. A variable set in the shell takes precedence over
-`.env.local`.
+Pass the production connection string inline for these commands only, using
+the direct (non-pooling) Neon URL. A variable set in the shell takes
+precedence over `.env.local`, and every command prints which host and variable
+it used: read that line before anything else.
 
 ```sh
 PROD='postgresql://...direct Neon URL...'
-
-# 1. Take a restore point first: create a Neon branch of production in the
-#    console (or note the time for point-in-time restore).
-
-# 2. Look, without changing anything.
-POSTGRES_URL_NON_POOLING="$PROD" pnpm db:status
 ```
 
-3. Check that production really has every migration before recording them.
-   Every value returned by this query must be non-null:
+1. **Take a restore point.** Create a Neon branch of production in the
+   console, or note the time for point-in-time restore.
 
-   ```sql
-   SELECT to_regclass('public.idx_finance_entries_quien')             AS m20250420,
-          to_regclass('public.api_keys')                              AS m20250426,
-          to_regclass('public.crypto_transactions')                   AS m20251228,
-          to_regclass('public.idx_finance_entries_user_fecha')        AS m20260524,
-          to_regclass('public.crypto_prices')                         AS m20260822,
-          to_regclass('public.finance_entries_user_content_hash_idx') AS m20260926a,
-          to_regclass('public.categories')                            AS m20260926b,
-          to_regclass('public.safebox_movements')                     AS m20261011;
+2. **Look, without changing anything.**
+
+   ```sh
+   POSTGRES_URL_NON_POOLING="$PROD" pnpm db:status
    ```
 
-   If one is null, run that one file by hand first (each is safe to re-run), or
-   baseline only up to the last file that is present with
-   `--through <file name>` and let `db:migrate` apply the rest.
+3. **Diff the full schema. Required, not optional.** `baseline` checks that
+   each migration's tables, columns, indexes and constraints exist, but not
+   their types, defaults or extra objects production may have (see
+   [Known differences](#known-differences)). Compare the whole schema:
 
-4. Record the migrations, then confirm:
+   ```sh
+   # Production, schema only, no data. Use the pg_dump image matching the
+   # server's major version (SELECT version(); in the Neon console).
+   docker run --rm postgres:16-alpine pg_dump --schema-only --no-owner \
+     --no-privileges --schema=public "$PROD" > prod-schema.sql
+
+   # A fresh local build from the migrations.
+   pnpm db:start && pnpm db:reset
+   docker compose exec -T db pg_dump -U finanzapp --schema-only --no-owner \
+     --no-privileges --schema=public finanzapp > local-schema.sql
+
+   diff prod-schema.sql local-schema.sql
+   ```
+
+   Expect `schema_migrations` on the local side only, and column order
+   differences. Anything else (a missing table, column, index or constraint
+   on either side, a different type or default) must be understood before
+   continuing: either production needs the missing part applied (run that
+   migration file by hand; each is safe to re-run), or the difference belongs
+   in a new migration. Delete both dump files afterwards; they are not
+   committed.
+
+4. **Baseline.** It first checks the live schema against
+   `scripts/db/expected-schema.ts` for every migration it is about to record,
+   and refuses, listing each missing table, column, index or constraint by
+   migration, if anything is absent. Nothing is recorded in that case.
 
    ```sh
    POSTGRES_URL_NON_POOLING="$PROD" pnpm db:baseline --allow-remote
    POSTGRES_URL_NON_POOLING="$PROD" pnpm db:status
    ```
+
+   If only the newest migrations are missing, `--through <file name>` records
+   up to the last complete one and leaves the rest for `db:migrate`.
 
 From then on, after a migration is merged:
 
@@ -187,13 +241,17 @@ records migrations, so it cannot be repeated by mistake.
 
 ### CI
 
-The e2e job runs `pnpm db:migrate --allow-remote --replay` against its own
-test database. `--replay` only matters the first time, on a database built
-before the runner existed: every migration is written to be re-runnable, so the
-runner applies them all and records them. After that it applies only new ones.
-Never use `--replay` on production: re-running the categories backfill would
-insert the old hardcoded category list again for every user, including any
-category removed there by hand.
+The e2e job rebuilds its shared test database from scratch on every run:
+`pnpm tsx scripts/db/cli.ts ci-reset --allow-remote` drops every table and
+applies all migrations, then `reset-test-user-data.ts --allow-remote` seeds it.
+A migration from an unmerged or edited branch therefore never outlives the run
+that applied it. The job's `e2e-db` concurrency group keeps runs from
+overlapping.
+
+`ci-reset` is the one command that drops tables on a remote database, so it is
+fenced off: it only runs when both `CI=true` and `GITHUB_ACTIONS=true` are set
+(GitHub Actions sets both), still needs `--allow-remote` for a remote host, and
+refuses pooled hosts. It has no package script. Locally, use `db:reset`.
 
 ## Known differences
 
@@ -211,10 +269,9 @@ not:
 - `finance_entries`: `user_id REFERENCES users(id)`.
 
 The former `db/schema.sql` had none of these either, so this is not new drift,
-but it has never been checked against production. To compare, dump the
-production schema without data (`pg_dump --schema-only --no-owner`) and the same
-from a fresh local database, and diff them. If production has extra
-constraints, a new migration can add them here so local and CI behave the same.
+but it has never been checked against production. The schema diff in step 3
+of [Production](#production) shows whether they are there. If they are, a new
+migration can add them so local and CI behave the same.
 
 Columns added by `ALTER TABLE` sit at the end of the table (`quien` comes after
 `user_id` in `finance_entries`), where the old `schema.sql` listed them
