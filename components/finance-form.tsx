@@ -21,6 +21,7 @@ import { buildReceiptSubmitContext } from '@/components/ai/receiptSubmitContext'
 import {
   entryDateFields,
   entryInstant,
+  formTimeZone,
   localFields,
 } from '@/components/entry-date';
 import { Button } from '@/components/ui/button';
@@ -143,7 +144,7 @@ export function FinanceForm({
     if (entry) {
       // Use the existing date when editing
       return {
-        ...entryDateFields(entry.fecha),
+        ...entryDateFields(entry.fecha, formTimeZone()),
         tipo: entry.tipo || '',
         accion: entry.accion || '',
         que: entry.que || '',
@@ -164,9 +165,9 @@ export function FinanceForm({
     if (parsedData) {
       // Use AI-parsed data
       return {
-        fecha: parsedData.fecha ?? localFields(now).fecha,
-        hora: parsedData.hora ?? now.getHours(),
-        minuto: parsedData.minuto ?? now.getMinutes(),
+        fecha: parsedData.fecha ?? localFields(now, formTimeZone()).fecha,
+        hora: parsedData.hora ?? localFields(now, formTimeZone()).hora,
+        minuto: parsedData.minuto ?? localFields(now, formTimeZone()).minuto,
         tipo: parsedData.tipo ?? '',
         accion: parsedData.accion ?? '',
         que: parsedData.que ?? '',
@@ -181,7 +182,7 @@ export function FinanceForm({
 
     // Default empty form
     return {
-      ...localFields(now),
+      ...localFields(now, formTimeZone()),
       tipo: '',
       accion: '',
       que: '',
@@ -203,9 +204,9 @@ export function FinanceForm({
     if (parsedData && !entry) {
       const now = new Date();
       form.reset({
-        fecha: parsedData.fecha ?? localFields(now).fecha,
-        hora: parsedData.hora ?? now.getHours(),
-        minuto: parsedData.minuto ?? now.getMinutes(),
+        fecha: parsedData.fecha ?? localFields(now, formTimeZone()).fecha,
+        hora: parsedData.hora ?? localFields(now, formTimeZone()).hora,
+        minuto: parsedData.minuto ?? localFields(now, formTimeZone()).minuto,
         tipo: parsedData.tipo ?? '',
         accion: parsedData.accion ?? '',
         que: parsedData.que ?? '',
@@ -232,7 +233,10 @@ export function FinanceForm({
     const { hora, minuto, ...otherValues } = values;
     const formattedValues = {
       ...otherValues,
-      fecha: entryInstant({ fecha: values.fecha, hora, minuto }),
+      fecha: entryInstant(
+        { fecha: values.fecha, hora, minuto },
+        formTimeZone(),
+      ),
     };
 
     // For joyntlanda transactions, the entered cantidad is the total, so save half as my part
