@@ -94,6 +94,7 @@ const FACTS = {
   fecha: '2026-12-06',
   hora: '14:32',
   direccion: 'gasto',
+  signo: '',
   banco: 'Revolut',
   plataforma_pago: 'Mastercard',
   tipo: 'Supermercado',
@@ -376,6 +377,29 @@ describe('POST /api/v1/captures: saving rules', () => {
     ],
     ['a missing date', { fecha: '' }, 'fecha'],
     ['a future date', { fecha: '2026-12-20' }, 'fecha'],
+    [
+      'an amount with no currency at all',
+      { moneda: '', cantidad: 1500, cantidad_eur: 1500 },
+      'sin_moneda',
+    ],
+    [
+      'an unrecognised currency',
+      { moneda: 'pesos', cantidad: 1500, cantidad_eur: 0 },
+      'sin_moneda',
+    ],
+    ['an unknown document label', { documento: 'saldo' }, 'documento'],
+    ['an unknown direction', { direccion: 'incoming' }, 'direccion'],
+    ['an empty direction', { direccion: '' }, 'direccion'],
+    [
+      'a sign that contradicts the direction',
+      { direccion: 'gasto', signo: '+' },
+      'direccion',
+    ],
+    [
+      'a negative amount read as income',
+      { direccion: 'ingreso', cantidad: -43.2 },
+      'direccion',
+    ],
   ])('saves %s as captura_revisar', async (_label, facts, reason) => {
     readAs({ ...FACTS, ...facts });
     const { res, body } = await send();
@@ -395,6 +419,21 @@ describe('POST /api/v1/captures: saving rules', () => {
     const { body } = await send();
     expect(body.message).toContain('4,20 GBP en Mercadona');
     expect(body.message).not.toContain('€');
+  });
+
+  it('saves a negative amount from the model as its absolute value', async () => {
+    readAs({ ...FACTS, cantidad: -43.2, signo: '-' });
+    const { body } = await send();
+    expect(body.status).toBe('saved');
+    expect(body.entry).toMatchObject({ cantidad: 43.2, accion: 'Gasto' });
+  });
+
+  it('saves an unknown direction with a plus sign as income, for review', async () => {
+    readAs({ ...FACTS, direccion: 'deposit', signo: '+' });
+    const { body } = await send();
+    expect(body.entry.accion).toBe('Ingreso');
+    expect(body.review).toEqual(['direccion']);
+    expect(body.message).toContain('no sé si es gasto o ingreso');
   });
 
   it('saves a possible duplicate for review instead of dropping it', async () => {

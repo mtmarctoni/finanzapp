@@ -5,14 +5,18 @@ const TODAY = '2026-12-06';
 
 const FACTS: NormalizedFacts = {
   documento: 'movimiento',
+  documentoDudoso: false,
   destacado: false,
   comercio: 'Mercadona',
   cantidad: 43.2,
+  divisa: 'eur',
   moneda: 'EUR',
+  monedaLeida: 'EUR',
   cantidadEur: 43.2,
   fecha: '2026-12-06',
   hora: '14:32',
   direccion: 'gasto',
+  direccionDudosa: false,
   banco: 'Revolut',
   plataforma_pago: '',
   tipo: 'Supermercado',
@@ -72,14 +76,24 @@ describe('decideCapture: saved for review', () => {
   });
 
   it('uses the euro charge of a foreign payment and keeps the original as a note', () => {
-    const decision = save({ moneda: 'USD', cantidad: 12, cantidadEur: 11.05 });
+    const decision = save({
+      divisa: 'foreign',
+      moneda: 'USD',
+      cantidad: 12,
+      cantidadEur: 11.05,
+    });
     expect(decision.review).toEqual([]);
     expect(decision.draft.cantidad).toBe(11.05);
     expect(decision.draft.detalle2).toBe('Importe original: 12,00 USD');
   });
 
   it('never converts a foreign amount with no euro charge on screen', () => {
-    const decision = save({ moneda: 'USD', cantidad: 12, cantidadEur: null });
+    const decision = save({
+      divisa: 'foreign',
+      moneda: 'USD',
+      cantidad: 12,
+      cantidadEur: null,
+    });
     expect(decision.review).toEqual(['moneda']);
     expect(decision.draft.cantidad).toBe(12);
     expect(decision.draft.detalle2).toBe('Sin convertir: 12,00 USD');
@@ -116,11 +130,50 @@ describe('decideCapture: saved for review', () => {
         confianza: 0.3,
         documento: 'lista',
         destacado: true,
+        divisa: 'foreign',
         moneda: 'GBP',
         cantidadEur: null,
         fecha: null,
       }).review,
     ).toEqual(['confianza', 'lista', 'moneda', 'fecha']);
+  });
+});
+
+describe('decideCapture: what the reader did not recognise', () => {
+  it('never treats an amount with no currency as euros', () => {
+    const decision = save({
+      divisa: 'unknown',
+      moneda: '',
+      monedaLeida: '',
+      cantidad: 12.5,
+      cantidadEur: null,
+    });
+    expect(decision.review).toEqual(['sin_moneda']);
+    expect(decision.draft.detalle2).toBe(
+      'Sin convertir: 12,50 (moneda no indicada)',
+    );
+  });
+
+  it('keeps an unrecognised currency as read, flagged', () => {
+    const decision = save({
+      divisa: 'unknown',
+      moneda: '',
+      monedaLeida: '¥',
+      cantidad: 1500,
+      cantidadEur: null,
+    });
+    expect(decision.review).toEqual(['sin_moneda']);
+    expect(decision.draft.detalle2).toBe('Sin convertir: 1500,00 ¥');
+  });
+
+  it('flags a document label it does not know', () => {
+    expect(save({ documentoDudoso: true }).review).toEqual(['documento']);
+  });
+
+  it('flags a doubtful direction and keeps the best evidence', () => {
+    const decision = save({ direccion: 'ingreso', direccionDudosa: true });
+    expect(decision.review).toEqual(['direccion']);
+    expect(decision.draft.accion).toBe('Ingreso');
   });
 });
 

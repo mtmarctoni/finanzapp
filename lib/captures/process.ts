@@ -271,9 +271,10 @@ export async function processCapture(input: {
           {
             ...entry,
             // Never word an unconverted amount as euros.
-            importe: review.includes('moneda')
-              ? `${draft.cantidad.toFixed(2).replace('.', ',')} ${facts.moneda}`
-              : undefined,
+            importe:
+              review.includes('moneda') || review.includes('sin_moneda')
+                ? `${draft.cantidad.toFixed(2).replace('.', ',')} ${facts.moneda || '(moneda no indicada)'}`
+                : undefined,
           },
           review,
           today,

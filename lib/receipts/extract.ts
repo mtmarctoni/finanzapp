@@ -25,77 +25,121 @@ import {
  */
 
 /**
- * The model's answer. Every field is required so a model that skips one fails
- * the race instead of producing a half-read entry, and every field has an
- * explicit "empty" value so a missing fact is still a successful read.
+ * The model's answer.
  *
- * `documento` and `direccion` are free strings rather than enums: free models
- * paraphrase ("Movimiento", "expense"), and a strict enum would discard an
- * otherwise good read. `normalizeFacts` maps them.
+ * Only `comercio` and `cantidad` are essential: without them there is nothing
+ * to prefill or save, so a model that skips them fails the race. Every other
+ * field falls back (`catch`) to its "not seen" value when missing or
+ * malformed, and "not seen" is always the cautious reading: no currency, no
+ * direction, an unknown document and zero confidence each send a capture to
+ * review instead of saving it as the common case. `catch` rather than
+ * `default` keeps the fields required in the JSON schema the model is shown.
  *
- * `cantidad` is `nonnegative` rather than `positive` so that an unreadable
- * amount comes back as a successful read of a zero, which callers turn into a
- * precise answer instead of a blanket model failure.
+ * `documento`, `direccion` and `signo` are free strings rather than enums so
+ * that one paraphrase does not discard the whole read; `normalizeFacts` maps
+ * only the values it recognises and flags the rest.
+ *
+ * `cantidad` accepts any number: a model that copies "-12,50" as -12.5 has
+ * still read the amount, and the minus sign is evidence of the direction.
  */
 const paymentFactsSchema = z.object({
-  documento: z.string().describe("'recibo', 'movimiento', 'lista' u 'otro'"),
-  movimiento_destacado: z
-    .boolean()
-    .describe('Solo para una lista: true si un movimiento está resaltado'),
   comercio: z
     .string()
     .describe('Comercio o contraparte tal como aparece; nunca el banco'),
   cantidad: z
     .number()
-    .nonnegative()
     .describe('Importe en la moneda mostrada, siempre positivo (12.5)'),
-  moneda: z.string().describe('Código ISO de la moneda de cantidad, o ""'),
+  documento: z
+    .string()
+    .describe("'recibo', 'movimiento', 'lista' u 'otro'")
+    .catch(''),
+  movimiento_destacado: z
+    .boolean()
+    .describe('Solo para una lista: true si un movimiento está resaltado')
+    .catch(false),
+  signo: z
+    .string()
+    .describe("Signo escrito junto al importe: '-', '+' o ''")
+    .catch(''),
+  moneda: z
+    .string()
+    .describe('Código ISO de la moneda mostrada, o "" si no se ve')
+    .catch(''),
   cantidad_eur: z
     .number()
-    .nonnegative()
-    .describe('Importe en euros si aparece en la imagen; 0 si no'),
-  fecha: z.string().describe('Fecha del movimiento YYYY-MM-DD, o ""'),
-  hora: z.string().describe('Hora HH:MM si aparece, o ""'),
-  direccion: z.string().describe("'gasto' o 'ingreso'"),
-  banco: z.string().describe('Banco, app o tarjeta de la captura, o ""'),
+    .describe('Importe en euros si aparece en la imagen; 0 si no')
+    .catch(0),
+  fecha: z.string().describe('Fecha del movimiento YYYY-MM-DD, o ""').catch(''),
+  hora: z.string().describe('Hora HH:MM si aparece, o ""').catch(''),
+  direccion: z.string().describe("'gasto', 'ingreso' o ''").catch(''),
+  banco: z
+    .string()
+    .describe('Banco, app o tarjeta de la captura, o ""')
+    .catch(''),
   plataforma_pago: z
     .string()
-    .describe('Método de pago mostrado; cadena vacía si no aparece'),
+    .describe('Método de pago mostrado; cadena vacía si no aparece')
+    .catch(''),
   tipo: z
     .string()
     .describe(
       'Categoría propuesta, de la lista del prompt. El servidor la normaliza y la memoria del usuario tiene prioridad.',
-    ),
+    )
+    .catch(''),
   detalle1: z
     .string()
-    .describe('Descripción corta de lo comprado; cadena vacía si no se lee'),
+    .describe('Descripción corta de lo comprado; cadena vacía si no se lee')
+    .catch(''),
   confianza: z
     .number()
     .min(0)
     .max(1)
-    .describe('Confianza entre 0 y 1 en comercio, importe y fecha'),
+    .describe('Confianza entre 0 y 1 en comercio, importe y fecha')
+    .catch(0),
 });
 
 export type PaymentFacts = z.infer<typeof paymentFactsSchema>;
 
+/** Parse a model answer the way the race validates it. */
+export function parsePaymentFacts(value: unknown) {
+  return paymentFactsSchema.safeParse(value);
+}
+
 type DocumentKind = 'recibo' | 'movimiento' | 'lista' | 'otro';
+
+/**
+ * - `eur`: the image shows euros (€, EUR, "euro").
+ * - `foreign`: it shows another currency the server recognises.
+ * - `unknown`: no currency was read, or one the server does not recognise.
+ *   Never treated as euros.
+ */
+export type CurrencyKind = 'eur' | 'foreign' | 'unknown';
 
 /** The facts after the server has cleaned them up. */
 export interface NormalizedFacts {
+  /** `movimiento` when the model's label was not recognised (see `documentoDudoso`). */
   documento: DocumentKind;
+  /** The model's `documento` was not one of the known labels. */
+  documentoDudoso: boolean;
   destacado: boolean;
   comercio: string;
-  /** Amount in `moneda`; 0 when unreadable. */
+  /** Amount in the shown currency, positive; 0 when unreadable. */
   cantidad: number;
-  /** ISO code, upper case; `EUR` when the model saw no currency at all. */
+  divisa: CurrencyKind;
+  /** ISO code: `EUR`, a recognised foreign code, or `''` when unknown. */
   moneda: string;
-  /** Euros actually charged; `null` when the screen does not show them. */
+  /** What the model wrote for the currency, for the note when it is unknown. */
+  monedaLeida: string;
+  /** Euros actually charged, read off the image; `null` when not shown. */
   cantidadEur: number | null;
   /** `YYYY-MM-DD`, or `null` when missing or not a real date. */
   fecha: string | null;
   /** `HH:MM`, or `null`. */
   hora: string | null;
+  /** Best evidence: the recognised label, else the printed sign, else `gasto`. */
   direccion: 'gasto' | 'ingreso';
+  /** Label not recognised, or the printed sign contradicts it. */
+  direccionDudosa: boolean;
   banco: string;
   plataforma_pago: string;
   tipo: string;
@@ -104,59 +148,155 @@ export interface NormalizedFacts {
 }
 
 const strip = (value: string) =>
-  value.normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
+  value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ');
 
-function documentKind(raw: string): DocumentKind {
-  const value = strip(raw);
-  if (value.includes('lista') || value.includes('list')) return 'lista';
-  if (/recibo|ticket|receipt|factura/.test(value)) return 'recibo';
-  if (/^(otro|other|none|ninguno)$/.test(value)) return 'otro';
-  // Anything else ("movimiento", "transacción", "pago", a paraphrase) is
-  // read as a single movement: an unknown label must not throw away a read
-  // that has a merchant and an amount.
-  return 'movimiento';
+/** Exact labels only. Anything else is a doubt, never a silent default. */
+const DOCUMENT_LABELS: Record<string, DocumentKind> = {
+  recibo: 'recibo',
+  ticket: 'recibo',
+  receipt: 'recibo',
+  factura: 'recibo',
+  movimiento: 'movimiento',
+  transaccion: 'movimiento',
+  transaction: 'movimiento',
+  notificacion: 'movimiento',
+  lista: 'lista',
+  'lista de movimientos': 'lista',
+  list: 'lista',
+  otro: 'otro',
+  other: 'otro',
+  ninguno: 'otro',
+  none: 'otro',
+};
+
+const DIRECTION_LABELS: Record<string, 'gasto' | 'ingreso'> = {
+  gasto: 'gasto',
+  expense: 'gasto',
+  cargo: 'gasto',
+  pago: 'gasto',
+  compra: 'gasto',
+  ingreso: 'ingreso',
+  income: 'ingreso',
+  reembolso: 'ingreso',
+  devolucion: 'ingreso',
+  refund: 'ingreso',
+  abono: 'ingreso',
+};
+
+const SIGNS: Record<string, '-' | '+' | ''> = {
+  '': '',
+  '-': '-',
+  '\u2212': '-', // minus sign
+  '\u2013': '-', // en dash
+  '+': '+',
+};
+
+function documentKind(raw: string): {
+  documento: DocumentKind;
+  dudoso: boolean;
+} {
+  const known = DOCUMENT_LABELS[strip(raw)] as DocumentKind | undefined;
+  // An unknown label is read as a single movement *and flagged*: the merchant
+  // and amount may be fine, but the owner decides.
+  return known
+    ? { documento: known, dudoso: false }
+    : { documento: 'movimiento', dudoso: true };
 }
 
-function direction(raw: string): 'gasto' | 'ingreso' {
-  const value = strip(raw);
-  return /ingreso|income|reembolso|devoluc|refund|recib|entrada|abono|credit/.test(
-    value,
-  )
-    ? 'ingreso'
-    : 'gasto';
-}
+/**
+ * The model reports two things: the sign printed next to the amount, and its
+ * own judgement from the wording. They are compared, never merged silently: an
+ * unknown judgement, an unknown sign, or a sign that contradicts the judgement
+ * all make the direction doubtful.
+ */
+function direction(
+  rawDirection: string,
+  rawSign: string,
+  amount: number,
+): { direccion: 'gasto' | 'ingreso'; dudosa: boolean } {
+  const label = DIRECTION_LABELS[strip(rawDirection)] as
+    'gasto' | 'ingreso' | undefined;
+  const printed = SIGNS[rawSign.trim()] as '-' | '+' | '' | undefined;
+  // A negative amount is a minus sign the model copied into the number.
+  const fromAmount = amount < 0 ? '-' : '';
 
-function currency(raw: string): string {
-  const value = raw.trim().toUpperCase();
-  if (value === '' || value === '€' || value === 'EURO' || value === 'EUROS') {
-    return 'EUR';
+  const signs = new Set([printed ?? '?', fromAmount].filter(Boolean));
+  if (signs.has('?') || signs.size > 1) {
+    return { direccion: label ?? 'gasto', dudosa: true };
   }
-  if (value === '$') return 'USD';
-  if (value === '£') return 'GBP';
-  return /^[A-Z]{3}$/.test(value) ? value : 'EUR';
+  const sign = [...signs][0] as '-' | '+' | undefined;
+  const fromSign =
+    sign === '-' ? 'gasto' : sign === '+' ? 'ingreso' : undefined;
+
+  if (label === undefined) {
+    return { direccion: fromSign ?? 'gasto', dudosa: true };
+  }
+  return {
+    direccion: label,
+    dudosa: fromSign !== undefined && fromSign !== label,
+  };
 }
 
-const finiteAmount = (value: number) =>
-  Number.isFinite(value) && value > 0 ? Math.round(value * 100) / 100 : 0;
+const EURO_MARKERS = new Set(['EUR', '€', 'EURO', 'EUROS']);
+
+/** Unambiguous symbols only; `$` alone could be several dollars. */
+const SYMBOLS: Record<string, string> = { '£': 'GBP', US$: 'USD' };
+
+let isoCodes: Set<string> | null = null;
+function isIsoCurrency(code: string): boolean {
+  isoCodes ??= new Set(Intl.supportedValuesOf('currency'));
+  return isoCodes.has(code);
+}
+
+function currency(raw: string): { divisa: CurrencyKind; moneda: string } {
+  const value = raw.trim().toUpperCase();
+  if (EURO_MARKERS.has(value)) return { divisa: 'eur', moneda: 'EUR' };
+  const code = SYMBOLS[value] ?? value;
+  if (/^[A-Z]{3}$/.test(code) && isIsoCurrency(code)) {
+    return { divisa: 'foreign', moneda: code };
+  }
+  return { divisa: 'unknown', moneda: '' };
+}
+
+/** Absolute value in cents; 0 for anything that is not a finite number. */
+const amountOf = (value: number) =>
+  Number.isFinite(value) ? Math.round(Math.abs(value) * 100) / 100 : 0;
 
 export function normalizeFacts(facts: PaymentFacts): NormalizedFacts {
-  const moneda = currency(facts.moneda);
-  const cantidad = finiteAmount(facts.cantidad);
-  const eur = finiteAmount(facts.cantidad_eur);
+  const { divisa, moneda } = currency(facts.moneda);
+  const cantidad = amountOf(facts.cantidad);
+  const eur = amountOf(facts.cantidad_eur);
   const fecha = facts.fecha.trim();
+  const kind = documentKind(facts.documento);
+  const dir = direction(facts.direccion, facts.signo, facts.cantidad);
+
+  // Euros only on explicit evidence. In euros the shown amount *is* the
+  // charge. In a recognised foreign currency only a euro amount read off the
+  // screen counts. With no currency at all, nothing is euros: a bare "12,50"
+  // could be anything, and the model's own `cantidad_eur` for it is a guess.
+  let cantidadEur: number | null = null;
+  if (divisa === 'eur') cantidadEur = cantidad || null;
+  else if (divisa === 'foreign') cantidadEur = eur || null;
+
   return {
-    documento: documentKind(facts.documento),
+    documento: kind.documento,
+    documentoDudoso: kind.dudoso,
     destacado: facts.movimiento_destacado,
     comercio: facts.comercio.trim(),
     cantidad,
+    divisa,
     moneda,
-    // In euros the shown amount *is* the charge, whatever the model put in
-    // `cantidad_eur`. In another currency only an amount read off the screen
-    // counts.
-    cantidadEur: moneda === 'EUR' ? cantidad || null : eur || null,
+    monedaLeida: facts.moneda.trim().slice(0, 12),
+    cantidadEur,
     fecha: isCalendarDate(fecha) ? fecha : null,
     hora: parseClockTime(facts.hora),
-    direccion: direction(facts.direccion),
+    direccion: dir.direccion,
+    direccionDudosa: dir.dudosa,
     banco: facts.banco.trim(),
     plataforma_pago: facts.plataforma_pago.trim(),
     tipo: facts.tipo.trim(),

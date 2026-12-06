@@ -15,8 +15,11 @@ import { daysBetween, madridWallTimeToIso } from '@/lib/receipts/madrid-date';
  *    is shaky in a way that could put a wrong number in the ledger:
  *    - the model's confidence is below `CONFIDENT`;
  *    - it is a list where one movement was highlighted (the model chose);
- *    - the amount is in another currency and no euro charge is on screen;
- *    - the date is missing, in the future, or older than `MAX_AGE_DAYS`.
+ *    - the amount is in another currency and no euro charge is on screen,
+ *      or no currency was read at all (never assumed to be euros);
+ *    - the date is missing, in the future, or older than `MAX_AGE_DAYS`;
+ *    - the document label or the direction was not recognised, or the
+ *      printed sign contradicts the direction.
  *    A possible duplicate is the remaining review reason, added by the
  *    caller after it has asked the database.
  */
@@ -34,7 +37,14 @@ const CONFIDENT = 0.7;
 const MAX_AGE_DAYS = 60;
 
 export type ReviewReason =
-  'confianza' | 'duplicado' | 'moneda' | 'fecha' | 'lista';
+  | 'confianza'
+  | 'duplicado'
+  | 'moneda'
+  | 'sin_moneda'
+  | 'fecha'
+  | 'lista'
+  | 'documento'
+  | 'direccion';
 
 export type UnreadableReason =
   'no_es_pago' | 'varios_movimientos' | 'sin_importe' | 'sin_comercio';
@@ -58,7 +68,7 @@ export type CaptureDecision =
   | { kind: 'save'; draft: CaptureDraft; review: ReviewReason[] };
 
 function formatForeign(amount: number, currency: string): string {
-  return `${amount.toFixed(2).replace('.', ',')} ${currency}`;
+  return `${amount.toFixed(2).replace('.', ',')} ${currency || '(moneda no indicada)'}`;
 }
 
 export function decideCapture(
@@ -81,13 +91,15 @@ export function decideCapture(
   const review: ReviewReason[] = [];
   if (facts.confianza < CONFIDENT) review.push('confianza');
   if (facts.documento === 'lista') review.push('lista');
+  if (facts.documentoDudoso) review.push('documento');
+  if (facts.direccionDudosa) review.push('direccion');
 
   // Euros are the ledger's unit. A foreign charge with its euro amount on
   // screen is fine; without it, the shown amount is kept only as a visible
   // placeholder, never converted, and the owner fixes it in review.
   let cantidad: number;
   let detalle2 = '';
-  if (facts.moneda === 'EUR') {
+  if (facts.divisa === 'eur') {
     cantidad = facts.cantidadEur ?? facts.cantidad;
   } else if (facts.cantidadEur !== null) {
     cantidad = facts.cantidadEur;
@@ -96,8 +108,8 @@ export function decideCapture(
     }
   } else {
     cantidad = facts.cantidad;
-    detalle2 = `Sin convertir: ${formatForeign(facts.cantidad, facts.moneda)}`;
-    review.push('moneda');
+    detalle2 = `Sin convertir: ${formatForeign(facts.cantidad, facts.moneda || facts.monedaLeida)}`;
+    review.push(facts.divisa === 'foreign' ? 'moneda' : 'sin_moneda');
   }
 
   let dia = facts.fecha;

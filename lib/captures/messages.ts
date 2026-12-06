@@ -65,8 +65,11 @@ const REVIEW_TEXT: Record<ReviewReason, string> = {
   confianza: 'la lectura no es segura',
   duplicado: 'puede estar repetido',
   moneda: 'falta el importe en euros',
+  sin_moneda: 'no se ve la moneda',
   fecha: 'revisa la fecha',
   lista: 'venía de una lista',
+  documento: 'no sé qué tipo de captura es',
+  direccion: 'no sé si es gasto o ingreso',
 };
 
 export function savedMessage(entry: Summary & { tipo: string }, today: string) {
