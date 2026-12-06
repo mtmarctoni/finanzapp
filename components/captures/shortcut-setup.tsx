@@ -138,11 +138,25 @@ export function ShortcutSetup() {
               <Code>message</Code> del contenido de la URL.
             </Step>
             <Step n={6}>
-              Añade <Strong>Mostrar notificación</Strong> con el valor del
+              Añade <Strong>Si</Strong> con la condición: el valor del
+              diccionario <Strong>no tiene ningún valor</Strong>. Dentro, añade{' '}
+              <Strong>Mostrar notificación</Strong> con el texto{' '}
+              <Strong>
+                No se pudo guardar. Abre FinanzApp y añádelo a mano.
+              </Strong>
+            </Step>
+            <Step n={7}>
+              En <Strong>De lo contrario</Strong>, añade{' '}
+              <Strong>Mostrar notificación</Strong> con el valor del
               diccionario. Ese texto dice qué se ha guardado, o qué ha fallado y
               qué hacer.
             </Step>
           </ol>
+          <p className="mt-3">
+            El paso 6 cubre las respuestas que no traen mensaje, como un
+            servidor que tarda demasiado o una imagen que pesa demasiado. Si el
+            iPhone no tiene conexión, Atajos muestra su propio error.
+          </p>
 
           <h3 className="mt-5 text-[15px] font-medium text-foreground">
             Back Tap
