@@ -133,9 +133,15 @@ export async function findEntryByContentHash(
   });
 }
 
+/**
+ * `accion` defaults to `Gasto`: a receipt is an expense. A bank screenshot can
+ * also be a refund, and a refund must be compared with other incoming money,
+ * never with the purchase it reverses.
+ */
 export async function findSimilarReceiptEntry(
   candidate: ReceiptCandidate,
   userId: string,
+  accion: 'Gasto' | 'Ingreso' = 'Gasto',
 ): Promise<{ entry: ExistingEntrySummary; score: number } | null> {
   // Noon UTC centres the window on the candidate's local calendar date, so
   // the two-day span is symmetric around it regardless of the server's offset.
@@ -146,12 +152,12 @@ export async function findSimilarReceiptEntry(
       `SELECT ${SUMMARY_COLUMNS}
          FROM finance_entries
         WHERE user_id = $1
-          AND accion = 'Gasto'
+          AND accion = $3
           AND fecha >= $2::timestamptz - INTERVAL '1 day'
           AND fecha <= $2::timestamptz + INTERVAL '1 day'
         ORDER BY fecha DESC
         LIMIT 20`,
-      [userId, anchor],
+      [userId, anchor, accion],
     );
     return result.rows as ExistingEntrySummary[];
   });
