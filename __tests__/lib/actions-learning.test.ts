@@ -202,7 +202,7 @@ describe('confirmCapture', () => {
       tipo: 'Supermercado',
       plataforma_pago: 'Revolut',
     });
-    await confirmCapture('e-1');
+    await expect(confirmCapture('e-1')).resolves.toBe(true);
     expect(promoteMock).toHaveBeenCalledWith('e-1', 'user-1', {
       pendingOnly: true,
     });
@@ -217,7 +217,8 @@ describe('confirmCapture', () => {
 
   it('does nothing more for an entry that is not pending (a double tap)', async () => {
     promoteMock.mockResolvedValue(null);
-    await confirmCapture('e-1');
+    // Already reviewed, or saved with 0 € and refused by the repository.
+    await expect(confirmCapture('e-1')).resolves.toBe(false);
     expect(learningMock).not.toHaveBeenCalled();
   });
 });

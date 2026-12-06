@@ -10,6 +10,7 @@ import {
 } from '@/components/captures/capture-list';
 import { PageHeader } from '@/components/page-header';
 import { parseOrigen, REVIEW_LABELS } from '@/lib/captures/origen';
+import { readOriginal } from '@/lib/captures/original-amount';
 import { listCaptures, type CaptureEntry } from '@/lib/captures/repo';
 
 export const dynamic = 'force-dynamic';
@@ -32,6 +33,7 @@ function toRow(entry: CaptureEntry): CaptureRow {
       state.kind === 'pending'
         ? state.reasons.map((reason) => REVIEW_LABELS[reason])
         : [],
+    original: readOriginal(entry.detalle2),
   };
 }
 

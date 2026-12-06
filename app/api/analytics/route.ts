@@ -284,6 +284,9 @@ export async function GET(request: NextRequest) {
           COUNT(*) as count
         FROM finance_entries
         ${whereClause}
+          -- A capture saved without its euro amount waits at 0 for review;
+          -- it is not a 0 € purchase, so it stays out of min/avg/count.
+          AND cantidad <> 0
         GROUP BY que, tipo, accion`,
         queryParams,
       ),

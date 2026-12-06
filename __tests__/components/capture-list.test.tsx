@@ -33,9 +33,10 @@ const PENDING: CaptureRow = {
   plataforma_pago: 'Revolut',
   cantidad: 12,
   detalle1: null,
-  detalle2: 'Sin convertir: 12,00 USD',
+  detalle2: 'Importe original: 13,00 USD',
   confianza: 0.55,
-  reasons: ['Lectura poco segura', 'Importe en otra moneda'],
+  reasons: ['Lectura poco segura'],
+  original: '13,00 USD',
 };
 
 const RECENT: CaptureRow = {
@@ -47,11 +48,23 @@ const RECENT: CaptureRow = {
   detalle2: null,
   confianza: 0.95,
   reasons: [],
+  original: null,
+};
+
+/** A USD payment with no euros on screen, saved at 0 €. */
+const UNCONVERTED: CaptureRow = {
+  ...PENDING,
+  id: 'e-3',
+  que: 'Starbucks',
+  cantidad: 0,
+  detalle2: 'Importe original: 1.500,00 JPY',
+  reasons: ['Importe en otra moneda'],
+  original: '1.500,00 JPY',
 };
 
 beforeEach(() => {
   jest.clearAllMocks();
-  confirmMock.mockResolvedValue(undefined);
+  confirmMock.mockResolvedValue(true);
   deleteMock.mockResolvedValue(undefined);
 });
 
@@ -60,14 +73,41 @@ describe('CaptureList', () => {
     render(<CaptureList pending={[PENDING]} recent={[RECENT]} />);
     const headings = screen.getAllByRole('heading').map((h) => h.textContent);
     expect(headings).toEqual(['Por revisar', 'Recientes']);
-    expect(screen.getByText('Sin convertir: 12,00 USD')).toBeInTheDocument();
+    expect(screen.getByText('Importe original: 13,00 USD')).toBeInTheDocument();
     expect(screen.getByText('Confianza 55%')).toBeInTheDocument();
   });
 
   it('shows each stored review reason on its row', () => {
     render(<CaptureList pending={[PENDING]} recent={[RECENT]} />);
+    render(<CaptureList pending={[UNCONVERTED]} recent={[]} />);
     expect(screen.getByText('Lectura poco segura')).toBeInTheDocument();
     expect(screen.getByText('Importe en otra moneda')).toBeInTheDocument();
+  });
+
+  it('heads an unconverted capture with its real amount and currency', () => {
+    render(<CaptureList pending={[UNCONVERTED]} recent={[]} />);
+    expect(screen.getByText('1.500,00 JPY')).toBeInTheDocument();
+    expect(screen.queryByText(/€/)).toBeNull();
+  });
+
+  it('refuses to confirm a capture without euros and says why', () => {
+    render(<CaptureList pending={[UNCONVERTED]} recent={[]} />);
+    const confirm = screen.getByLabelText('Confirmar Starbucks');
+    expect(confirm).toBeDisabled();
+    expect(confirm).toHaveAccessibleDescription(
+      /Se guardó sin importe en euros. Usa Editar para añadirlo/,
+    );
+    fireEvent.click(confirm);
+    expect(confirmMock).not.toHaveBeenCalled();
+  });
+
+  it('explains when the server refuses a confirmation', async () => {
+    confirmMock.mockResolvedValue(false);
+    render(<CaptureList pending={[PENDING]} recent={[]} />);
+    fireEvent.click(screen.getByLabelText('Confirmar Uber'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'No se ha podido confirmar',
+    );
   });
 
   it('marks a pending capture without stored reasons as pending', () => {

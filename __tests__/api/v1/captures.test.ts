@@ -417,6 +417,12 @@ describe('POST /api/v1/captures: saving rules', () => {
   it('words an unconverted foreign amount in its own currency', async () => {
     readAs({ ...FACTS, moneda: 'GBP', cantidad: 4.2, cantidad_eur: 0 });
     const { body } = await send();
+    expect(body.entry.cantidad).toBe(0);
+    expect(body.entry.detalle2).toBe('Importe original: 4,20 GBP');
+    expect(insertMock).toHaveBeenCalledWith(
+      expect.objectContaining({ cantidad: 0 }),
+      'user-1',
+    );
     expect(body.message).toContain('4,20 GBP en Mercadona');
     expect(body.message).not.toContain('€');
   });

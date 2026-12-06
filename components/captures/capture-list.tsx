@@ -26,7 +26,12 @@ export interface CaptureRow {
   confianza: number | null;
   /** Why it waits for review, in plain Spanish; empty when it does not. */
   reasons: string[];
+  /** The amount in the currency shown on screen when it was not euros. */
+  original: string | null;
 }
+
+/** Saved without its euro amount: it cannot be confirmed as it is. */
+const needsEuros = (row: CaptureRow) => !(Number(row.cantidad) > 0);
 
 type Busy = { id: string; action: 'confirm' | 'delete' } | null;
 
@@ -54,7 +59,12 @@ export function CaptureList({
     startTransition(async () => {
       try {
         if (action === 'confirm') {
-          await confirmCapture(id);
+          const confirmed = await confirmCapture(id);
+          if (!confirmed) {
+            setError(
+              'No se ha podido confirmar: puede que falte el importe en euros o que ya estuviera revisada.',
+            );
+          }
         } else {
           const form = new FormData();
           form.set('entryId', id);
@@ -165,7 +175,9 @@ function CaptureItem({
   const subtitle = [row.tipo, row.plataforma_pago].filter(Boolean).join(' · ');
   const confidence =
     row.confianza === null ? null : Math.round(Number(row.confianza) * 100);
-  const note = row.detalle2?.trim();
+  const headlineOriginal = needsEuros(row) && row.original !== null;
+  // The note is already the headline of an unconverted capture.
+  const note = headlineOriginal ? undefined : row.detalle2?.trim();
 
   return (
     <li
@@ -183,11 +195,17 @@ function CaptureItem({
           </p>
         </div>
         <div className="shrink-0 text-right">
-          <RecordAmount
-            accion={row.accion}
-            amount={Number(row.cantidad)}
-            className="justify-end text-[15px] font-semibold leading-5"
-          />
+          {headlineOriginal ? (
+            <p className="num text-[15px] font-semibold leading-5">
+              {row.original}
+            </p>
+          ) : (
+            <RecordAmount
+              accion={row.accion}
+              amount={Number(row.cantidad)}
+              className="justify-end text-[15px] font-semibold leading-5"
+            />
+          )}
           <p className="num mt-0.5 text-[12px] leading-[18px] text-faint">
             {shortDate(row.fecha, true)}
           </p>
@@ -211,6 +229,16 @@ function CaptureItem({
             <span className="num">Confianza {confidence}%</span>
           )}
           {note && <span className="text-foreground">{note}</span>}
+        </p>
+      )}
+
+      {pending && needsEuros(row) && (
+        <p
+          id={`needs-euros-${row.id}`}
+          className="mt-2 pl-[52px] text-[12px] leading-[18px] text-subtle"
+        >
+          Se guardó sin importe en euros. Usa Editar para añadirlo; después
+          podrás confirmarla.
         </p>
       )}
 
@@ -247,7 +275,10 @@ function CaptureItem({
           {pending && (
             <Button
               size="sm"
-              disabled={working}
+              disabled={working || needsEuros(row)}
+              aria-describedby={
+                needsEuros(row) ? `needs-euros-${row.id}` : undefined
+              }
               aria-label={`Confirmar ${row.que}`}
               onClick={() => onConfirm(row.id)}
             >
