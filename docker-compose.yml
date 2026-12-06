@@ -8,8 +8,9 @@ services:
       POSTGRES_PASSWORD: finanzapp_dev
       POSTGRES_DB: finanzapp
     ports:
-      # Override with LOCAL_POSTGRES_PORT when 5432 is taken on this machine.
-      - '${LOCAL_POSTGRES_PORT:-5432}:5432'
+      # Bound to loopback only, so the database is not reachable from the
+      # network. Override the port with LOCAL_POSTGRES_PORT when 5432 is taken.
+      - '127.0.0.1:${LOCAL_POSTGRES_PORT:-5432}:5432'
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -31,7 +32,7 @@ services:
     ports:
       # Override with LOCAL_NEON_PROXY_PORT (and set the same variable for the
       # app) when 4444 is taken.
-      - '${LOCAL_NEON_PROXY_PORT:-4444}:4444'
+      - '127.0.0.1:${LOCAL_NEON_PROXY_PORT:-4444}:4444'
     depends_on:
       db:
         condition: service_healthy
