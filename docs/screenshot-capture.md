@@ -175,10 +175,18 @@ brackets):
    a header `X-API-Key` with the API key.
 5. **Obtener valor del diccionario** (Get Dictionary Value) for the key
    `message`.
-6. **Mostrar notificación** (Show Notification) with that value.
+6. **Si** (If) the dictionary value **no tiene ningún valor** (does not have
+   any value): **Mostrar notificación** (Show Notification) with the text
+   "No se pudo guardar. Abre FinanzApp y añádelo a mano."
+7. **De lo contrario** (Otherwise): **Mostrar notificación** with the
+   dictionary value.
 
-Shortcuts returns the body for error statuses too, so the notification always
-says what happened.
+Shortcuts returns the body for error statuses too, so every answer from the
+endpoint becomes a notification that says what happened. Step 6 covers the
+answers that do not come from it and carry no `message`: the platform's own
+page when a request runs past `maxDuration`, or when the body is larger than
+the platform accepts. If the iPhone cannot reach the server at all, Shortcuts
+stops with its own error alert; a Shortcut cannot catch that.
 
 **Back Tap.** Duplicate the shortcut and make **Hacer captura de pantalla**
 (Take Screenshot) its first action, feeding **Convertir imagen**. Then in
