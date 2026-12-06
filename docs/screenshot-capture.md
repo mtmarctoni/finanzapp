@@ -298,12 +298,17 @@ brackets):
 7. **De lo contrario** (Otherwise): **Mostrar notificación** with the
    dictionary value.
 
-Shortcuts returns the body for error statuses too, so every answer from the
-endpoint becomes a notification that says what happened. Step 6 covers the
-answers that do not come from it and carry no `message`: the platform's own
-page when a request runs past `maxDuration`, or when the body is larger than
-the platform accepts. If the iPhone cannot reach the server at all, Shortcuts
-stops with its own error alert; a Shortcut cannot catch that.
+Shortcuts returns the body for error statuses too, so every JSON answer from
+the endpoint becomes a notification that says what happened. Step 6 runs only
+when the response is JSON without a `message`. Anything else stops the
+Shortcut before step 6 and iOS shows its own error alert, which a Shortcut
+cannot catch:
+
+- a request that times out;
+- a body that is not JSON, such as the platform's own error page when a
+  request runs past `maxDuration` or the upload is larger than the platform
+  accepts;
+- an iPhone that cannot reach the server.
 
 **Back Tap.** Duplicate the shortcut and make **Hacer captura de pantalla**
 (Take Screenshot) its first action, feeding **Convertir imagen**. Then in
