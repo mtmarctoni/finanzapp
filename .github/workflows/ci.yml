@@ -17,10 +17,15 @@ jobs:
   quality:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    outputs:
+      # 'false' only when every changed file is documentation. The e2e job
+      # reads it; any other value, including empty, runs everything.
+      code: ${{ steps.scope.outputs.code }}
     steps:
       - uses: actions/checkout@v5
         with:
-          # Commitlint checks every commit that rebase-merge will put on main.
+          # Commitlint checks every commit that rebase-merge will put on main,
+          # and the change scope compares the same range.
           fetch-depth: 0
       - name: Secret scanning with trufflehog
         uses: trufflesecurity/trufflehog@e76dff8a7e57d6df0c60ad8cbf5d5cba505a8fc9 # v3.99.2
@@ -31,6 +36,15 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
+      - name: Detect change scope
+        # A change that only touches documentation skips the code checks
+        # below and the browser tests. See scripts/ci/change-scope.mjs for
+        # what counts as documentation; it runs everything when in doubt.
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: node scripts/ci/change-scope.mjs "$BASE_SHA" "$HEAD_SHA"
       - run: pnpm install --frozen-lockfile
       - name: Check commit messages
         # Dependabot bodies quote release notes past commitlint's line limit.
@@ -46,24 +60,33 @@ jobs:
         # reason under auditConfig.ignoreGhsas in pnpm-workspace.yaml.
         run: pnpm audit --audit-level=high
       - name: Check CI automation
+        if: steps.scope.outputs.code != 'false'
         run: pnpm test:ci
       - name: Check architecture
+        if: steps.scope.outputs.code != 'false'
         run: pnpm depcruise
       - name: Check unused code
+        if: steps.scope.outputs.code != 'false'
         run: pnpm knip
       - name: Check types
+        if: steps.scope.outputs.code != 'false'
         run: pnpm tsc --noEmit
       - name: Lint
+        if: steps.scope.outputs.code != 'false'
         run: pnpm lint
       - name: Unit tests
+        if: steps.scope.outputs.code != 'false'
         run: pnpm test
       - name: Production build
+        if: steps.scope.outputs.code != 'false'
         run: pnpm build
 
   e2e-tests:
     needs: quality
     # A skipped required check can permit a merge. Run the guard even when
     # quality failed/skipped, and explicitly fail without installing browsers.
+    # For the same reason a documentation-only change still runs this job and
+    # skips its steps, so the required check always reports a real result.
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -79,6 +102,10 @@ jobs:
       NEXTAUTH_SECRET: ci-test-secret-do-not-use-in-production
       DEV_CREDENTIALS: '[{"id":"f7a8b9c0-1e2f-3d45-6a7b-1234567890cd","email":"test@example.com","password":"password123","name":"Test User"}]'
       ALLOWED_USERS: Test User
+      # The tests run against the production build. It only offers the
+      # password sign-in they use on a preview deployment, never in
+      # production, so the job presents itself as a preview.
+      VERCEL_ENV: preview
     steps:
       - name: Require successful quality checks
         env:
@@ -89,33 +116,83 @@ jobs:
             exit 1
           fi
 
+      - name: Skip browser tests for a documentation-only change
+        if: needs.quality.outputs.code == 'false'
+        run: echo '::notice::Only documentation changed; browser tests were not run.'
+
       - uses: actions/checkout@v5
+        if: needs.quality.outputs.code != 'false'
         with:
           # Nothing later in the job pushes, so keep the token off the disk.
           persist-credentials: false
 
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
+        if: needs.quality.outputs.code != 'false'
 
       - uses: actions/setup-node@v5
+        if: needs.quality.outputs.code != 'false'
         with:
           node-version-file: .node-version
           cache: pnpm
 
       - name: Install (frozen lockfile)
+        if: needs.quality.outputs.code != 'false'
         run: pnpm install --frozen-lockfile
 
+      - name: Read Playwright version
+        if: needs.quality.outputs.code != 'false'
+        id: playwright
+        run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Playwright browsers
+        if: needs.quality.outputs.code != 'false'
+        id: browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+
       - name: Install Playwright browsers
+        if: needs.quality.outputs.code != 'false' && steps.browsers.outputs.cache-hit != 'true'
         run: pnpm exec playwright install --with-deps chromium firefox webkit
+
+      - name: Install Playwright system dependencies
+        # The cache holds the browsers, not the system libraries they need.
+        if: needs.quality.outputs.code != 'false' && steps.browsers.outputs.cache-hit == 'true'
+        run: pnpm exec playwright install-deps chromium firefox webkit
 
       # docker compose up --wait: returns once db passes its healthcheck.
       - name: Start database
+        if: needs.quality.outputs.code != 'false'
         run: pnpm db:start
 
       - name: Apply migrations
+        if: needs.quality.outputs.code != 'false'
         run: pnpm db:migrate
 
       - name: Seed test data
+        if: needs.quality.outputs.code != 'false'
         run: pnpm reset:test
 
+      - name: Production build
+        # Built here, with the job's environment, so the browser tests run
+        # against the same kind of build that is deployed.
+        if: needs.quality.outputs.code != 'false'
+        run: pnpm build
+
       - name: Run e2e tests
+        if: needs.quality.outputs.code != 'false'
         run: pnpm test:e2e
+
+      - name: Upload Playwright report
+        # Kept for failed and flaky runs alike: the report holds the trace of
+        # every retried test and a screenshot of every failure.
+        if: ${{ !cancelled() && needs.quality.outputs.code != 'false' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 7
