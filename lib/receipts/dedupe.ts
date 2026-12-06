@@ -62,6 +62,8 @@ const SUMMARY_COLUMNS = `
 const AMOUNT_EPSILON = 0.01;
 const MAX_DAY_DIFFERENCE = 1;
 const MIN_MERCHANT_SIMILARITY = 0.5;
+/** The SQL pre-filter's amount band: the tolerance plus a margin for floats. */
+const SQL_AMOUNT_BAND = AMOUNT_EPSILON + 0.001;
 
 /**
  * Jaccard-style overlap over normalized merchant-name tokens.
@@ -149,6 +151,13 @@ export async function findSimilarReceiptEntry(
   // the two-day span is symmetric around it regardless of the server's offset.
   const anchor = `${candidate.fecha}T12:00:00.000Z`;
 
+  // Every condition a match needs that SQL can check is checked here, and
+  // there is no row limit: a limit applied before the amount test let other
+  // entries in the window push the real match out of the result. The order
+  // names the table column, because a bare `fecha` would sort by the
+  // formatted day selected above.
+  // The amount band is a little wider than the match tolerance so float
+  // rounding never drops a row; `looksLikeSameReceipt` decides exactly.
   const select = async (executor: Queryable) => {
     const result = await executor.query(
       `SELECT ${SUMMARY_COLUMNS}
@@ -157,9 +166,9 @@ export async function findSimilarReceiptEntry(
           AND accion = $3
           AND fecha >= $2::timestamptz - INTERVAL '1 day'
           AND fecha <= $2::timestamptz + INTERVAL '1 day'
-        ORDER BY fecha DESC
-        LIMIT 20`,
-      [userId, anchor, accion],
+          AND ABS(cantidad - $4::numeric) <= $5::numeric
+        ORDER BY finance_entries.fecha DESC`,
+      [userId, anchor, accion, candidate.cantidad, SQL_AMOUNT_BAND],
     );
     return result.rows as ExistingEntrySummary[];
   };

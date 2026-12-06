@@ -170,6 +170,16 @@ describe('findSimilarReceiptEntry', () => {
     expect(params?.[1]).toBe('2026-09-26T12:00:00.000Z');
   });
 
+  it('narrows by amount in SQL and applies no row limit before the match test', async () => {
+    const query = mockRead([]);
+    await findSimilarReceiptEntry(CANDIDATE, 'user-1');
+    const [sql, params] = query.mock.calls[0] ?? [];
+    expect(sql).toContain('ABS(cantidad - $4::numeric) <= $5::numeric');
+    expect(sql).not.toMatch(/LIMIT/i);
+    expect(params?.[3]).toBe(43.2);
+    expect(params?.[4]).toBeCloseTo(0.011);
+  });
+
   it('compares a refund only with other incoming money', async () => {
     const query = mockRead([]);
     await findSimilarReceiptEntry(CANDIDATE, 'user-1', 'Ingreso');
