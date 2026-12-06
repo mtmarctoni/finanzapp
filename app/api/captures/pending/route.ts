@@ -8,8 +8,9 @@ export const dynamic = 'force-dynamic';
 
 /**
  * GET /api/captures/pending: how many screenshot captures wait for review.
- * Read by the navigation badge, so it fails soft: an error reads as zero
- * rather than breaking the navigation.
+ * Read by the navigation badge. A failed count is a 500 with no number, and
+ * the badge keeps the last count it knew (`hooks/use-pending-captures.ts`):
+ * a zero would wrongly say nothing is waiting.
  */
 export async function GET() {
   const session = await getServerSession(authOptions);
@@ -25,6 +26,9 @@ export async function GET() {
     );
   } catch (error) {
     console.error('Error counting pending captures:', error);
-    return NextResponse.json({ pending: 0 }, { status: 500 });
+    return NextResponse.json(
+      { error: 'No se ha podido contar las capturas' },
+      { status: 500 },
+    );
   }
 }

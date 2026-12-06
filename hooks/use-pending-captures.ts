@@ -19,6 +19,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 let pending = 0;
 let lastFetch = 0;
 let inflight: Promise<void> | null = null;
+let rerun: Promise<void> | null = null;
 const listeners = new Set<() => void>();
 
 /** Navigation churn should not turn into a request per click. */
@@ -43,6 +44,8 @@ async function load(): Promise<void> {
     const response = await fetch('/api/captures/pending', {
       cache: 'no-store',
     });
+    // Any failure keeps the last known count: a zero would wrongly say
+    // nothing is waiting.
     if (!response.ok) return;
     const data = (await response.json()) as { pending?: unknown };
     if (typeof data.pending === 'number' && data.pending !== pending) {
@@ -51,14 +54,27 @@ async function load(): Promise<void> {
     }
     mirrorOnAppIcon(pending);
   } catch {
-    // Offline or signed out: keep the last known count.
+    // Offline: keep the last known count.
   } finally {
     lastFetch = Date.now();
   }
 }
 
+/**
+ * Ordinary reads share a request in flight and are throttled. A forced one
+ * always ends in a fresh request: if one is already running it may have
+ * been answered before the change that forced this, so another follows it
+ * (one, however many forced calls arrive meanwhile).
+ */
 async function refresh(force: boolean): Promise<void> {
-  if (inflight) return inflight;
+  if (inflight) {
+    if (!force) return inflight;
+    rerun ??= inflight.then(async () => {
+      rerun = null;
+      return refresh(true);
+    });
+    return rerun;
+  }
   if (!force && Date.now() - lastFetch < MIN_INTERVAL_MS) return;
   inflight = load();
   try {
@@ -68,9 +84,12 @@ async function refresh(force: boolean): Promise<void> {
   }
 }
 
-/** Call after confirming or deleting a capture so the badge follows at once. */
-export function refreshPendingCaptures() {
-  void refresh(true);
+/**
+ * Call after confirming, deleting or editing a capture so the badge follows
+ * at once, even within the navigation throttle.
+ */
+export async function refreshPendingCaptures(): Promise<void> {
+  return refresh(true);
 }
 
 export function usePendingCaptures(enabled: boolean): number {

@@ -35,6 +35,7 @@ import {
   FormMessage,
 } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
+import { refreshPendingCaptures } from '@/hooks/use-pending-captures';
 import { createEntry, updateEntry } from '@/lib/actions';
 import type { Entry, ReceiptReviewReason } from '@/lib/definitions';
 import { logger } from '@/lib/logger';
@@ -283,6 +284,9 @@ export function FinanceForm({
         // it (Task 11 leaves it untouched), and an edit months later is not a
         // statement about the receipt that produced the entry.
         await updateEntry(entry.id, formattedValues);
+        // Saving a capture can confirm it; the badge must not wait for the
+        // navigation throttle.
+        void refreshPendingCaptures();
       } else {
         await createEntry({ ...formattedValues, ...provenance }, learning);
       }
