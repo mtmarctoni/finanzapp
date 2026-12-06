@@ -238,6 +238,15 @@ describe('POST /api/v1/captures: access', () => {
     expect(raceMock).not.toHaveBeenCalled();
   });
 
+  it('answers in JSON with a message when the key lookup itself fails', async () => {
+    authMock.mockRejectedValue(new Error('db down'));
+    const { res, body } = await send();
+    expect(res.status).toBe(500);
+    expect(body.status).toBe('error');
+    expect(body.message).toContain('No se ha guardado nada');
+    expect(raceMock).not.toHaveBeenCalled();
+  });
+
   it('rate limits per user with a message that says how long to wait', async () => {
     rateLimitMock.mockResolvedValue({
       allowed: false,
