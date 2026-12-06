@@ -10,6 +10,8 @@ import {
 } from '../../lib/db-host.mjs';
 
 export const ALLOW_REMOTE_FLAG = '--allow-remote';
+export const PRODUCTION_FLAG = '--production';
+export const PROTECTED_HOSTS_VARIABLE = 'PROTECTED_DB_HOSTS';
 
 export interface ResolvedConnection {
   url: string;
@@ -50,18 +52,24 @@ export interface TargetPolicy {
    * the unlock can land on different server connections.
    */
   rejectPooler?: boolean;
+  /** The caller passed --production. */
+  production?: boolean;
+  /**
+   * Refuse a protected host even with --production (reset, ci-reset): these
+   * drop every table, which is never part of a deliberate production run.
+   */
+  neverProtected?: boolean;
 }
 
 /**
- * Check a resolved connection against a policy. `driverHost` is the host the
- * database driver itself parsed from the same URL; the check refuses when it
- * differs from ours, so what is checked is what gets connected to. Returns the
- * host; throws with the reason otherwise.
+ * Read the host of a resolved connection and confirm the driver agrees.
+ * `driverHost` is the host the database driver itself parsed from the same
+ * URL; the check refuses when it differs from ours, so what is checked is what
+ * gets connected to. Returns the host; throws with the reason otherwise.
  */
-export function checkTarget(
+export function checkConnection(
   { url, variable }: ResolvedConnection,
   driverHost: string | null,
-  policy: TargetPolicy,
 ): string {
   const parsed = parseConnectionHost(url);
   if (parsed.host === null) {
@@ -74,7 +82,20 @@ export function checkTarget(
         `connect to "${driverHost ?? 'nothing'}".`,
     );
   }
+  return host;
+}
 
+/**
+ * Check a resolved connection against a policy (see checkConnection for
+ * `driverHost`). Returns the host; throws with the reason otherwise.
+ */
+export function checkTarget(
+  resolved: ResolvedConnection,
+  driverHost: string | null,
+  policy: TargetPolicy,
+): string {
+  const { variable } = resolved;
+  const host = checkConnection(resolved, driverHost);
   if (policy.readOnly) return host;
 
   const local = isLocalHost(host);
@@ -110,6 +131,123 @@ export function checkTarget(
     );
   }
   return host;
+}
+
+/**
+ * The fragments in a PROTECTED_DB_HOSTS value: comma-separated, trimmed,
+ * lower-cased, empty entries dropped.
+ */
+export function parseProtectedHosts(value: string | undefined): string[] {
+  return (value ?? '')
+    .split(',')
+    .map((fragment) => fragment.trim().toLowerCase())
+    .filter((fragment) => fragment.length > 0);
+}
+
+/** The first fragment `host` contains, case-insensitive, or null. */
+export function matchProtectedHost(
+  host: string,
+  fragments: readonly string[],
+): string | null {
+  const lower = host.toLowerCase();
+  return fragments.find((fragment) => lower.includes(fragment)) ?? null;
+}
+
+export type ProtectionDecision =
+  | { action: 'proceed'; warning: string | null }
+  | { action: 'confirm'; fragment: string }
+  | { action: 'refuse'; reason: string };
+
+/**
+ * The second barrier, in front of checkTarget: may a command touch `host`
+ * given the protected fragments? A protected host is refused unless the
+ * command allows an override, both --allow-remote and --production were
+ * passed, and a person is at the terminal (`interactive`) to type the host
+ * (action "confirm"). Nothing skips the non-interactive refusal, so CI,
+ * scripts and agents can never change a protected database.
+ */
+export function decideProtection(input: {
+  host: string;
+  variable: string;
+  fragments: readonly string[];
+  policy: TargetPolicy;
+  interactive: boolean;
+}): ProtectionDecision {
+  const { host, variable, fragments, policy, interactive } = input;
+  if (policy.readOnly) return { action: 'proceed', warning: null };
+
+  const fragment = matchProtectedHost(host, fragments);
+  if (fragment === null) {
+    if (policy.production) {
+      return {
+        action: 'refuse',
+        reason:
+          `${PRODUCTION_FLAG} was passed, but "${host}" (from ${variable}) ` +
+          `matches nothing in ${PROTECTED_HOSTS_VARIABLE}. Check which ` +
+          `database you meant, and that ${PROTECTED_HOSTS_VARIABLE} lists it.`,
+      };
+    }
+    const warning =
+      policy.allowRemote && fragments.length === 0
+        ? `warning: ${PROTECTED_HOSTS_VARIABLE} is empty, so no production ` +
+          `host is protected. Add your production host to it in .env.local ` +
+          '(see docs/local-database.md).'
+        : null;
+    return { action: 'proceed', warning };
+  }
+
+  const protectedTarget =
+    `"${host}" (from ${variable}) is a protected database: it matches ` +
+    `"${fragment}" in ${PROTECTED_HOSTS_VARIABLE}.`;
+  if (policy.neverProtected) {
+    return {
+      action: 'refuse',
+      reason:
+        `Refusing to run: ${protectedTarget} This command drops every table ` +
+        'and never runs against a protected database, with any flags.',
+    };
+  }
+  if (!policy.production || !policy.allowRemote) {
+    return {
+      action: 'refuse',
+      reason:
+        `Refusing to modify ${protectedTarget} ${ALLOW_REMOTE_FLAG} alone is ` +
+        'not enough. For a deliberate production run, type the command ' +
+        `yourself in a terminal with both ${ALLOW_REMOTE_FLAG} and ` +
+        `${PRODUCTION_FLAG}, and confirm by typing the host when asked.`,
+    };
+  }
+  if (!interactive) {
+    return {
+      action: 'refuse',
+      reason:
+        `Refusing to modify ${protectedTarget} Standard input is not a ` +
+        'terminal, so nobody can confirm the run. Changes to a protected ' +
+        'database need a person typing the host at an interactive terminal; ' +
+        'there is no flag or variable that skips this.',
+    };
+  }
+  return { action: 'confirm', fragment };
+}
+
+/**
+ * Ask for the full target host and throw unless the answer is exactly it.
+ * `ask` prints the question and resolves with the line typed, so tests drive
+ * it without a terminal.
+ */
+export async function confirmProductionHost(
+  host: string,
+  ask: (question: string) => Promise<string>,
+): Promise<void> {
+  const answer = await ask(
+    `You are about to change the protected database "${host}".\n` +
+      'Type the full host to continue: ',
+  );
+  if (answer !== host) {
+    throw new Error(
+      `Confirmation did not match "${host}". Nothing was changed.`,
+    );
+  }
 }
 
 /**

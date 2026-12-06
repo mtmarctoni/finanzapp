@@ -16,6 +16,9 @@
  * Flags:
  *   --allow-remote      let migrate/baseline/ci-reset change a database that
  *                       is not on this machine
+ *   --production        with --allow-remote, let migrate/baseline change a
+ *                       PROTECTED_DB_HOSTS database after the host is typed
+ *                       at an interactive terminal (never reset/ci-reset)
  *   --through <file>    baseline only up to and including this file
  *
  * Connects with POSTGRES_URL_NON_POOLING, falling back to POSTGRES_URL, and
@@ -32,6 +35,7 @@ import { missingObjects } from './expected-schema';
 import {
   ALLOW_REMOTE_FLAG,
   assertCiEnvironment,
+  PRODUCTION_FLAG,
   type TargetPolicy,
 } from './guard';
 import {
@@ -64,15 +68,21 @@ const CREATE_HISTORY_TABLE = `
 
 interface Options {
   allowRemote: boolean;
+  production: boolean;
   through: string | null;
 }
 
 function parseArgs(argv: string[]): { command: string; options: Options } {
   const [command = 'help', ...rest] = argv;
-  const options: Options = { allowRemote: false, through: null };
+  const options: Options = {
+    allowRemote: false,
+    production: false,
+    through: null,
+  };
   for (let i = 0; i < rest.length; i++) {
     const arg = rest[i];
     if (arg === ALLOW_REMOTE_FLAG) options.allowRemote = true;
+    else if (arg === PRODUCTION_FLAG) options.production = true;
     else if (arg === '--through') options.through = rest[++i] ?? null;
     else throw new Error(`Unknown argument: ${arg}`);
   }
@@ -399,7 +409,7 @@ async function dropAllTables(target: Target) {
   }
 }
 
-function target(policy: TargetPolicy): Target {
+async function target(policy: TargetPolicy): Promise<Target> {
   return resolveTarget(CONNECTION_VARIABLES, policy);
 }
 
@@ -407,23 +417,31 @@ async function main() {
   const { command, options } = parseArgs(process.argv.slice(2));
   switch (command) {
     case 'status': {
-      if (options.allowRemote) {
+      if (options.allowRemote || options.production) {
         throw new Error(
-          `status is read-only and takes no ${ALLOW_REMOTE_FLAG}.`,
+          `status is read-only and takes no ${ALLOW_REMOTE_FLAG} or ${PRODUCTION_FLAG}.`,
         );
       }
-      await status(target({ readOnly: true, allowRemote: false }));
+      await status(await target({ readOnly: true, allowRemote: false }));
       return;
     }
     case 'migrate': {
       await migrate(
-        target({ allowRemote: options.allowRemote, rejectPooler: true }),
+        await target({
+          allowRemote: options.allowRemote,
+          production: options.production,
+          rejectPooler: true,
+        }),
       );
       return;
     }
     case 'baseline': {
       await baseline(
-        target({ allowRemote: options.allowRemote, rejectPooler: true }),
+        await target({
+          allowRemote: options.allowRemote,
+          production: options.production,
+          rejectPooler: true,
+        }),
         options,
       );
       return;
@@ -431,12 +449,16 @@ async function main() {
     case 'reset': {
       // Dropping every table is never part of working on a remote database,
       // so there is no override here.
-      if (options.allowRemote) {
+      if (options.allowRemote || options.production) {
         throw new Error(
-          `reset only runs against a local database and takes no ${ALLOW_REMOTE_FLAG}.`,
+          `reset only runs against a local database and takes no ${ALLOW_REMOTE_FLAG} or ${PRODUCTION_FLAG}.`,
         );
       }
-      const local = target({ allowRemote: false, localOnly: true });
+      const local = await target({
+        allowRemote: false,
+        localOnly: true,
+        neverProtected: true,
+      });
       await dropAllTables(local);
       await migrate(local);
       return;
@@ -446,9 +468,11 @@ async function main() {
       // scratch on each run keeps a migration from an unmerged or edited
       // branch from lingering there. GitHub Actions only.
       assertCiEnvironment(process.env);
-      const ci = target({
+      const ci = await target({
         allowRemote: options.allowRemote,
+        production: options.production,
         rejectPooler: true,
+        neverProtected: true,
       });
       await dropAllTables(ci);
       await migrate(ci);
@@ -457,7 +481,7 @@ async function main() {
     default:
       console.log(
         'Usage: tsx scripts/db/cli.ts <status|migrate|baseline|reset|ci-reset> ' +
-          `[${ALLOW_REMOTE_FLAG}] [--through <file>]`,
+          `[${ALLOW_REMOTE_FLAG}] [${PRODUCTION_FLAG}] [--through <file>]`,
       );
       if (command !== 'help' && command !== '--help') {
         throw new Error(`Unknown command: ${command}`);

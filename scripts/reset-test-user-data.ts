@@ -1,25 +1,27 @@
 import { sql } from '@vercel/postgres';
 import { v4 as uuidv4 } from 'uuid';
 
-import { ALLOW_REMOTE_FLAG } from './db/guard';
+import { ALLOW_REMOTE_FLAG, PRODUCTION_FLAG } from './db/guard';
 import { resolveTarget } from './db/target';
 
 // Deletes and rewrites the test user's rows, so it refuses anything but a
 // local database unless --allow-remote is passed (CI passes it for its test
-// database). `sql` connects with POSTGRES_URL, so that is the variable checked.
-try {
-  resolveTarget(['POSTGRES_URL'], {
-    allowRemote: process.argv.includes(ALLOW_REMOTE_FLAG),
-  });
-} catch (error) {
+// database), and a PROTECTED_DB_HOSTS database without a confirmed
+// --production run. `sql` connects with POSTGRES_URL, so that is the variable
+// checked.
+const targetChecked = resolveTarget(['POSTGRES_URL'], {
+  allowRemote: process.argv.includes(ALLOW_REMOTE_FLAG),
+  production: process.argv.includes(PRODUCTION_FLAG),
+}).catch((error: unknown) => {
   console.error((error as Error).message);
   process.exit(1);
-}
+});
 
 // Test user details
 const TEST_USER_UUID = 'f7a8b9c0-1e2f-3d45-6a7b-1234567890cd';
 
 async function resetTestUserData() {
+  await targetChecked;
   try {
     console.log('Deleting finance_entries for test user...');
     await sql`DELETE FROM finance_entries WHERE user_id = ${TEST_USER_UUID}`;
