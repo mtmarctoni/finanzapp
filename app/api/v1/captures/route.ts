@@ -54,7 +54,18 @@ function reply(
 export async function POST(request: NextRequest) {
   const requestId = crypto.randomUUID();
 
-  const auth = await authenticateApiRequest(request);
+  // A failed key lookup (the database is down) is still answered in JSON
+  // with a message, like every other outcome; only a missing or wrong key
+  // is a 401. The rate limiter catches its own failures.
+  let auth: Awaited<ReturnType<typeof authenticateApiRequest>>;
+  try {
+    auth = await authenticateApiRequest(request);
+  } catch (error) {
+    logger.error(`[Capture] Key lookup failed ${requestId}`, {
+      error: error instanceof Error ? error.message : 'Unknown error',
+    });
+    return reply({ status: 'error', message: ERROR_MESSAGE }, 500);
+  }
   if (!auth) {
     return reply(
       { status: 'unauthorized', message: UNAUTHORIZED_MESSAGE },
