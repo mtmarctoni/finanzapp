@@ -133,6 +133,27 @@ function formatEuro(value: number) {
   }).format(value);
 }
 
+/** How many year presets the /analytics period control shows. */
+const MAX_PRESET_YEARS = 4;
+
+/**
+ * Years offered as period presets on /analytics: the years that have entries,
+ * newest first, capped at MAX_PRESET_YEARS. Until the first response lands
+ * (no years known yet) it falls back to the last three calendar years.
+ */
+export function getPresetYears(
+  availableYears: readonly number[],
+  now: Date = new Date(),
+): number[] {
+  if (availableYears.length === 0) {
+    const thisYear = now.getFullYear();
+    return [thisYear, thisYear - 1, thisYear - 2];
+  }
+  return Array.from(new Set(availableYears))
+    .sort((a, b) => b - a)
+    .slice(0, MAX_PRESET_YEARS);
+}
+
 export function getTemporalChartData(
   data: AnalyticsDataset,
   groupBy: 'month' | 'year',

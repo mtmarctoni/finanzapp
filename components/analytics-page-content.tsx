@@ -29,6 +29,7 @@ import {
   computeSpendingVelocity,
   computeTipoSpendingVelocity,
   getTipoTrendData,
+  getPresetYears,
 } from '@/lib/analytics-charts';
 
 export default function AnalyticsPageContent() {
@@ -126,14 +127,7 @@ export default function AnalyticsPageContent() {
       a.localeCompare(b),
   );
 
-  // Years for the period presets come from the data (TODOS #4); fall back to
-  // the last three calendar years before the first response lands.
-  const thisYear = new Date().getFullYear();
-  const years = data.availableYears.length
-    ? Array.from(new Set(data.availableYears))
-        .sort((a, b) => b - a)
-        .slice(0, 4)
-    : [thisYear, thisYear - 1, thisYear - 2];
+  const years = getPresetYears(data.availableYears);
 
   const onFilters = (f: Filters) => setFilters(f);
 
