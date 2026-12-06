@@ -24,8 +24,8 @@ const FACTS: NormalizedFacts = {
   confianza: 0.92,
 };
 
-function save(facts: Partial<NormalizedFacts>) {
-  const decision = decideCapture({ ...FACTS, ...facts }, TODAY);
+function save(facts: Partial<NormalizedFacts>, today = TODAY) {
+  const decision = decideCapture({ ...FACTS, ...facts }, today);
   if (decision.kind !== 'save')
     throw new Error(`not saved: ${decision.reason}`);
   return decision;
@@ -46,6 +46,29 @@ describe('decideCapture: confident read', () => {
       confianza: 0.92,
       original: null,
     });
+  });
+
+  it('stores 00:30 in Madrid on the first of a month as that day, date-only', () => {
+    // 00:30 CET is 23:30 UTC on 30 November: kept as a time it would be
+    // bucketed into November.
+    const decision = save({ fecha: '2026-12-01', hora: '00:30' });
+    expect(decision.draft.fecha).toBe('2026-12-01T00:00:00.000Z');
+    expect(decision.draft.dia).toBe('2026-12-01');
+  });
+
+  it('drops a summer time before 02:00 the same way', () => {
+    expect(
+      save({ fecha: '2026-07-01', hora: '01:59' }, '2026-07-02').draft.fecha,
+    ).toBe('2026-07-01T00:00:00.000Z');
+  });
+
+  it('keeps the first time that lands on the same UTC day', () => {
+    expect(save({ fecha: '2026-12-01', hora: '01:00' }).draft.fecha).toBe(
+      '2026-12-01T00:00:00.000Z',
+    );
+    expect(save({ fecha: '2026-12-01', hora: '01:05' }).draft.fecha).toBe(
+      '2026-12-01T00:05:00.000Z',
+    );
   });
 
   it('stores a date without a time as a date-only entry', () => {

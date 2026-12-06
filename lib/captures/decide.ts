@@ -57,7 +57,10 @@ export type UnreadableReason =
   | 'sin_comercio';
 
 interface CaptureDraft {
-  /** Instant to store: Madrid wall time when the screen shows a time, else the date at UTC midnight. */
+  /**
+   * Instant to store: the Madrid wall time shown on screen, unless there is
+   * none or it falls on the previous UTC day; then the date at UTC midnight.
+   */
   fecha: string;
   /** The calendar day, `YYYY-MM-DD`, for duplicate checks and messages. */
   dia: string;
@@ -151,10 +154,17 @@ export function decideCapture(
   }
 
   // A time only means something together with the date it was read with.
-  const keepTime = facts.hora !== null && dia === facts.fecha;
-  const fecha = keepTime
-    ? madridWallTimeToIso(dia, facts.hora as string)
-    : `${dia}T00:00:00.000Z`;
+  // It is also dropped when keeping it would put the stored instant on the
+  // previous UTC day (Madrid's first hour, or two in summer): the app buckets
+  // days by UTC date in analytics and the duplicate check, so such a capture
+  // is stored date-only, at UTC midnight of its Madrid day, which every view
+  // and the edit form read as that day.
+  const timed =
+    facts.hora !== null && dia === facts.fecha
+      ? madridWallTimeToIso(dia, facts.hora)
+      : null;
+  const fecha =
+    timed?.startsWith(dia) === true ? timed : `${dia}T00:00:00.000Z`;
 
   return {
     kind: 'save',
