@@ -159,6 +159,42 @@ async function cleanUp() {
   });
 }
 
+/** Plain existing entries, as if typed in the form, in one statement. */
+async function insertEntryRows(
+  entries: {
+    fecha: string;
+    que: string;
+    cantidad: number;
+    plataforma_pago?: string;
+    detalle1?: string;
+  }[],
+) {
+  const params: unknown[] = [];
+  const values = entries.map((entry) => {
+    const n = params.length;
+    params.push(
+      randomUUID(),
+      entry.fecha,
+      entry.que,
+      entry.plataforma_pago ?? 'Revolut',
+      entry.cantidad,
+      entry.detalle1 ?? '',
+      USER,
+    );
+    const p = (i: number) => `$${n + i}`;
+    return `(${p(1)}, ${p(2)}::timestamptz, 'Supermercado', 'Gasto', ${p(3)}, ${p(4)}, ${p(5)}, ${p(6)}, '', 'Yo', ${p(7)})`;
+  });
+  await withClient(async (client) => {
+    await client.query(
+      `INSERT INTO finance_entries (
+         id, fecha, tipo, accion, que, plataforma_pago, cantidad,
+         detalle1, detalle2, quien, user_id
+       ) VALUES ${values.join(', ')}`,
+      params,
+    );
+  });
+}
+
 describeDb('captures on a real database', () => {
   beforeAll(() => {
     configureLocalDatabase(url);
@@ -189,6 +225,29 @@ describeDb('captures on a real database', () => {
       ),
     ).toHaveLength(2);
   });
+
+  it('finds the earlier payment behind more than twenty other expenses', async () => {
+    // The payment, typed by hand the evening before (still inside the
+    // window), then 25 other expenses on the day itself. The lookup used to
+    // keep only 20 rows, newest day first, before comparing amounts.
+    await insertEntryRows([
+      { fecha: '2026-12-05T20:00:00Z', que: 'Mercadona', cantidad: 43.2 },
+      ...Array.from({ length: 25 }, (_, i) => ({
+        fecha: `2026-12-06T10:${String(i).padStart(2, '0')}:00Z`,
+        que: `Tienda ${i}`,
+        cantidad: 5 + i,
+      })),
+    ]);
+    readAs(FACTS);
+    const outcome = await processCapture({
+      userId: USER,
+      image: image('behind-twenty'),
+      now: NOW,
+    });
+    expect(outcome.status).toBe('needs_review');
+    if (outcome.status !== 'needs_review') return;
+    expect(outcome.review).toContain('duplicado');
+  }, 20_000);
 
   it('answers duplicate for the same image sent twice at once', async () => {
     readAs(FACTS);
