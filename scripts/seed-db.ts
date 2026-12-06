@@ -1,8 +1,33 @@
 import { sql } from '@vercel/postgres';
 import { v4 as uuidv4 } from 'uuid';
 
-// Test user that matches our development credentials (test@example.com)
-const TEST_USER_ID = 'f7a8b9c0-1e2f-3d45-6a7b-1234567890cd';
+import { configureLocalDatabase } from '../lib/db-local';
+
+import { ALLOW_REMOTE_FLAG, assertModifiableTarget } from './db/migrations';
+import { resolveSeedUser } from './db/seed-user';
+
+// Seeding inserts fake rows, so it must never reach a real ledger by accident:
+// refuse anything but a local database unless --allow-remote is passed.
+const connectionString = process.env.POSTGRES_URL;
+if (!connectionString) {
+  console.error('POSTGRES_URL is not set. See docs/local-database.md.');
+  process.exit(1);
+}
+try {
+  assertModifiableTarget(
+    connectionString,
+    process.argv.includes(ALLOW_REMOTE_FLAG),
+  );
+} catch (error) {
+  console.error((error as Error).message);
+  process.exit(1);
+}
+configureLocalDatabase(connectionString);
+
+// The rows belong to the first DEV_CREDENTIALS user, the id the dev sign-in
+// puts in the session, so signing in locally shows this data.
+const seedUser = resolveSeedUser(process.env.DEV_CREDENTIALS);
+const TEST_USER_ID = seedUser.id;
 
 // Helper function to format date as YYYY-MM-DD
 const formatDate = (date: Date): string => {
@@ -113,7 +138,7 @@ const generateTestData = () => {
 // Seed the database
 const seedDatabase = async () => {
   try {
-    console.log('Starting database seeding...');
+    console.log(`Seeding data for ${seedUser.email} (${TEST_USER_ID})...`);
 
     const { recurringRecords, financeEntries } = generateTestData();
 
@@ -123,7 +148,7 @@ const seedDatabase = async () => {
     // fails on a freshly seeded database.
     await sql`
       INSERT INTO users (id, name, email)
-      VALUES (${TEST_USER_ID}, 'Test User', 'test@example.com')
+      VALUES (${TEST_USER_ID}, ${seedUser.name}, ${seedUser.email})
       ON CONFLICT (id) DO NOTHING
     `;
 
