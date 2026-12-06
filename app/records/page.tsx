@@ -1,6 +1,7 @@
 import { FileDown } from 'lucide-react';
 import { Suspense } from 'react';
 
+import { CapturesLink } from '@/components/captures/captures-link';
 import FinanceTable from '@/components/finance-table';
 import { PageHeader } from '@/components/page-header';
 import { SearchFilter } from '@/components/search-filter';
@@ -58,22 +59,25 @@ export default async function RecordsPage({
       <PageHeader
         title="Registros"
         actions={
-          <Button
-            asChild
-            variant="secondary"
-            size="icon"
-            className="border border-hairline"
-          >
-            <a
-              href={`/api/export?${exportParams.toString()}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Exportar Excel"
-              title="Exportar Excel"
+          <>
+            <CapturesLink />
+            <Button
+              asChild
+              variant="secondary"
+              size="icon"
+              className="border border-hairline"
             >
-              <FileDown className="!size-[18px]" />
-            </a>
-          </Button>
+              <a
+                href={`/api/export?${exportParams.toString()}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Exportar Excel"
+                title="Exportar Excel"
+              >
+                <FileDown className="!size-[18px]" />
+              </a>
+            </Button>
+          </>
         }
       />
 

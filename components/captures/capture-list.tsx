@@ -1,0 +1,295 @@
+'use client';
+
+import { Check, Pencil, Smartphone, Trash2 } from 'lucide-react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useState, useTransition } from 'react';
+
+import { CategoryTile } from '@/components/quick-add/category-icon';
+import { RecordAmount } from '@/components/records/record-amount';
+import { shortDate } from '@/components/records/record-format';
+import { Button } from '@/components/ui/button';
+import { refreshPendingCaptures } from '@/hooks/use-pending-captures';
+import { confirmCapture, deleteEntry } from '@/lib/actions';
+import { cn } from '@/lib/utils';
+
+export interface CaptureRow {
+  id: string;
+  fecha: string;
+  tipo: string;
+  accion: string;
+  que: string;
+  plataforma_pago: string;
+  cantidad: number;
+  detalle1: string | null;
+  detalle2: string | null;
+  confianza: number | null;
+}
+
+type Busy = { id: string; action: 'confirm' | 'delete' } | null;
+
+/**
+ * The review list for screenshot captures: entries waiting for review first,
+ * each with one-tap confirm, edit and delete, then the most recent captures
+ * that were saved with confidence or already reviewed.
+ */
+export function CaptureList({
+  pending,
+  recent,
+}: {
+  pending: CaptureRow[];
+  recent: CaptureRow[];
+}) {
+  const router = useRouter();
+  const [busy, setBusy] = useState<Busy>(null);
+  const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [, startTransition] = useTransition();
+
+  function run(id: string, action: 'confirm' | 'delete') {
+    setBusy({ id, action });
+    setError(null);
+    startTransition(async () => {
+      try {
+        if (action === 'confirm') {
+          await confirmCapture(id);
+        } else {
+          const form = new FormData();
+          form.set('entryId', id);
+          await deleteEntry(form);
+        }
+        setConfirmingDelete(null);
+        router.refresh();
+        refreshPendingCaptures();
+      } catch {
+        setError(
+          'No se ha podido guardar el cambio. Revisa tu conexión e inténtalo otra vez.',
+        );
+      } finally {
+        setBusy(null);
+      }
+    });
+  }
+
+  if (pending.length === 0 && recent.length === 0) {
+    return <CapturesEmpty />;
+  }
+
+  const rowProps = {
+    busy,
+    confirmingDelete,
+    onConfirm: (id: string) => run(id, 'confirm'),
+    onAskDelete: setConfirmingDelete,
+    onDelete: (id: string) => run(id, 'delete'),
+  };
+
+  return (
+    <div className="space-y-7">
+      {error && (
+        <p
+          role="alert"
+          className="rounded-2xl border border-negative/30 bg-negative/10 px-4 py-3 text-[13px] text-negative"
+        >
+          {error}
+        </p>
+      )}
+
+      <section aria-labelledby="captures-pending">
+        <div className="flex items-baseline justify-between px-1 pb-2">
+          <h2
+            id="captures-pending"
+            className="text-[13px] font-semibold text-subtle"
+          >
+            Por revisar
+          </h2>
+          <span className="num text-[13px] text-faint">{pending.length}</span>
+        </div>
+        {pending.length === 0 ? (
+          <p className="rounded-[20px] border border-hairline bg-surface px-4 py-4 text-[15px] text-subtle">
+            Nada pendiente. Todas las capturas están revisadas.
+          </p>
+        ) : (
+          <ul className="overflow-hidden rounded-[20px] border border-hairline bg-surface">
+            {pending.map((row) => (
+              <CaptureItem key={row.id} row={row} pending {...rowProps} />
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {recent.length > 0 && (
+        <section aria-labelledby="captures-recent">
+          <h2
+            id="captures-recent"
+            className="px-1 pb-2 text-[13px] font-semibold text-subtle"
+          >
+            Recientes
+          </h2>
+          <ul className="overflow-hidden rounded-[20px] border border-hairline bg-surface">
+            {recent.map((row) => (
+              <CaptureItem
+                key={row.id}
+                row={row}
+                pending={false}
+                {...rowProps}
+              />
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+}
+
+function CaptureItem({
+  row,
+  pending,
+  busy,
+  confirmingDelete,
+  onConfirm,
+  onAskDelete,
+  onDelete,
+}: {
+  row: CaptureRow;
+  pending: boolean;
+  busy: Busy;
+  confirmingDelete: string | null;
+  onConfirm: (id: string) => void;
+  onAskDelete: (id: string | null) => void;
+  onDelete: (id: string) => void;
+}) {
+  const working = busy?.id === row.id;
+  const asking = confirmingDelete === row.id;
+  const subtitle = [row.tipo, row.plataforma_pago].filter(Boolean).join(' · ');
+  const confidence =
+    row.confianza === null ? null : Math.round(Number(row.confianza) * 100);
+  const note = row.detalle2?.trim();
+
+  return (
+    <li
+      className="border-t border-hairline px-4 py-3 first:border-t-0"
+      aria-busy={working || undefined}
+    >
+      <div className="flex items-center gap-3">
+        <CategoryTile name={row.tipo} />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[15px] font-semibold leading-5 tracking-[-0.01em]">
+            {row.que}
+          </p>
+          <p className="mt-0.5 truncate text-[13px] leading-[18px] text-subtle">
+            {subtitle}
+          </p>
+        </div>
+        <div className="shrink-0 text-right">
+          <RecordAmount
+            accion={row.accion}
+            amount={Number(row.cantidad)}
+            className="justify-end text-[15px] font-semibold leading-5"
+          />
+          <p className="num mt-0.5 text-[12px] leading-[18px] text-faint">
+            {shortDate(row.fecha, true)}
+          </p>
+        </div>
+      </div>
+
+      {(pending || note) && (
+        <p className="mt-2 flex flex-wrap gap-x-2 gap-y-1 pl-[52px] text-[12px] leading-[18px] text-subtle">
+          {pending && (
+            <span className="rounded-full bg-primary/15 px-2 font-semibold text-primary">
+              Por revisar
+            </span>
+          )}
+          {pending && confidence !== null && (
+            <span className="num">Confianza {confidence}%</span>
+          )}
+          {note && <span className="text-foreground">{note}</span>}
+        </p>
+      )}
+
+      {asking ? (
+        <div
+          role="alertdialog"
+          aria-label={`¿Eliminar ${row.que}?`}
+          className="mt-3 flex items-center gap-2 pl-[52px]"
+        >
+          <span className="flex-1 text-[13px] font-medium">¿Eliminar?</span>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => onAskDelete(null)}
+          >
+            Cancelar
+          </Button>
+          <Button
+            size="sm"
+            variant="destructive"
+            disabled={working}
+            onClick={() => onDelete(row.id)}
+          >
+            Eliminar
+          </Button>
+        </div>
+      ) : (
+        <div
+          className={cn(
+            'mt-3 grid gap-2 pl-[52px]',
+            pending ? 'grid-cols-3' : 'grid-cols-2',
+          )}
+        >
+          {pending && (
+            <Button
+              size="sm"
+              disabled={working}
+              aria-label={`Confirmar ${row.que}`}
+              onClick={() => onConfirm(row.id)}
+            >
+              <Check />
+              {working && busy.action === 'confirm' ? 'Guardando' : 'Confirmar'}
+            </Button>
+          )}
+          <Button
+            asChild
+            size="sm"
+            variant="secondary"
+            aria-label={`Editar ${row.que}`}
+          >
+            <Link href={`/edit/${row.id}?volver=capturas`}>
+              <Pencil />
+              Editar
+            </Link>
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            className="text-negative"
+            disabled={working}
+            aria-label={`Eliminar ${row.que}`}
+            onClick={() => onAskDelete(row.id)}
+          >
+            <Trash2 />
+            Eliminar
+          </Button>
+        </div>
+      )}
+    </li>
+  );
+}
+
+function CapturesEmpty() {
+  return (
+    <div className="flex flex-col items-center rounded-[20px] border border-hairline bg-surface px-6 py-14 text-center">
+      <span className="grid h-14 w-14 place-items-center rounded-2xl bg-surface-2 text-subtle">
+        <Smartphone className="h-6 w-6" aria-hidden />
+      </span>
+      <h2 className="mt-5 text-[17px] font-semibold tracking-[-0.02em]">
+        Aún no hay capturas
+      </h2>
+      <p className="mt-1.5 max-w-[32ch] text-[15px] text-subtle">
+        Comparte una captura de tu banco con el atajo y aparecerá aquí.
+      </p>
+      <Button asChild variant="secondary" className="mt-6">
+        <Link href="/user#capturas">Configurar el atajo</Link>
+      </Button>
+    </div>
+  );
+}

@@ -19,6 +19,7 @@ import { useEffect, useState } from 'react';
 import { openChat } from '@/components/ai/chat-events';
 import { useQuickAdd } from '@/components/quick-add/quick-add-context';
 import { MOBILE_TABS, MORE_ITEMS, isActivePath } from '@/config';
+import { usePendingCaptures } from '@/hooks/use-pending-captures';
 import { cn } from '@/lib/utils';
 
 export function MobileNav() {
@@ -26,6 +27,7 @@ export function MobileNav() {
   const { status } = useSession();
   const { open } = useQuickAdd();
   const [moreOpen, setMoreOpen] = useState(false);
+  const pendingCaptures = usePendingCaptures(status === 'authenticated');
 
   // eslint-disable-next-line react-hooks/set-state-in-effect -- close on navigation
   useEffect(() => setMoreOpen(false), [pathname]);
@@ -48,7 +50,11 @@ export function MobileNav() {
       >
         <div className="grid h-16 grid-cols-5 items-center px-2">
           <Tab item={first} pathname={pathname} />
-          <Tab item={second} pathname={pathname} />
+          <Tab
+            item={second}
+            pathname={pathname}
+            badge={second.href === '/records' ? pendingCaptures : 0}
+          />
           <div className="flex justify-center">
             <button
               type="button"
@@ -86,26 +92,46 @@ export function MobileNav() {
 function Tab({
   item,
   pathname,
+  badge = 0,
 }: {
   item: (typeof MOBILE_TABS)[number];
   pathname: string;
+  /** Captures waiting for review, shown on the Registros tab. */
+  badge?: number;
 }) {
   const active = isActivePath(pathname, item.href);
   return (
     <Link
       href={item.href}
       aria-current={active ? 'page' : undefined}
+      aria-label={
+        badge > 0 ? `${item.name}, ${badge} capturas por revisar` : undefined
+      }
       className={cn(
         'flex h-14 flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors',
         active ? 'text-foreground' : 'text-faint',
       )}
     >
-      <item.icon
-        className="h-[22px] w-[22px]"
-        strokeWidth={active ? 2.2 : 1.8}
-      />
+      <span className="relative">
+        <item.icon
+          className="h-[22px] w-[22px]"
+          strokeWidth={active ? 2.2 : 1.8}
+        />
+        {badge > 0 && <CountBadge count={badge} />}
+      </span>
       {item.name}
     </Link>
+  );
+}
+
+function CountBadge({ count }: { count: number }) {
+  return (
+    <span
+      aria-hidden
+      className="num absolute -right-2.5 -top-1.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-primary px-1 text-[11px] font-bold leading-none text-primary-foreground ring-2 ring-background"
+    >
+      {count > 99 ? '99+' : count}
+    </span>
   );
 }
 

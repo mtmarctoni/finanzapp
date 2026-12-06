@@ -1,0 +1,61 @@
+import { ChevronLeft } from 'lucide-react';
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import { getServerSession } from 'next-auth';
+
+import { authOptions } from '@/app/api/auth/[...nextauth]/route';
+import {
+  CaptureList,
+  type CaptureRow,
+} from '@/components/captures/capture-list';
+import { PageHeader } from '@/components/page-header';
+import { listCaptures, type CaptureEntry } from '@/lib/captures/repo';
+
+export const dynamic = 'force-dynamic';
+
+/** Plain, serialisable rows: the driver hands back `Date` and numeric strings. */
+function toRow(entry: CaptureEntry): CaptureRow {
+  return {
+    id: entry.id,
+    fecha: new Date(entry.fecha).toISOString(),
+    tipo: entry.tipo,
+    accion: entry.accion,
+    que: entry.que,
+    plataforma_pago: entry.plataforma_pago,
+    cantidad: Number(entry.cantidad),
+    detalle1: entry.detalle1,
+    detalle2: entry.detalle2,
+    confianza: entry.confianza === null ? null : Number(entry.confianza),
+  };
+}
+
+export default async function CapturesPage() {
+  const session = await getServerSession(authOptions);
+  if (!session?.user.id) {
+    redirect('/auth/signin');
+  }
+
+  const { pending, recent } = await listCaptures(session.user.id);
+
+  return (
+    <div className="mx-auto w-full max-w-2xl">
+      <PageHeader
+        eyebrow={
+          <Link
+            href="/records"
+            className="-ml-1 inline-flex items-center gap-0.5 text-subtle transition-colors hover:text-foreground"
+          >
+            <ChevronLeft className="h-4 w-4" aria-hidden />
+            Registros
+          </Link>
+        }
+        title="Capturas"
+      />
+      <p className="-mt-2 mb-5 text-[13px] text-subtle">
+        Movimientos guardados desde capturas de tu banco. Confirma los que estén
+        bien o edítalos.
+      </p>
+      <CaptureList pending={pending.map(toRow)} recent={recent.map(toRow)} />
+    </div>
+  );
+}

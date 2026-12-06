@@ -90,9 +90,15 @@ interface ParsedData {
 interface FinanceFormProps {
   entry?: Entry;
   parsedData?: ParsedData;
+  /** Where to go after saving. */
+  returnTo?: string;
 }
 
-export function FinanceForm({ entry, parsedData }: FinanceFormProps) {
+export function FinanceForm({
+  entry,
+  parsedData,
+  returnTo = '/records',
+}: FinanceFormProps) {
   const router = useRouter();
   const { data: session } = useSession();
   const [tipoOptions, setTipoOptions] = useState<string[]>([]);
@@ -271,7 +277,7 @@ export function FinanceForm({ entry, parsedData }: FinanceFormProps) {
       );
       return;
     }
-    router.push('/records');
+    router.push(returnTo);
     router.refresh();
   }
 

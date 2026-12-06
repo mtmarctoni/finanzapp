@@ -16,6 +16,7 @@ import { useTheme } from 'next-themes';
 import { openChat } from '@/components/ai/chat-events';
 import { useQuickAdd } from '@/components/quick-add/quick-add-context';
 import { APP_NAME, NAV_ITEMS, isActivePath } from '@/config';
+import { usePendingCaptures } from '@/hooks/use-pending-captures';
 import { cn } from '@/lib/utils';
 
 export function Sidebar() {
@@ -24,6 +25,7 @@ export function Sidebar() {
   const { open } = useQuickAdd();
   const { resolvedTheme, setTheme } = useTheme();
   const isDark = resolvedTheme !== 'light';
+  const pendingCaptures = usePendingCaptures(status === 'authenticated');
 
   if (pathname.startsWith('/auth') || status !== 'authenticated') return null;
 
@@ -61,11 +63,17 @@ export function Sidebar() {
       <nav aria-label="Navegación principal" className="flex flex-col gap-0.5">
         {NAV_ITEMS.map((item) => {
           const active = isActivePath(pathname, item.href);
+          const badge = item.href === '/records' ? pendingCaptures : 0;
           return (
             <Link
               key={item.href}
               href={item.href}
               aria-current={active ? 'page' : undefined}
+              aria-label={
+                badge > 0
+                  ? `${item.name}, ${badge} capturas por revisar`
+                  : undefined
+              }
               className={cn(
                 'flex h-11 items-center gap-3 rounded-xl px-3 text-[15px] transition-colors',
                 active
@@ -78,6 +86,14 @@ export function Sidebar() {
                 strokeWidth={active ? 2.2 : 1.8}
               />
               {item.name}
+              {badge > 0 && (
+                <span
+                  aria-hidden
+                  className="num ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1.5 text-[12px] font-bold text-primary-foreground"
+                >
+                  {badge}
+                </span>
+              )}
             </Link>
           );
         })}
