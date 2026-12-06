@@ -246,8 +246,11 @@ no aparece, devuelve el valor vacío indicado.
 - **cantidad**: el importe del movimiento en la moneda en que se muestra,
   SIEMPRE como número positivo (12.5, no "-12,50 €"). Si hay varios importes,
   usa el TOTAL pagado o recibido. Devuelve 0 solo si no hay ningún importe.
-- **moneda**: código ISO de la moneda de \`cantidad\` ("EUR", "USD", "GBP"...).
-  El símbolo € es "EUR", $ es "USD", £ es "GBP". "" si no se ve.
+- **signo**: el signo escrito junto a \`cantidad\` en la imagen, copiado tal
+  cual: "-" o "+". "" si el importe no lleva signo. No lo deduzcas.
+- **moneda**: código ISO de la moneda de \`cantidad\` ("EUR", "USD", "GBP"...),
+  solo si la imagen muestra la moneda (símbolo, código o palabra). El símbolo
+  € es "EUR", £ es "GBP". "" si no se ve ninguna moneda: no supongas euros.
 - **cantidad_eur**: el importe en euros que se cargó o abonó en la cuenta,
   solo si aparece escrito en la imagen. Si \`moneda\` es "EUR", repite
   \`cantidad\`. Si el pago fue en otra moneda y la pantalla no muestra el
@@ -258,10 +261,11 @@ no aparece, devuelve el valor vacío indicado.
   fecha en el futuro, en cuyo caso es el año anterior.
   Si no hay ninguna fecha legible, devuelve "".
 - **hora**: la hora del movimiento como HH:MM (24 h) si aparece, si no "".
-- **direccion**: "gasto" si el dinero sale (compra, pago, cargo, retirada)
-  o "ingreso" si entra (devolución, reembolso, transferencia recibida,
-  Bizum recibido). Un signo "+" o un texto como "Reembolso", "Devolución",
-  "Refund", "Recibido" indica ingreso; un "-" o "Pago", "Compra" indica gasto.
+- **direccion**: exactamente "gasto" si el dinero sale (compra, pago, cargo,
+  retirada) o "ingreso" si entra (devolución, reembolso, transferencia
+  recibida, Bizum recibido), según el texto de la imagen ("Reembolso",
+  "Devolución", "Refund", "Recibido" indican ingreso; "Pago", "Compra"
+  indican gasto). Si no puedes saberlo, devuelve "".
 - **banco**: el nombre del banco, app o tarjeta de la que viene la captura,
   SOLO si está escrito en la imagen (por ejemplo "Tarjeta Revolut" o el
   nombre de la app en la cabecera). No lo deduzcas por los colores, el

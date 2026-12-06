@@ -184,10 +184,24 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // "Today" and the fallback clock are Madrid's, not the server's UTC.
+  // "Today" and the fallback clock are Madrid's, not the server's UTC. A
+  // time printed on the receipt is used when its date was read too; a time
+  // without a date, or no time, falls back to now.
   const fecha = facts.fecha ?? madridToday(now);
-  const clock = madridClock(now);
-  const accion = facts.direccion === 'ingreso' ? 'Ingreso' : 'Gasto';
+  const printed =
+    facts.fecha !== null && facts.hora !== null ? facts.hora : null;
+  const clock = printed
+    ? {
+        hora: Number(printed.slice(0, 2)),
+        minuto: Number(printed.slice(3, 5)),
+      }
+    : madridClock(now);
+  // The form is a prefill the owner checks, but its default must still be
+  // the cautious one: income only on a recognised, uncontradicted reading.
+  const accion =
+    facts.direccion === 'ingreso' && !facts.direccionDudosa
+      ? 'Ingreso'
+      : 'Gasto';
 
   const candidate: ReceiptCandidate = {
     fecha,
@@ -279,7 +293,12 @@ export async function POST(request: NextRequest) {
       receipt: {
         contentHash: image.contentHash,
         confianza,
-        needsReview: confianza < LOW_CONFIDENCE,
+        // The form's flag, not the capture rules: a person reviews the
+        // prefill anyway, so only what would be easy to miss is flagged.
+        needsReview:
+          confianza < LOW_CONFIDENCE ||
+          facts.divisa !== 'eur' ||
+          facts.direccionDudosa,
         comercio,
         categorySource: classification.source,
         merchantId,

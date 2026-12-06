@@ -1,4 +1,8 @@
-import { normalizeFacts, type PaymentFacts } from '@/lib/receipts/extract';
+import {
+  normalizeFacts,
+  parsePaymentFacts,
+  type PaymentFacts,
+} from '@/lib/receipts/extract';
 
 jest.mock('ai', () => ({ generateObject: jest.fn() }));
 jest.mock('@/lib/ai/fallback', () => ({ raceFreeProviders: jest.fn() }));
@@ -12,6 +16,7 @@ const BASE: PaymentFacts = {
   cantidad_eur: 43.2,
   fecha: '2026-12-06',
   hora: '14:32',
+  signo: '',
   direccion: 'gasto',
   banco: 'Revolut',
   plataforma_pago: '',
@@ -41,12 +46,19 @@ describe('normalizeFacts', () => {
     ['Ticket', 'recibo'],
     ['otro', 'otro'],
     ['Transacción', 'movimiento'],
-    ['something new', 'movimiento'],
-  ])('maps documento %p to %p', (raw, expected) => {
-    expect(normalizeFacts({ ...BASE, documento: raw }).documento).toBe(
-      expected,
-    );
+  ])('maps the known documento %p to %p', (raw, expected) => {
+    const facts = normalizeFacts({ ...BASE, documento: raw });
+    expect(facts.documento).toBe(expected);
+    expect(facts.documentoDudoso).toBe(false);
   });
+
+  it.each(['no es un pago', 'saldo', 'something new', ''])(
+    'flags the unknown documento %p instead of assuming a movement',
+    (raw) => {
+      const facts = normalizeFacts({ ...BASE, documento: raw });
+      expect(facts.documentoDudoso).toBe(true);
+    },
+  );
 
   it.each([
     ['ingreso', 'ingreso'],
@@ -55,17 +67,108 @@ describe('normalizeFacts', () => {
     ['Devolución', 'ingreso'],
     ['gasto', 'gasto'],
     ['expense', 'gasto'],
-    ['', 'gasto'],
-  ])('maps direccion %p to %p', (raw, expected) => {
-    expect(normalizeFacts({ ...BASE, direccion: raw }).direccion).toBe(
-      expected,
+  ])('maps the known direccion %p to %p', (raw, expected) => {
+    const facts = normalizeFacts({ ...BASE, direccion: raw });
+    expect(facts.direccion).toBe(expected);
+    expect(facts.direccionDudosa).toBe(false);
+  });
+
+  it.each(['incoming', 'deposit', 'inflow', ''])(
+    'flags the unknown direccion %p instead of assuming an expense',
+    (raw) => {
+      expect(normalizeFacts({ ...BASE, direccion: raw }).direccionDudosa).toBe(
+        true,
+      );
+    },
+  );
+
+  it('takes the printed sign as the direction when the label is unknown', () => {
+    const facts = normalizeFacts({
+      ...BASE,
+      direccion: 'incoming',
+      signo: '+',
+    });
+    expect(facts.direccion).toBe('ingreso');
+    expect(facts.direccionDudosa).toBe(true);
+  });
+
+  it('accepts a sign that agrees with the direction', () => {
+    expect(
+      normalizeFacts({ ...BASE, direccion: 'gasto', signo: '-' })
+        .direccionDudosa,
+    ).toBe(false);
+    expect(
+      normalizeFacts({ ...BASE, direccion: 'ingreso', signo: '+' })
+        .direccionDudosa,
+    ).toBe(false);
+  });
+
+  it.each([
+    ['gasto', '+'],
+    ['ingreso', '-'],
+    ['ingreso', '−'],
+  ])('flags direccion %p printed with %p', (direccion, signo) => {
+    const facts = normalizeFacts({ ...BASE, direccion, signo });
+    expect(facts.direccion).toBe(direccion);
+    expect(facts.direccionDudosa).toBe(true);
+  });
+
+  it('flags a sign it does not recognise', () => {
+    expect(normalizeFacts({ ...BASE, signo: 'menos' }).direccionDudosa).toBe(
+      true,
     );
   });
 
-  it('treats a missing currency and the euro sign as EUR', () => {
-    expect(normalizeFacts({ ...BASE, moneda: '' }).moneda).toBe('EUR');
-    expect(normalizeFacts({ ...BASE, moneda: '€' }).moneda).toBe('EUR');
-    expect(normalizeFacts({ ...BASE, moneda: 'usd' }).moneda).toBe('USD');
+  it('reads a negative amount as its absolute value and a minus sign', () => {
+    const expense = normalizeFacts({ ...BASE, cantidad: -43.2 });
+    expect(expense.cantidad).toBe(43.2);
+    expect(expense.direccionDudosa).toBe(false);
+
+    const income = normalizeFacts({
+      ...BASE,
+      cantidad: -43.2,
+      direccion: 'ingreso',
+    });
+    expect(income.cantidad).toBe(43.2);
+    expect(income.direccionDudosa).toBe(true);
+
+    const contradicted = normalizeFacts({
+      ...BASE,
+      cantidad: -43.2,
+      signo: '+',
+    });
+    expect(contradicted.direccionDudosa).toBe(true);
+  });
+
+  it('counts only explicit euro markers as euros', () => {
+    for (const marker of ['EUR', 'eur', '€', 'Euro', 'euros']) {
+      expect(normalizeFacts({ ...BASE, moneda: marker }).divisa).toBe('eur');
+    }
+  });
+
+  it.each(['', 'XYZ', 'pesos', '$', '¥'])(
+    'never reads the currency %p as euros',
+    (moneda) => {
+      const facts = normalizeFacts({
+        ...BASE,
+        moneda,
+        cantidad: 1500,
+        cantidad_eur: 1500,
+      });
+      expect(facts.divisa).toBe('unknown');
+      expect(facts.moneda).toBe('');
+      // Not even when the model claims a euro amount for it.
+      expect(facts.cantidadEur).toBeNull();
+    },
+  );
+
+  it('recognises real ISO codes and the pound sign as foreign', () => {
+    expect(normalizeFacts({ ...BASE, moneda: 'usd' })).toMatchObject({
+      divisa: 'foreign',
+      moneda: 'USD',
+    });
+    expect(normalizeFacts({ ...BASE, moneda: 'JPY' }).moneda).toBe('JPY');
+    expect(normalizeFacts({ ...BASE, moneda: '£' }).moneda).toBe('GBP');
   });
 
   it('in euros, the shown amount is the charge whatever cantidad_eur says', () => {
@@ -103,5 +206,45 @@ describe('normalizeFacts', () => {
     });
     expect(facts.confianza).toBe(1);
     expect(facts.cantidad).toBe(10.01);
+  });
+});
+
+describe('parsePaymentFacts', () => {
+  it('requires only the merchant and the amount', () => {
+    const parsed = parsePaymentFacts({ comercio: 'Farmacia', cantidad: 8.4 });
+    expect(parsed.success).toBe(true);
+    expect(parsed.data).toMatchObject({
+      documento: '',
+      moneda: '',
+      direccion: '',
+      signo: '',
+      fecha: '',
+      confianza: 0,
+      movimiento_destacado: false,
+    });
+  });
+
+  it('falls back to "not seen" for a malformed optional field', () => {
+    const parsed = parsePaymentFacts({
+      comercio: 'Farmacia',
+      cantidad: 8.4,
+      confianza: 1.4,
+      moneda: 7,
+    });
+    expect(parsed.data).toMatchObject({ confianza: 0, moneda: '' });
+  });
+
+  it('fails without a merchant or an amount', () => {
+    expect(parsePaymentFacts({ comercio: 'Farmacia' }).success).toBe(false);
+    expect(parsePaymentFacts({ cantidad: 8.4 }).success).toBe(false);
+  });
+
+  it('turns a missing currency and direction into review reasons, not euros and an expense', () => {
+    const parsed = parsePaymentFacts({ comercio: 'Farmacia', cantidad: 8.4 });
+    if (!parsed.success) throw new Error('parse failed');
+    const facts = normalizeFacts(parsed.data);
+    expect(facts.divisa).toBe('unknown');
+    expect(facts.direccionDudosa).toBe(true);
+    expect(facts.documentoDudoso).toBe(true);
   });
 });

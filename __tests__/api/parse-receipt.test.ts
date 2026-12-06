@@ -86,6 +86,7 @@ const FACTS = {
   cantidad_eur: 43.2,
   comercio: 'Mercadona',
   direccion: 'gasto',
+  signo: '',
   banco: '',
   tipo: 'Supermercado',
   plataforma_pago: 'Visa',
@@ -326,6 +327,36 @@ describe('POST /api/ai/parse-receipt', () => {
       'user-1',
       'Ingreso',
     );
+  });
+
+  it('prefills Gasto when the direction is doubtful', async () => {
+    succeedWith({ ...FACTS, direccion: 'ingreso', signo: '-' });
+    const body = await (await POST(multipartRequest(withImage()))).json();
+    expect(body.parsedData.accion).toBe('Gasto');
+    expect(body.receipt.needsReview).toBe(true);
+  });
+
+  it('uses a time printed on the receipt when its date was read', async () => {
+    succeedWith({ ...FACTS, hora: '09:05' });
+    const body = await (await POST(multipartRequest(withImage()))).json();
+    expect(body.parsedData).toMatchObject({
+      fecha: '2026-09-20',
+      hora: 9,
+      minuto: 5,
+    });
+  });
+
+  it('ignores a printed time when the date was not read', async () => {
+    succeedWith({ ...FACTS, fecha: '', hora: '09:05' });
+    const body = await (await POST(multipartRequest(withImage()))).json();
+    expect([body.parsedData.hora, body.parsedData.minuto]).not.toEqual([9, 5]);
+  });
+
+  it('flags a prefill whose currency is not euros', async () => {
+    succeedWith({ ...FACTS, moneda: '', cantidad_eur: 0 });
+    const body = await (await POST(multipartRequest(withImage()))).json();
+    expect(body.parsedData.cantidad).toBe(43.2);
+    expect(body.receipt.needsReview).toBe(true);
   });
 
   it('uses the euro charge of a foreign-currency payment', async () => {
