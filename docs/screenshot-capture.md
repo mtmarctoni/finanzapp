@@ -26,40 +26,81 @@ way in. It is built once by hand; the steps are below and on `/user` under
 - **The saving rules are a pure function** (`lib/captures/decide.ts`); the
   database checks around it live in `lib/captures/process.ts`.
 - **Review is a value of `origen`.** No schema change: confident captures are
-  `captura`, doubtful ones `captura_revisar`. Confirming or editing one in the
-  app turns it into `captura` and teaches the merchant memory, the same way a
-  corrected receipt does.
+  `captura`; doubtful ones are `captura_revisar:<codes>`, one letter per
+  reason, in the existing `VARCHAR(32)` column. `lib/captures/origen.ts` is
+  the only code that writes or parses these values. Confirming a capture, or
+  saving it through the edit form, turns it into `captura` (which clears the
+  reasons) and teaches the merchant memory once, the same way a corrected
+  receipt does. Later edits of a reviewed capture teach nothing.
+- **It fails closed.** Anything the reader does not positively recognise (a
+  currency, a direction, a document label, a sign) becomes a review reason;
+  it is never mapped to the common case.
 
 ## Saving rules
 
-| Situation                                                | Result                                     |
-| -------------------------------------------------------- | ------------------------------------------ |
-| Confident read (confidence 0.7 or more), nothing odd     | Saved as `captura`                         |
-| Confidence below 0.7                                     | Saved as `captura_revisar`                 |
-| Same shop, amount and day already in the ledger (±1 day) | Saved as `captura_revisar` ("repetido")    |
-| Foreign currency and no euro amount on screen            | Saved as `captura_revisar`, not converted  |
-| Date missing or in the future (today is used)            | Saved as `captura_revisar`                 |
-| Date older than 60 days (kept)                           | Saved as `captura_revisar`                 |
-| A list of movements with one clearly highlighted         | Saved as `captura_revisar`                 |
-| A list of movements with none highlighted                | Nothing saved                              |
-| Not a payment, no amount, or no shop                     | Nothing saved, suggests adding it by hand  |
-| The exact same image again (SHA-256 of the bytes)        | Nothing saved, "ya estaba guardada"        |
-| Every free vision model failed                           | Nothing saved, "inténtalo en unos minutos" |
+Nothing is saved when:
+
+| Situation                                                | `reason`             |
+| -------------------------------------------------------- | -------------------- |
+| The model says it is not a payment (`otro`)              | `no_es_pago`         |
+| A list of movements with none highlighted                | `varios_movimientos` |
+| No amount                                                | `sin_importe`        |
+| Amount not finite, euros above 50 000, or an unconverted | `importe_imposible`  |
+| foreign amount above 10 000 000 units of its currency    |                      |
+| No shop or counterparty                                  | `sin_comercio`       |
+| The exact same image again (SHA-256 of the bytes)        | status `duplicate`   |
+| Every free vision model failed                           | status `unavailable` |
+
+Otherwise the capture is saved. It is `captura` when nothing below applies,
+and `captura_revisar:<codes>` with every reason that does:
+
+| Reason         | Code | Shown on the row         | When                                                                        |
+| -------------- | ---- | ------------------------ | --------------------------------------------------------------------------- |
+| `confianza`    | `c`  | Lectura poco segura      | The model's confidence is below 0.7 (0 when it gave none)                   |
+| `duplicado`    | `d`  | Posible duplicado        | Same shop, stored amount and direction within a day of an existing entry    |
+| `moneda`       | `m`  | Importe en otra moneda   | A recognised foreign currency and no euro amount on screen                  |
+| `sin_moneda`   | `u`  | Moneda no indicada       | No currency read, or one not recognised                                     |
+| `fecha`        | `f`  | Fecha dudosa             | Date missing or in the future (today is used), or older than 60 days (kept) |
+| `lista`        | `l`  | Elegido de una lista     | A list of movements with one highlighted                                    |
+| `documento`    | `k`  | Tipo de captura dudoso   | The document label is not one of the known ones                             |
+| `direccion`    | `r`  | Gasto o ingreso dudoso   | The direction is not recognised, or the printed sign contradicts it         |
+| `importe_alto` | `a`  | Importe alto             | The euro amount is above 1000 €                                             |
+| `compartido`   | `s`  | Cuenta compartida: mitad | An expense on the shared account (the form's rule); only half is stored     |
+
+A bare `captura_revisar`, from before reasons were stored, still counts as
+pending and shows "Por revisar".
 
 Details:
 
-- **Amounts are euros.** If the screen shows both the foreign amount and the
-  euro charge, the euro charge is saved and the original goes in `detalle2`
-  ("Importe original: 23,80 USD"). If only the foreign amount is shown, it is
-  stored as a visible placeholder with `detalle2` "Sin convertir: 4,20 GBP",
-  marked for review, and the notification words it in that currency. No
-  exchange rate is ever computed.
-- **Direction.** Refunds and incoming money are `Ingreso`, everything else
-  `Gasto`. A refund is only compared with other incoming money when looking
-  for duplicates.
+- **Euros only on explicit evidence.** Only €, `EUR` or "euro(s)" count as
+  euros. A recognised foreign currency with the euro charge on screen saves
+  the euro charge, with the original in `detalle2` ("Importe original: 23,80
+  USD"). Without a euro amount, or with no currency at all, the entry is saved
+  with `cantidad` 0 and the shown amount only in `detalle2` ("Importe
+  original: 1.500,00 JPY", or "18,90 (moneda no indicada)"). The review list
+  heads that row with the original amount and keeps Confirmar disabled until
+  a euro amount above 0 is entered through Editar. No exchange rate is ever
+  computed. A zero-amount row adds nothing to sums and is left out of the
+  per-merchant average, minimum and count in analytics.
+- **Direction.** The model reports two things: its judgement (`gasto`,
+  `ingreso`) and the sign printed next to the amount (`signo`). Only exact
+  labels and a short synonym list are recognised. A negative amount is read
+  as its absolute value plus a minus sign. When the label is unknown the sign
+  decides, else `Gasto`, and the capture is flagged either way. A refund is
+  only compared with other incoming money when looking for duplicates.
+- **Shared account.** The same rule as the form (`shouldSplitTransaction`):
+  an expense whose platform is the shared account, or whose description names
+  it, stores half. The note and the notification say "mitad de 40,00 €", and
+  the duplicate check compares the stored half.
+- **Concurrent captures.** The duplicate check and the insert run in one
+  transaction holding a per-user advisory lock, so two different screenshots
+  of one payment sent together are checked one after the other and the
+  second is flagged.
 - **Date and time.** A time on screen is stored as that Madrid wall-clock
-  time. Without one the entry is date-only (midnight UTC), which the records
-  list shows without a time.
+  time, unless that instant falls on the previous UTC day (Madrid's first
+  hour after midnight, two in summer). Then, as without a time, the entry is
+  date-only at UTC midnight of its Madrid day, which every list, analytics
+  bucket and the edit form read as that day.
 - **Platform.** The bank or card named on screen, matched to one of the
   owner's existing `plataforma_pago` values when one clearly corresponds
   ("CaixaBank" to "Caixa", "BBVA" to "Tarjeta BBVA"), otherwise the bank's own
@@ -67,9 +108,18 @@ Details:
   neither, merchant memory, then `Tarjeta`.
 - **Category.** Merchant memory first, then the model's proposal from the
   closed category list, as for receipts (`lib/receipts/resolve.ts`).
+- **What the model must return.** Only the shop and the amount. Every other
+  field falls back to its "not seen" value, which always leads to the
+  cautious reading above.
 - **The image is never stored.** Only its hash, in `content_hash`.
 - **Only free models.** The race uses the free vision models in
   `lib/ai/fallback.ts`; there is no paid fallback in this flow.
+
+The in-app receipt form (`/api/ai/parse-receipt`) uses the same reader but is
+a prefill a person checks before saving: it prefills `Gasto` unless the read
+is a recognised, uncontradicted income, uses a time printed on the receipt
+when its date was read, keeps its own 0.5 confidence threshold for the
+"check this" flag, and also raises that flag for a non-euro or doubtful read.
 
 ## Deliberately left out
 
@@ -101,7 +151,7 @@ Every response is JSON with `status` and a Spanish `message` ready to show:
 | HTTP | `status`        | When                               | Extra fields                      |
 | ---- | --------------- | ---------------------------------- | --------------------------------- |
 | 201  | `saved`         | Saved as `captura`                 | `entry`, `review: []`, `model`    |
-| 201  | `needs_review`  | Saved as `captura_revisar`         | `entry`, `review: [...]`, `model` |
+| 201  | `needs_review`  | Saved as `captura_revisar:<codes>` | `entry`, `review: [...]`, `model` |
 | 200  | `duplicate`     | Same image already saved           | `entry` (the existing one)        |
 | 422  | `unreadable`    | Nothing usable read                | `reason`                          |
 | 503  | `unavailable`   | Every free vision model failed     |                                   |
@@ -112,8 +162,8 @@ Every response is JSON with `status` and a Spanish `message` ready to show:
 | 415  | `invalid_image` | Not an image                       |                                   |
 | 500  | `error`         | Unexpected failure, nothing saved  |                                   |
 
-`review` holds any of `confianza`, `duplicado`, `moneda`, `fecha`, `lista`.
-`reason` is one of `no_es_pago`, `varios_movimientos`, `sin_importe`,
+`review` holds any of the reasons in the table above. `reason` is one of
+`no_es_pago`, `varios_movimientos`, `sin_importe`, `importe_imposible`,
 `sin_comercio`.
 
 Example (`saved`):
@@ -146,7 +196,12 @@ Example (`needs_review`):
 ```json
 {
   "status": "needs_review",
-  "message": "Guardado para revisar (falta el importe en euros): 4,20 GBP en Starbucks, el 3 dic. Revísalo en Registros > Capturas.",
+  "message": "Guardado para revisar (falta el importe en euros): 1.500,00 JPY en Lawson, ayer. Revísalo en Registros > Capturas.",
+  "entry": {
+    "cantidad": 0,
+    "detalle2": "Importe original: 1.500,00 JPY",
+    "origen": "captura_revisar:m"
+  },
   "review": ["moneda"]
 }
 ```
@@ -200,13 +255,39 @@ which returns to the list) or delete each one.
 
 ## Measured accuracy (December 2026)
 
-Eight synthetic 390x844 screens rendered from plain HTML (no bank logos or
+Twelve synthetic 390x844 screens rendered from plain HTML (no bank logos or
 branding, bank names as text only): a Spanish card payment "Hoy, 14:32", an
 English USD payment with the euro charge shown, a GBP payment without euros, a
 Spanish refund "Ayer", a list with nothing highlighted, a list with one
-movement highlighted, a paper pharmacy ticket, and a Catalan screen "dijous, 3
-de des.". Each was read by each configured free vision model on its own, then
-through the real endpoint.
+movement highlighted, a paper pharmacy ticket, a Catalan screen "dijous, 3 de
+des.", a yen payment without euros, a Spanish payment with no currency symbol
+("-18,90"), an incoming transfer worded "Entrada de fondos" with no sign, and
+a 1.500,00 € payment.
+
+Second run, after the fail-closed rules, through the real endpoint:
+
+| Screen                                         | Outcome                         | Entry                                                 |
+| ---------------------------------------------- | ------------------------------- | ----------------------------------------------------- |
+| USD with euro charge                           | `saved`                         | Uber Trip, 21,94 €, original 23,80 USD noted          |
+| GBP, no euros                                  | `needs_review` (`moneda`)       | Starbucks, 0 €, "Importe original: 4,20 GBP"          |
+| Refund "Ayer"                                  | `saved`                         | ZALANDO SE, Ingreso 29,95 €                           |
+| List, nothing highlighted                      | `unreadable`                    | nothing saved                                         |
+| List, one highlighted                          | `needs_review` (`lista`)        | Lidl, 18,47 €                                         |
+| Pharmacy ticket                                | `saved`                         | FARMACIA LÓPEZ GARCÍA, 12,80 €, Visa                  |
+| Catalan "dijous"                               | `saved`                         | BAR CELONI, 8,50 €, 3 Dec                             |
+| Yen, no euros                                  | `needs_review` (`moneda`)       | Lawson, 0 €, "Importe original: 1.500,00 JPY"         |
+| 1.500,00 €                                     | `needs_review` (`importe_alto`) | MediaMarkt, 1500 €                                    |
+| "Hoy, 14:32", no currency, "Entrada de fondos" | `unavailable`                   | OpenRouter's free daily request quota ran out mid-run |
+
+The three screens the endpoint could not read that day were read with the
+same reader and saving rules by Groq `qwen/qwen3.8-27b` (not in the race):
+Mercadona 43,20 € saved; "Farmacia Sol" saved at 0 € for review
+(`sin_moneda`); Laura Pérez Gil saved as `Ingreso` 250 €. The same model read
+the GBP screen's year as 2025 and a "+" sign on an unsigned amount; both were
+caught (`fecha`, `direccion`), and it misspelled MediaMarkt, which the
+`importe_alto` review surfaces.
+
+First run, before these rules, model by model:
 
 | Model                                 | Answered | Correct outcome and facts      |
 | ------------------------------------- | -------- | ------------------------------ |
@@ -217,9 +298,8 @@ through the real endpoint.
 
 "Correct" means merchant, euro amount, direction, date and the saving outcome
 (saved, review reason, or refused list) all matched. Merchants come back as
-printed ("Uber Trip", "ZALANDO SE"). Through the endpoint all eight produced
-the expected outcome. One wrong value was seen: a model named a bank that was
-not on screen; the prompt now asks for the bank only when its name is written.
-Candidates tried and not added: Groq `qwen/qwen3.8-27b` (three requests
-refused for size, one year misread, which the date rule flagged) and
-OpenRouter `google/gemma-4-31b-it:free` (rate-limited upstream on every call).
+printed ("Uber Trip", "ZALANDO SE"). One wrong value was seen: a model named a
+bank that was not on screen; the prompt now asks for the bank only when its
+name is written. Every model in the race shares one OpenRouter free quota, so
+a busy day ends in "inténtalo en unos minutos" replies rather than wrong
+entries.
