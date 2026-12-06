@@ -1,0 +1,86 @@
+/**
+ * How a screenshot capture's state is written into `finance_entries.origen`,
+ * and read back. Nothing else should build or compare these strings.
+ *
+ * - `captura`: saved without doubts, or reviewed by the owner.
+ * - `captura_revisar:<codes>`: waiting for review. Each code is one letter
+ *   for one reason (`captura_revisar:dm` is a possible duplicate in another
+ *   currency). `origen` is `VARCHAR(32)`, which leaves room for 16 codes.
+ *   A bare `captura_revisar`, from before reasons were stored, is still
+ *   pending, with no reasons to show.
+ *
+ * Reasons live here rather than in `detalle1`/`detalle2` so no generated text
+ * ends up in a field the owner edits, and confirming (which sets `captura`)
+ * clears them in the same statement.
+ */
+
+export const ORIGEN_CAPTURA = 'captura';
+const PENDING = 'captura_revisar';
+
+/**
+ * Every pending capture, for `origen LIKE $n`. The underscore is escaped so it
+ * matches only itself.
+ */
+export const PENDING_ORIGEN_PATTERN = 'captura\\_revisar%';
+
+export type ReviewReason =
+  | 'confianza'
+  | 'duplicado'
+  | 'moneda'
+  | 'sin_moneda'
+  | 'fecha'
+  | 'lista'
+  | 'documento'
+  | 'direccion';
+
+/** One letter each; never reuse a letter for a different reason. */
+const CODES: Record<ReviewReason, string> = {
+  confianza: 'c',
+  duplicado: 'd',
+  moneda: 'm',
+  sin_moneda: 'u',
+  fecha: 'f',
+  lista: 'l',
+  documento: 'k',
+  direccion: 'r',
+};
+
+const BY_CODE = new Map(
+  Object.entries(CODES).map(([reason, code]) => [code, reason as ReviewReason]),
+);
+
+/** Shown on each pending row in Registros > Capturas. */
+export const REVIEW_LABELS: Record<ReviewReason, string> = {
+  confianza: 'Lectura poco segura',
+  duplicado: 'Posible duplicado',
+  moneda: 'Importe en otra moneda',
+  sin_moneda: 'Moneda no indicada',
+  fecha: 'Fecha dudosa',
+  lista: 'Elegido de una lista',
+  documento: 'Tipo de captura dudoso',
+  direccion: 'Gasto o ingreso dudoso',
+};
+
+/** The `origen` to store for a capture with these review reasons. */
+export function captureOrigen(reasons: readonly ReviewReason[]): string {
+  if (reasons.length === 0) return ORIGEN_CAPTURA;
+  const codes = [...new Set(reasons.map((reason) => CODES[reason]))].join('');
+  return `${PENDING}:${codes}`;
+}
+
+export type CaptureState =
+  | { kind: 'reviewed' }
+  | { kind: 'pending'; reasons: ReviewReason[] }
+  | { kind: 'other' };
+
+export function parseOrigen(origen: string | null | undefined): CaptureState {
+  if (origen === ORIGEN_CAPTURA) return { kind: 'reviewed' };
+  if (origen === PENDING) return { kind: 'pending', reasons: [] };
+  if (origen?.startsWith(`${PENDING}:`)) {
+    const reasons = [...origen.slice(PENDING.length + 1)]
+      .map((code) => BY_CODE.get(code))
+      .filter((reason): reason is ReviewReason => reason !== undefined);
+    return { kind: 'pending', reasons };
+  }
+  return { kind: 'other' };
+}

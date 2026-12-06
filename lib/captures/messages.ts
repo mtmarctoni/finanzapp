@@ -1,4 +1,5 @@
-import type { ReviewReason, UnreadableReason } from '@/lib/captures/decide';
+import type { UnreadableReason } from '@/lib/captures/decide';
+import type { ReviewReason } from '@/lib/captures/origen';
 import { addDays } from '@/lib/receipts/madrid-date';
 
 /**

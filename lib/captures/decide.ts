@@ -1,3 +1,4 @@
+import type { ReviewReason } from '@/lib/captures/origen';
 import type { NormalizedFacts } from '@/lib/receipts/extract';
 import { daysBetween, madridWallTimeToIso } from '@/lib/receipts/madrid-date';
 
@@ -11,7 +12,7 @@ import { daysBetween, madridWallTimeToIso } from '@/lib/receipts/madrid-date';
  *
  * 1. Not a payment, or a list of movements with none singled out, or no
  *    merchant, or no amount: save nothing (`unreadable`).
- * 2. Otherwise save. Mark it for review (`captura_revisar`) when the read
+ * 2. Otherwise save. Mark it for review (see `lib/captures/origen.ts`) when the read
  *    is shaky in a way that could put a wrong number in the ledger:
  *    - the model's confidence is below `CONFIDENT`;
  *    - it is a list where one movement was highlighted (the model chose);
@@ -24,9 +25,6 @@ import { daysBetween, madridWallTimeToIso } from '@/lib/receipts/madrid-date';
  *    caller after it has asked the database.
  */
 
-export const ORIGEN_CAPTURA = 'captura';
-export const ORIGEN_CAPTURA_REVISAR = 'captura_revisar';
-
 /** Below this the entry is saved but marked for review. */
 const CONFIDENT = 0.7;
 
@@ -35,16 +33,6 @@ const CONFIDENT = 0.7;
  * more likely a misread than a real old movement, so it is kept but flagged.
  */
 const MAX_AGE_DAYS = 60;
-
-export type ReviewReason =
-  | 'confianza'
-  | 'duplicado'
-  | 'moneda'
-  | 'sin_moneda'
-  | 'fecha'
-  | 'lista'
-  | 'documento'
-  | 'direccion';
 
 export type UnreadableReason =
   'no_es_pago' | 'varios_movimientos' | 'sin_importe' | 'sin_comercio';

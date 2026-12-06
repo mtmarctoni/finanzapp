@@ -9,12 +9,14 @@ import {
   type CaptureRow,
 } from '@/components/captures/capture-list';
 import { PageHeader } from '@/components/page-header';
+import { parseOrigen, REVIEW_LABELS } from '@/lib/captures/origen';
 import { listCaptures, type CaptureEntry } from '@/lib/captures/repo';
 
 export const dynamic = 'force-dynamic';
 
 /** Plain, serialisable rows: the driver hands back `Date` and numeric strings. */
 function toRow(entry: CaptureEntry): CaptureRow {
+  const state = parseOrigen(entry.origen);
   return {
     id: entry.id,
     fecha: new Date(entry.fecha).toISOString(),
@@ -26,6 +28,10 @@ function toRow(entry: CaptureEntry): CaptureRow {
     detalle1: entry.detalle1,
     detalle2: entry.detalle2,
     confianza: entry.confianza === null ? null : Number(entry.confianza),
+    reasons:
+      state.kind === 'pending'
+        ? state.reasons.map((reason) => REVIEW_LABELS[reason])
+        : [],
   };
 }
 
