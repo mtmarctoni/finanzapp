@@ -182,6 +182,20 @@ describe('updateEntry on a screenshot capture', () => {
     });
   });
 
+  it('learns from a capture once, not on every later edit', async () => {
+    promoteMock
+      .mockResolvedValueOnce({
+        que: 'Mercadona',
+        tipo: 'Hogar',
+        plataforma_pago: 'Revolut',
+      })
+      // Already reviewed: the repository has nothing left to promote.
+      .mockResolvedValue(null);
+    await updateEntry('e-1', CAPTURE_EDIT);
+    await updateEntry('e-1', CAPTURE_EDIT);
+    expect(learningMock).toHaveBeenCalledTimes(1);
+  });
+
   it('does not learn from editing an entry that is not a capture', async () => {
     promoteMock.mockResolvedValue(null);
     await updateEntry('e-1', CAPTURE_EDIT);
@@ -203,9 +217,7 @@ describe('confirmCapture', () => {
       plataforma_pago: 'Revolut',
     });
     await expect(confirmCapture('e-1')).resolves.toBe(true);
-    expect(promoteMock).toHaveBeenCalledWith('e-1', 'user-1', {
-      pendingOnly: true,
-    });
+    expect(promoteMock).toHaveBeenCalledWith('e-1', 'user-1');
     expect(learningMock).toHaveBeenCalledWith({
       userId: 'user-1',
       comercio: 'Mercadona',

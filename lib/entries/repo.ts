@@ -391,26 +391,21 @@ export async function deleteEntriesByIds(
 }
 
 /**
- * Mark a screenshot capture as reviewed: a pending `captura_revisar...` (or,
- * unless `pendingOnly`, an already reviewed `captura`) becomes `captura`,
- * which also clears its stored review reasons. Returns what the owner
- * confirmed, so the caller can teach the merchant memory, or `null` when the
- * entry is not a capture of this user at all, which makes the call a no-op
- * for every other entry. One statement, so the check and the change cannot
- * interleave.
+ * Mark a screenshot capture waiting for review (`captura_revisar...`) as
+ * reviewed (`captura`), which also clears its stored review reasons. Returns
+ * what the owner confirmed, so the caller can teach the merchant memory, or
+ * `null` when there was nothing to promote: not a capture of this user, one
+ * already reviewed, or one saved with a zero amount (a foreign payment with
+ * no euros on screen), which stays pending until the owner enters the euros.
  *
- * `pendingOnly` limits it to entries still waiting for review: confirming an
- * entry twice must not count as two confirmations of its merchant.
- *
- * An entry with a zero amount (a foreign payment with no euros on screen) is
- * never promoted: it stays pending until the owner enters the euros.
+ * Only pending captures, so the merchant memory learns from each capture
+ * once: a second confirmation, or any later edit, is a no-op. One statement,
+ * so the check and the change cannot interleave.
  */
 export async function promoteCapture(
   entryId: string,
   userId: string,
-  options: { pendingOnly?: boolean } = {},
 ): Promise<{ que: string; tipo: string; plataforma_pago: string } | null> {
-  const includeReviewed = !options.pendingOnly;
   return withClient(async (client) => {
     const result = await client.query(
       `UPDATE finance_entries
@@ -418,10 +413,10 @@ export async function promoteCapture(
               updated_at = NOW()
         WHERE id = $1
           AND user_id = $2
-          AND (origen LIKE $3 OR ($4 AND origen = 'captura'))
+          AND origen LIKE $3
           AND cantidad > 0
         RETURNING que, tipo, plataforma_pago`,
-      [entryId, userId, PENDING_ORIGEN_PATTERN, includeReviewed],
+      [entryId, userId, PENDING_ORIGEN_PATTERN],
     );
     return (
       (result.rows[0] as

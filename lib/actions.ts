@@ -136,9 +136,10 @@ export async function updateEntry(entryId: string, formData: EntryInput) {
     throw new Error('Failed to update entry.');
   }
 
-  // Editing a screenshot capture is the owner reviewing it: it stops waiting
-  // for review, and what they saved teaches the merchant memory exactly like
-  // a corrected receipt does in `createEntry`. A no-op for any other entry.
+  // Editing a capture that waits for review is the owner reviewing it: it
+  // stops waiting, and what they saved teaches the merchant memory exactly
+  // like a corrected receipt does in `createEntry`. Only the first time: a
+  // later edit of a reviewed capture is a no-op, as for any other entry.
   // Best-effort: the edit is saved either way.
   try {
     const capture = await promoteCapture(entryId, userId);
@@ -166,7 +167,7 @@ export async function updateEntry(entryId: string, formData: EntryInput) {
  */
 export async function confirmCapture(entryId: string): Promise<boolean> {
   const userId = await requireSessionUserId();
-  const capture = await promoteCapture(entryId, userId, { pendingOnly: true });
+  const capture = await promoteCapture(entryId, userId);
   if (capture) {
     try {
       await applyMerchantConfirmation({
