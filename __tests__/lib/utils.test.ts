@@ -1,4 +1,9 @@
-import { formatCurrency, formatDate, escapeLikePattern } from '@/lib/utils';
+import {
+  formatCurrency,
+  formatDate,
+  escapeLikePattern,
+  halfOf,
+} from '@/lib/utils';
 
 describe('Utils', () => {
   describe('formatCurrency', () => {
@@ -51,5 +56,14 @@ describe('Utils', () => {
     it('escapes SQL injection attempt with percent wildcards', () => {
       expect(escapeLikePattern('$$$%___')).toBe('$$$\\%\\_\\_\\_');
     });
+  });
+});
+
+describe('halfOf', () => {
+  it('keeps the exact half so doubling gives the total back', () => {
+    expect(halfOf(40)).toBe(20);
+    expect(halfOf(12.51)).toBe(6.255);
+    expect(halfOf(12.51) * 2).toBe(12.51);
+    expect(halfOf(0.01)).toBe(0.005);
   });
 });

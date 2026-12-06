@@ -38,7 +38,12 @@ import { Input } from '@/components/ui/input';
 import { createEntry, updateEntry } from '@/lib/actions';
 import type { Entry } from '@/lib/definitions';
 import { logger } from '@/lib/logger';
-import { cn, formatCurrency, shouldSplitTransaction } from '@/lib/utils';
+import {
+  cn,
+  formatCurrency,
+  halfOf,
+  shouldSplitTransaction,
+} from '@/lib/utils';
 
 const formSchema = z.object({
   fecha: z.string().min(1, { message: 'La fecha es requerida' }),
@@ -247,7 +252,7 @@ export function FinanceForm({
         formattedValues.accion,
       )
     ) {
-      formattedValues.cantidad /= 2;
+      formattedValues.cantidad = halfOf(formattedValues.cantidad);
     }
 
     logger.info('FECHA:', formattedValues.fecha);

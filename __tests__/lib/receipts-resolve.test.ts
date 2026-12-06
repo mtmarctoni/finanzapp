@@ -170,6 +170,8 @@ describe('resolveMerchantClassification', () => {
       modelPlataformaPago: 'Visa',
     });
     expect(result.plataforma_pago).toBe('Visa');
+    // The memory is still reported, so a caller can see the disagreement.
+    expect(result.plataforma_recordada).toBe('Tarjeta');
   });
 
   it('falls back to the remembered payment method when the receipt omits it', async () => {

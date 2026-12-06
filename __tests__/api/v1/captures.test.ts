@@ -210,6 +210,7 @@ beforeEach(() => {
     source: 'model',
     merchantId: null,
     trusted: false,
+    plataforma_recordada: '',
   }));
   seenMock.mockResolvedValue({
     id: 'm-1',
@@ -346,6 +347,7 @@ describe('POST /api/v1/captures: saving rules', () => {
       source: 'memory',
       merchantId: 'm-9',
       trusted: true,
+      plataforma_recordada: '',
     });
     const { body } = await send();
     expect(body.entry.tipo).toBe('Hogar');
@@ -466,8 +468,60 @@ describe('POST /api/v1/captures: saving rules', () => {
         source: 'memory',
         merchantId: 'm-1',
         trusted: true,
+        plataforma_recordada: 'Joyntlanda',
       }));
     }
+
+    /** The screenshot names `shown`; the shop's memory says `remembered`. */
+    function readVersusMemory(shown: string, remembered: string) {
+      resolveMock.mockImplementation(async () => ({
+        tipo: 'Supermercado',
+        plataforma_pago: shown,
+        source: 'memory',
+        merchantId: 'm-1',
+        trusted: true,
+        plataforma_recordada: remembered,
+      }));
+    }
+
+    it('flags but does not halve when memory says shared and the screen says a bank', async () => {
+      readVersusMemory('BBVA', 'Joyntlanda');
+      readAs({ ...FACTS, banco: 'BBVA', cantidad: 40, cantidad_eur: 40 });
+      const { body } = await send();
+      expect(body.status).toBe('needs_review');
+      expect(body.review).toEqual(['compartido']);
+      expect(body.entry).toMatchObject({
+        cantidad: 40,
+        plataforma_pago: 'BBVA',
+        detalle2: '',
+      });
+      expect(body.message).toContain('puede ser de la cuenta compartida');
+    });
+
+    it('flags but does not halve when the screen says shared and memory says a bank', async () => {
+      readVersusMemory('Joyntlanda', 'BBVA');
+      readAs({ ...FACTS, cantidad: 40, cantidad_eur: 40 });
+      const { body } = await send();
+      expect(body.review).toEqual(['compartido']);
+      expect(body.entry.cantidad).toBe(40);
+    });
+
+    it('halves when the shared account is shown and nothing is remembered', async () => {
+      readVersusMemory('Joyntlanda', '');
+      readAs({ ...FACTS, cantidad: 40, cantidad_eur: 40 });
+      const { body } = await send();
+      expect(body.review).toEqual(['compartido']);
+      expect(body.entry.cantidad).toBe(20);
+    });
+
+    it('stores the same half as the form for an odd number of cents', async () => {
+      onSharedAccount();
+      readAs({ ...FACTS, cantidad: 12.51, cantidad_eur: 12.51 });
+      const { body } = await send();
+      // The form stores total / 2 unrounded; doubling it gives the total back.
+      expect(body.entry.cantidad).toBe(6.255);
+      expect(body.entry.cantidad * 2).toBe(12.51);
+    });
 
     it('stores the owner half, says so, and always asks for review', async () => {
       onSharedAccount();
