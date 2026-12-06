@@ -36,7 +36,7 @@ import {
 } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { createEntry, updateEntry } from '@/lib/actions';
-import type { Entry } from '@/lib/definitions';
+import type { Entry, ReceiptReviewReason } from '@/lib/definitions';
 import { logger } from '@/lib/logger';
 import {
   cn,
@@ -95,8 +95,17 @@ interface ParsedData {
   merchant_id?: string;
   confianza?: number;
   comercio?: string;
-  needs_review?: boolean;
+  /** Why the read needs a closer look; empty or absent when it does not. */
+  needs_review?: ReceiptReviewReason[];
 }
+
+const REVIEW_TEXT: Record<ReceiptReviewReason, string> = {
+  confianza: 'La IA no estaba segura del importe. Revísalo antes de guardar.',
+  moneda:
+    'El ticket no está en euros. Comprueba que la cantidad está en euros antes de guardar.',
+  importes:
+    'La IA ha leído dos importes en euros distintos. Comprueba que la cantidad es el total.',
+};
 
 interface FinanceFormProps {
   entry?: Entry;
@@ -294,7 +303,7 @@ export function FinanceForm({
   const showProvenance =
     Boolean(parsedData?.ai_text) ||
     isReceipt ||
-    Boolean(parsedData?.needs_review);
+    Boolean(parsedData?.needs_review?.length);
 
   return (
     <Form {...form}>
@@ -719,17 +728,19 @@ function ProvenanceCard({
           </p>
         </div>
       </div>
-      {/* A receipt with a fuzzy amount is a different situation from a
-          clean read: it gets its own line, flagged but not alarming. */}
-      {data.needs_review && (
+      {/* A read that needs a closer look is a different situation from a
+          clean one: each reason gets its own line, flagged but not
+          alarming, and says what to check. */}
+      {data.needs_review?.map((reason) => (
         <p
+          key={reason}
           role="status"
           className="mt-3 flex items-start gap-2 border-t border-hairline pt-3 text-[13px] font-medium text-foreground"
         >
           <AlertTriangle className="mt-px h-4 w-4 shrink-0 text-negative" />
-          La IA no estaba segura del importe. Revísalo antes de guardar.
+          {REVIEW_TEXT[reason]}
         </p>
-      )}
+      ))}
     </section>
   );
 }

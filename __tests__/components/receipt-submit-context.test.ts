@@ -12,7 +12,7 @@ const RECEIPT = {
   merchant_id: 'm-1',
   confianza: 0.92,
   comercio: 'Mercadona',
-  needs_review: false,
+  needs_review: [],
 };
 
 describe('buildReceiptSubmitContext', () => {

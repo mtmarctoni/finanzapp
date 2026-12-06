@@ -27,6 +27,7 @@ const CANNED_PARSE = {
   receipt: {
     confianza: 0.9,
     needsReview: false,
+    reviewReasons: [],
     categorySource: 'model',
   },
   providerUsed: 'opencode',

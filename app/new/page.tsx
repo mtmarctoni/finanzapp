@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { FinanceForm } from '@/components/finance-form';
 import { PageHeader } from '@/components/page-header';
 import { normalizeCategory } from '@/lib/categories';
+import type { ReceiptReviewReason } from '@/lib/definitions';
 
 /**
  * Every value on this page arrives in a query string, so all of it is
@@ -27,6 +28,21 @@ const contentHashSchema = z.string().regex(/^[0-9a-f]{64}$/);
 const merchantIdSchema = z.uuid();
 
 /** `''`, whitespace and an absent param all mean "not provided". */
+const REVIEW_REASONS: readonly ReceiptReviewReason[] = [
+  'confianza',
+  'moneda',
+  'importes',
+];
+
+/** The known reasons in `needs_review=moneda,importes`; others are dropped. */
+function reviewParam(raw: string | null): ReceiptReviewReason[] {
+  return (raw ?? '')
+    .split(',')
+    .filter((reason): reason is ReceiptReviewReason =>
+      REVIEW_REASONS.includes(reason as ReceiptReviewReason),
+    );
+}
+
 function textParam(raw: string | null): string | undefined {
   const trimmed = raw?.trim();
   if (!trimmed) return undefined;
@@ -131,7 +147,7 @@ function NewEntryContent() {
         ),
         confianza: confidenceParam(searchParams.get('confianza')),
         comercio: textParam(searchParams.get('comercio')),
-        needs_review: searchParams.get('needs_review') === '1',
+        needs_review: reviewParam(searchParams.get('needs_review')),
       }
     : undefined;
 

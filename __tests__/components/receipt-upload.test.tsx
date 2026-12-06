@@ -97,13 +97,20 @@ describe('ReceiptUpload', () => {
       success: true,
       duplicate: false,
       parsedData: { fecha: '2026-09-20', cantidad: 12 },
-      receipt: { contentHash: 'abc', confianza: 0.4, needsReview: true },
+      receipt: {
+        contentHash: 'abc',
+        confianza: 0.4,
+        needsReview: true,
+        reviewReasons: ['confianza', 'moneda'],
+      },
     });
     render(<ReceiptUpload />);
     pick();
     fireEvent.click(screen.getByRole('button', { name: /analizar/i }));
     await waitFor(() => expect(push).toHaveBeenCalled());
-    expect(String(push.mock.calls[0]?.[0] ?? '')).toContain('needs_review=1');
+    expect(String(push.mock.calls[0]?.[0] ?? '')).toContain(
+      'needs_review=confianza%2Cmoneda',
+    );
   });
 
   it('tells the user the receipt is already saved instead of redirecting', async () => {
