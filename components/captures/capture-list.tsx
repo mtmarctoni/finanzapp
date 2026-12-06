@@ -266,15 +266,18 @@ function CaptureItem({
           </Button>
         </div>
       ) : (
+        // One labelled primary action with room to breathe; edit and delete
+        // are icon buttons, named for screen readers and 40 px square.
         <div
           className={cn(
-            'mt-3 grid gap-2 pl-[52px]',
-            pending ? 'grid-cols-3' : 'grid-cols-2',
+            'mt-3 flex items-center gap-2 pl-[52px]',
+            !pending && 'justify-end',
           )}
         >
           {pending && (
             <Button
               size="sm"
+              className="h-10 flex-1"
               disabled={working || needsEuros(row)}
               aria-describedby={
                 needsEuros(row) ? `needs-euros-${row.id}` : undefined
@@ -290,23 +293,24 @@ function CaptureItem({
             asChild
             size="sm"
             variant="secondary"
+            className="h-10 w-10 shrink-0 px-0"
             aria-label={`Editar ${row.que}`}
+            title="Editar"
           >
             <Link href={`/edit/${row.id}?volver=capturas`}>
               <Pencil />
-              Editar
             </Link>
           </Button>
           <Button
             size="sm"
             variant="secondary"
-            className="text-negative"
+            className="h-10 w-10 shrink-0 px-0 text-negative"
             disabled={working}
             aria-label={`Eliminar ${row.que}`}
+            title="Eliminar"
             onClick={() => onAskDelete(row.id)}
           >
             <Trash2 />
-            Eliminar
           </Button>
         </div>
       )}
