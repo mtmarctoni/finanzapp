@@ -18,6 +18,11 @@ import { useForm, useWatch, type Resolver } from 'react-hook-form';
 import { z } from 'zod';
 
 import { buildReceiptSubmitContext } from '@/components/ai/receiptSubmitContext';
+import {
+  entryDateFields,
+  entryInstant,
+  localFields,
+} from '@/components/entry-date';
 import { Button } from '@/components/ui/button';
 import { Combobox } from '@/components/ui/combobox';
 import {
@@ -138,9 +143,7 @@ export function FinanceForm({
     if (entry) {
       // Use the existing date when editing
       return {
-        fecha: new Date(entry.fecha).toISOString().split('T')[0],
-        hora: new Date(entry.fecha).getHours(),
-        minuto: new Date(entry.fecha).getMinutes(),
+        ...entryDateFields(entry.fecha),
         tipo: entry.tipo || '',
         accion: entry.accion || '',
         que: entry.que || '',
@@ -161,7 +164,7 @@ export function FinanceForm({
     if (parsedData) {
       // Use AI-parsed data
       return {
-        fecha: parsedData.fecha ?? now.toISOString().split('T')[0],
+        fecha: parsedData.fecha ?? localFields(now).fecha,
         hora: parsedData.hora ?? now.getHours(),
         minuto: parsedData.minuto ?? now.getMinutes(),
         tipo: parsedData.tipo ?? '',
@@ -178,9 +181,7 @@ export function FinanceForm({
 
     // Default empty form
     return {
-      fecha: now.toISOString().split('T')[0],
-      hora: now.getHours(),
-      minuto: now.getMinutes(),
+      ...localFields(now),
       tipo: '',
       accion: '',
       que: '',
@@ -202,7 +203,7 @@ export function FinanceForm({
     if (parsedData && !entry) {
       const now = new Date();
       form.reset({
-        fecha: parsedData.fecha ?? now.toISOString().split('T')[0],
+        fecha: parsedData.fecha ?? localFields(now).fecha,
         hora: parsedData.hora ?? now.getHours(),
         minuto: parsedData.minuto ?? now.getMinutes(),
         tipo: parsedData.tipo ?? '',
@@ -227,16 +228,11 @@ export function FinanceForm({
   const minuto = useWatch({ control: form.control, name: 'minuto' });
 
   async function onSubmit(values: z.infer<typeof formSchema>) {
-    // Combine date and time into a single ISO string
-    const dateWithTime = new Date(values.fecha);
-    dateWithTime.setHours(values.hora, values.minuto);
-
-    // Create a new object without hora and minuto properties
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    // Combine date and time into a single ISO string (see entry-date.ts)
     const { hora, minuto, ...otherValues } = values;
     const formattedValues = {
       ...otherValues,
-      fecha: dateWithTime.toISOString(),
+      fecha: entryInstant({ fecha: values.fecha, hora, minuto }),
     };
 
     // For joyntlanda transactions, the entered cantidad is the total, so save half as my part
