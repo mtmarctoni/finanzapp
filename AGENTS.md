@@ -9,11 +9,13 @@ This document provides an overview of the agents or automated processes used in 
 ### 1. **Database Seeder**
 
 - **Purpose**: Seeds the development database with test data.
-- **Trigger**: Manually triggered using the `seed:dev` script.
+- **Trigger**: Manually triggered using the `db:seed` script (also run by `db:reset`).
 - **Configuration**:
-  - Requires a PostgreSQL database connection.
+  - Requires a PostgreSQL database connection; refuses non-local hosts unless
+    `--allow-remote` is passed. See `docs/local-database.md`.
   - Environment variables:
     - `POSTGRES_URL`: Connection string for the database (read by `@vercel/postgres`).
+    - `DEV_CREDENTIALS`: the first entry decides which user owns the data.
 - **Dependencies**:
   - `tsx` for executing TypeScript scripts.
   - `uuid` for generating unique identifiers.
