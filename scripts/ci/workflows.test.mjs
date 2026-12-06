@@ -92,61 +92,51 @@ test('required E2E check evaluates failed prerequisites instead of being silentl
   }
 });
 
-test('missing database configuration fails before setup without disclosing credentials', () => {
+test('E2E builds its own local database and reads no secrets', () => {
   const e2e = ci.jobs['e2e-tests'];
-  const guard = e2e.steps[1];
-  assert.equal(
-    typeof guard.run,
-    'string',
-    'Database must be checked before checkout',
-  );
-  for (const [pooled, direct, expected] of [
-    ['', '', 1],
-    ['secret-pooled-url', '', 1],
-    ['', 'secret-direct-url', 1],
-    ['secret-pooled-url', 'secret-direct-url', 0],
-  ]) {
-    const execution = spawnSync('bash', ['-e', '-c', guard.run], {
-      encoding: 'utf8',
-      env: {
-        ...process.env,
-        POSTGRES_URL: pooled,
-        POSTGRES_URL_NON_POOLING: direct,
-      },
-    });
-    assert.equal(execution.status, expected);
-    assert.ok(!`${execution.stdout}${execution.stderr}`.includes('secret-'));
+  // Runs no longer share a database, so nothing queues them.
+  assert.equal(e2e.concurrency, undefined);
+  assert.deepEqual(e2e.permissions, { contents: 'read' });
+  for (const variable of ['POSTGRES_URL', 'POSTGRES_URL_NON_POOLING']) {
+    assert.match(e2e.env[variable], /^postgres:\/\/[^@]+@localhost:5432\//);
   }
+  // No secret reaches the job, so Dependabot runs work and a compromised
+  // container image has nothing to take.
+  assert.ok(!JSON.stringify(e2e).includes('secrets.'));
+  const checkout = e2e.steps.find((step) =>
+    step.uses?.startsWith('actions/checkout@'),
+  );
+  assert.equal(checkout.with['persist-credentials'], false);
+  // The proxy is a community image; a tag could be repointed under us.
+  const compose = parse(
+    readFileSync(new URL('../../docker-compose.yml', import.meta.url), 'utf8'),
+  );
+  assert.match(compose.services['neon-proxy'].image, /@sha256:[0-9a-f]{64}$/);
 });
 
-test('E2E retains all browsers, database serialization, and existing test execution', () => {
+test('E2E retains all browsers and runs against a freshly migrated database', () => {
   const e2e = ci.jobs['e2e-tests'];
-  assert.deepEqual(e2e.concurrency, {
-    group: 'e2e-db',
-    'cancel-in-progress': false,
-  });
   const commands = e2e.steps.map((step) => step.run).filter(Boolean);
   assert.ok(
     commands.includes(
       'pnpm exec playwright install --with-deps chromium firefox webkit',
     ),
   );
-  assert.ok(commands.includes('pnpm test:e2e'));
+  const order = [
+    'pnpm db:start',
+    'pnpm db:migrate',
+    'pnpm reset:test',
+    'pnpm test:e2e',
+  ].map((command) => commands.indexOf(command));
   assert.ok(
-    commands.includes(
-      'pnpm tsx scripts/reset-test-user-data.ts --allow-remote',
-    ),
+    order.every((index) => index >= 0),
+    String(order),
   );
-  assert.ok(
-    commands.includes('pnpm tsx scripts/db/cli.ts ci-reset --allow-remote'),
+  assert.deepEqual(
+    order,
+    [...order].sort((x, y) => x - y),
   );
-  // The schema is rebuilt from scratch on each run before seeding.
-  assert.ok(
-    commands.indexOf('pnpm tsx scripts/db/cli.ts ci-reset --allow-remote') <
-      commands.indexOf(
-        'pnpm tsx scripts/reset-test-user-data.ts --allow-remote',
-      ),
-  );
+  assert.ok(!commands.some((command) => command.includes('--allow-remote')));
   assert.ok(!commands.some((command) => command.includes('db/init.sql')));
   assert.ok(!commands.some((command) => command.includes('apt-get')));
   assert.deepEqual(ci.on, {
