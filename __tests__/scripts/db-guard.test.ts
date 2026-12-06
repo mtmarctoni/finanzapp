@@ -5,6 +5,10 @@ import {
   ALLOW_REMOTE_FLAG,
   assertCiEnvironment,
   checkTarget,
+  confirmProductionHost,
+  decideProtection,
+  matchProtectedHost,
+  parseProtectedHosts,
   resolveConnection,
   type TargetPolicy,
 } from '../../scripts/db/guard';
@@ -188,5 +192,176 @@ describe('assertCiEnvironment', () => {
     { CI: '1', GITHUB_ACTIONS: 'true' },
   ])('refuses %p', (env) => {
     expect(() => assertCiEnvironment(env)).toThrow(/GitHub Actions/);
+  });
+});
+
+describe('parseProtectedHosts', () => {
+  it('splits, trims, lower-cases and drops empty entries', () => {
+    expect(parseProtectedHosts(' EP-Prod-One , ,ep-two,,  ')).toEqual([
+      'ep-prod-one',
+      'ep-two',
+    ]);
+  });
+
+  it.each([undefined, '', '   ', ' , ,'])('is empty for %p', (value) => {
+    expect(parseProtectedHosts(value)).toEqual([]);
+  });
+});
+
+describe('matchProtectedHost', () => {
+  const host = 'ep-example.c-8.us-east-1.aws.neon.tech';
+
+  it('matches a substring, ignoring case', () => {
+    expect(matchProtectedHost(host, ['ep-example'])).toBe('ep-example');
+    expect(matchProtectedHost(host.toUpperCase(), ['aws.neon'])).toBe(
+      'aws.neon',
+    );
+    expect(matchProtectedHost(host, parseProtectedHosts('EP-EXAMPLE'))).toBe(
+      'ep-example',
+    );
+  });
+
+  it('checks every fragment', () => {
+    expect(matchProtectedHost(host, ['ep-other', 'c-8.us-east'])).toBe(
+      'c-8.us-east',
+    );
+    expect(matchProtectedHost(host, ['ep-other', 'ep-third'])).toBeNull();
+  });
+
+  it('never matches with no fragments', () => {
+    expect(matchProtectedHost(host, [])).toBeNull();
+    expect(matchProtectedHost(host, parseProtectedHosts(' , '))).toBeNull();
+  });
+});
+
+describe('decideProtection', () => {
+  const host = 'ep-example.c-8.us-east-1.aws.neon.tech';
+  const fragments = ['ep-other', 'ep-example'];
+
+  function decide(
+    policy: TargetPolicy,
+    { interactive = true, list = fragments } = {},
+  ) {
+    return decideProtection({
+      host,
+      variable: 'POSTGRES_URL_NON_POOLING',
+      fragments: list,
+      policy,
+      interactive,
+    });
+  }
+
+  function reason(decision: ReturnType<typeof decideProtection>): string {
+    if (decision.action !== 'refuse') throw new Error(decision.action);
+    return decision.reason;
+  }
+
+  it('refuses --allow-remote alone and names the matched fragment', () => {
+    const text = reason(decide({ allowRemote: true }));
+    expect(text).toMatch(/matches "ep-example" in PROTECTED_DB_HOSTS/);
+    expect(text).toMatch(/--allow-remote alone is not enough/);
+    expect(text).toMatch(/--production/);
+  });
+
+  it('refuses without any flag', () => {
+    expect(reason(decide({ allowRemote: false }))).toMatch(/protected/);
+  });
+
+  it('refuses --production without --allow-remote', () => {
+    expect(reason(decide({ allowRemote: false, production: true }))).toMatch(
+      /--allow-remote alone is not enough/,
+    );
+  });
+
+  it('refuses both flags when stdin is not a terminal', () => {
+    expect(
+      reason(
+        decide({ allowRemote: true, production: true }, { interactive: false }),
+      ),
+    ).toMatch(/not a terminal[\s\S]*no flag or variable that skips this/);
+  });
+
+  it('asks for confirmation with both flags at a terminal', () => {
+    expect(decide({ allowRemote: true, production: true })).toEqual({
+      action: 'confirm',
+      fragment: 'ep-example',
+    });
+  });
+
+  it.each(['reset', 'ci-reset'])(
+    'never lets %s through, even with both flags at a terminal',
+    () => {
+      expect(
+        reason(
+          decide({
+            allowRemote: true,
+            production: true,
+            neverProtected: true,
+          }),
+        ),
+      ).toMatch(/never runs against a protected database/);
+    },
+  );
+
+  it('allows read-only status on a protected host', () => {
+    expect(
+      decide({ readOnly: true, allowRemote: false }, { interactive: false }),
+    ).toEqual({ action: 'proceed', warning: null });
+  });
+
+  it('leaves an unprotected host to checkTarget, without a warning', () => {
+    expect(decide({ allowRemote: true }, { list: ['ep-other'] })).toEqual({
+      action: 'proceed',
+      warning: null,
+    });
+  });
+
+  it('warns but proceeds when --allow-remote meets an empty list', () => {
+    const decision = decide(
+      { allowRemote: true, neverProtected: true },
+      { interactive: false, list: parseProtectedHosts('  ') },
+    );
+    expect(decision).toEqual({
+      action: 'proceed',
+      warning: expect.stringMatching(/no production host is protected/),
+    });
+  });
+
+  it('does not warn for a local run with an empty list', () => {
+    expect(decide({ allowRemote: false }, { list: [] })).toEqual({
+      action: 'proceed',
+      warning: null,
+    });
+  });
+
+  it('refuses --production for a host that is not protected', () => {
+    expect(
+      reason(
+        decide({ allowRemote: true, production: true }, { list: ['ep-other'] }),
+      ),
+    ).toMatch(/matches nothing in PROTECTED_DB_HOSTS/);
+  });
+});
+
+describe('confirmProductionHost', () => {
+  const host = 'ep-example.c-8.us-east-1.aws.neon.tech';
+
+  it('passes when the exact host is typed, and shows it in the question', async () => {
+    const ask = jest.fn().mockResolvedValue(host);
+    await expect(confirmProductionHost(host, ask)).resolves.toBeUndefined();
+    expect(ask).toHaveBeenCalledWith(expect.stringContaining(host));
+  });
+
+  it.each([
+    '',
+    'yes',
+    'ep-example',
+    host.toUpperCase(),
+    ` ${host}`,
+    `${host} `,
+  ])('refuses the answer %p', async (answer) => {
+    await expect(
+      confirmProductionHost(host, async () => answer),
+    ).rejects.toThrow(/did not match[\s\S]*Nothing was changed/);
   });
 });

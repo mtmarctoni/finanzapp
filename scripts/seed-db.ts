@@ -1,21 +1,21 @@
 import { sql } from '@vercel/postgres';
 import { v4 as uuidv4 } from 'uuid';
 
-import { ALLOW_REMOTE_FLAG } from './db/guard';
+import { ALLOW_REMOTE_FLAG, PRODUCTION_FLAG } from './db/guard';
 import { resolveSeedUser } from './db/seed-user';
 import { resolveTarget } from './db/target';
 
 // Seeding inserts fake rows, so it must never reach a real ledger by accident:
-// refuse anything but a local database unless --allow-remote is passed. `sql`
+// refuse anything but a local database unless --allow-remote is passed, and a
+// PROTECTED_DB_HOSTS database without a confirmed --production run. `sql`
 // below connects with POSTGRES_URL, so that is the variable checked.
-try {
-  resolveTarget(['POSTGRES_URL'], {
-    allowRemote: process.argv.includes(ALLOW_REMOTE_FLAG),
-  });
-} catch (error) {
+const targetChecked = resolveTarget(['POSTGRES_URL'], {
+  allowRemote: process.argv.includes(ALLOW_REMOTE_FLAG),
+  production: process.argv.includes(PRODUCTION_FLAG),
+}).catch((error: unknown) => {
   console.error((error as Error).message);
   process.exit(1);
-}
+});
 
 // The rows belong to the first DEV_CREDENTIALS user, the id the dev sign-in
 // puts in the session, so signing in locally shows this data.
@@ -130,6 +130,7 @@ const generateTestData = () => {
 
 // Seed the database
 const seedDatabase = async () => {
+  await targetChecked;
   try {
     console.log(`Seeding data for ${seedUser.email} (${TEST_USER_ID})...`);
 
