@@ -1,6 +1,7 @@
 import { decideCapture, type UnreadableReason } from '@/lib/captures/decide';
 import {
   duplicateMessage,
+  halfNote,
   reviewMessage,
   savedMessage,
   UNAVAILABLE_MESSAGE,
@@ -22,6 +23,7 @@ import type { GuardedImage } from '@/lib/receipts/image';
 import { madridClock, madridToday } from '@/lib/receipts/madrid-date';
 import { resolveMerchantClassification } from '@/lib/receipts/resolve';
 import { ensureCategory } from '@/lib/server-data';
+import { shouldSplitTransaction } from '@/lib/utils';
 
 /**
  * One screenshot in, at most one entry out. The order matters:
@@ -30,9 +32,11 @@ import { ensureCategory } from '@/lib/server-data';
  *    no model call, nothing saved.
  * 2. Read the image with the free vision models. All failed: nothing saved.
  * 3. Apply the saving rules (`decideCapture`). Unreadable: nothing saved.
- * 4. Ask the database for a similar entry (same shop, amount, day): if one
- *    exists the new entry is still saved, but marked for review.
- * 5. Resolve category and platform, remember the merchant, insert.
+ * 4. Resolve category and platform. On the shared account only the owner's
+ *    half is kept, as the form does.
+ * 5. Ask the database for a similar entry (same shop, stored amount, day):
+ *    if one exists the new entry is still saved, but marked for review.
+ * 6. Remember the merchant, insert.
  *
  * The image itself is never stored; only its SHA-256 goes into
  * `content_hash`, which is what makes step 1 work.
@@ -148,21 +152,6 @@ export async function processCapture(input: {
   const { draft } = decision;
   const review = [...decision.review];
 
-  const clock = madridClock(now);
-  const similar = await findSimilarReceiptEntry(
-    {
-      fecha: draft.dia,
-      hora: clock.hora,
-      minuto: clock.minuto,
-      comercio: draft.que,
-      cantidad: draft.cantidad,
-      plataforma_pago: facts.plataforma_pago,
-    },
-    userId,
-    draft.accion,
-  );
-  if (similar) review.push('duplicado');
-
   // The bank the screenshot comes from is the platform. Matched to the
   // owner's own spelling when one clearly corresponds, otherwise its name.
   // A paper receipt has no bank, so the printed method stands in.
@@ -180,6 +169,38 @@ export async function processCapture(input: {
   // `||`: an empty string means "not known", and the column is NOT NULL.
   const plataforma_pago =
     classification.plataforma_pago.trim() || FALLBACK_PLATFORM;
+
+  // The form's shared-account rule: an expense on the shared account (or
+  // naming it in the description) is split, and only the owner's half is
+  // stored. Always shown for review, because the rule is easy to miss.
+  let cantidad = draft.cantidad;
+  let detalle2 = draft.detalle2;
+  let total: number | undefined;
+  if (shouldSplitTransaction(plataforma_pago, draft.detalle1, draft.accion)) {
+    review.push('compartido');
+    if (draft.cantidad > 0) {
+      total = draft.cantidad;
+      cantidad = Number((draft.cantidad / 2).toFixed(2));
+      detalle2 = [detalle2, halfNote(total)].filter(Boolean).join(' · ');
+    }
+  }
+
+  // Asked with the amount that will be stored, so a split payment is
+  // compared with other stored halves.
+  const clock = madridClock(now);
+  const similar = await findSimilarReceiptEntry(
+    {
+      fecha: draft.dia,
+      hora: clock.hora,
+      minuto: clock.minuto,
+      comercio: draft.que,
+      cantidad,
+      plataforma_pago,
+    },
+    userId,
+    draft.accion,
+  );
+  if (similar) review.push('duplicado');
 
   let merchantId = classification.merchantId;
   try {
@@ -207,9 +228,9 @@ export async function processCapture(input: {
         accion: draft.accion,
         que: draft.que,
         plataforma_pago,
-        cantidad: draft.cantidad,
+        cantidad,
         detalle1: draft.detalle1,
-        detalle2: draft.detalle2,
+        detalle2,
         quien: 'Yo',
         merchant_id: merchantId ?? undefined,
         content_hash: image.contentHash,
@@ -253,9 +274,9 @@ export async function processCapture(input: {
     accion: draft.accion,
     que: draft.que,
     plataforma_pago,
-    cantidad: draft.cantidad,
+    cantidad,
     detalle1: draft.detalle1,
-    detalle2: draft.detalle2,
+    detalle2,
     origen,
     confianza: draft.confianza,
   };
@@ -266,6 +287,7 @@ export async function processCapture(input: {
         message: reviewMessage(
           {
             ...entry,
+            mitadDe: total,
             // Never word an unconverted amount as euros.
             importe:
               draft.cantidad > 0 ? undefined : (draft.original ?? undefined),
@@ -280,7 +302,7 @@ export async function processCapture(input: {
       }
     : {
         status: 'saved',
-        message: savedMessage(entry, today),
+        message: savedMessage({ ...entry, mitadDe: total }, today),
         entry,
         review,
         provider: read.provider,

@@ -50,10 +50,21 @@ interface Summary {
   dia: string;
   /** Shown instead of the euro amount, e.g. "4,20 GBP" when not converted. */
   importe?: string;
+  /** The full amount when only the owner's half of a shared payment was kept. */
+  mitadDe?: number;
+}
+
+/** The note on a shared-account entry: "mitad de 40,00 €". */
+export function halfNote(total: number): string {
+  return `mitad de ${euros(total)}`;
 }
 
 function describe(entry: Summary, today: string): string {
-  const amount = entry.importe ?? euros(entry.cantidad);
+  const amount =
+    entry.importe ??
+    (entry.mitadDe === undefined
+      ? euros(entry.cantidad)
+      : `${euros(entry.cantidad)} (${halfNote(entry.mitadDe)})`);
   const what =
     entry.accion === 'Ingreso'
       ? `ingreso de ${amount} de ${entry.que}`
@@ -72,6 +83,7 @@ const REVIEW_TEXT: Record<ReviewReason, string> = {
   documento: 'no sé qué tipo de captura es',
   direccion: 'no sé si es gasto o ingreso',
   importe_alto: 'importe alto',
+  compartido: 'cuenta compartida, guardada la mitad',
 };
 
 export function savedMessage(entry: Summary & { tipo: string }, today: string) {
