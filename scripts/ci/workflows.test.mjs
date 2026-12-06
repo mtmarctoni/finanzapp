@@ -133,9 +133,8 @@ test('E2E retains all browsers, database serialization, and existing test execut
   );
   assert.ok(commands.includes('pnpm test:e2e'));
   assert.ok(commands.includes('pnpm tsx scripts/reset-test-user-data.ts'));
-  assert.ok(
-    commands.includes('psql "$POSTGRES_URL_NON_POOLING" -f db/init.sql'),
-  );
+  assert.ok(commands.includes('pnpm db:migrate --allow-remote --replay'));
+  assert.ok(!commands.some((command) => command.includes('db/init.sql')));
   assert.ok(!commands.some((command) => command.includes('apt-get')));
   assert.deepEqual(ci.on, {
     push: { branches: ['main'] },
