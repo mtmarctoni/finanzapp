@@ -54,34 +54,55 @@ Nothing is saved when:
 Otherwise the capture is saved. It is `captura` when nothing below applies,
 and `captura_revisar:<codes>` with every reason that does:
 
-| Reason         | Code | Shown on the row         | When                                                                        |
-| -------------- | ---- | ------------------------ | --------------------------------------------------------------------------- |
-| `confianza`    | `c`  | Lectura poco segura      | The model's confidence is below 0.7 (0 when it gave none)                   |
-| `duplicado`    | `d`  | Posible duplicado        | Same shop, stored amount and direction within a day of an existing entry    |
-| `moneda`       | `m`  | Importe en otra moneda   | A recognised foreign currency and no euro amount on screen                  |
-| `sin_moneda`   | `u`  | Moneda no indicada       | No currency read, or one not recognised                                     |
-| `fecha`        | `f`  | Fecha dudosa             | Date missing or in the future (today is used), or older than 60 days (kept) |
-| `lista`        | `l`  | Elegido de una lista     | A list of movements with one highlighted                                    |
-| `documento`    | `k`  | Tipo de captura dudoso   | The document label is not one of the known ones                             |
-| `direccion`    | `r`  | Gasto o ingreso dudoso   | The direction is not recognised, or the printed sign contradicts it         |
-| `importe_alto` | `a`  | Importe alto             | The euro amount is above 1000 €                                             |
-| `compartido`   | `s`  | Cuenta compartida: mitad | An expense on the shared account (the form's rule); only half is stored     |
+| Reason         | Code | Shown on the row       | When                                                                        |
+| -------------- | ---- | ---------------------- | --------------------------------------------------------------------------- |
+| `confianza`    | `c`  | Lectura poco segura    | The model's confidence is below 0.7 (0 when it gave none)                   |
+| `duplicado`    | `d`  | Posible duplicado      | Same shop, stored amount and direction within a day of an existing entry    |
+| `moneda`       | `m`  | see below              | Any recognised foreign currency, or a euro read with two different amounts  |
+| `sin_moneda`   | `u`  | Moneda no indicada     | No currency read, or one not recognised                                     |
+| `fecha`        | `f`  | Fecha dudosa           | Date missing or in the future (today is used), or older than 60 days (kept) |
+| `lista`        | `l`  | Elegido de una lista   | A list of movements with one highlighted                                    |
+| `documento`    | `k`  | Tipo de captura dudoso | The document label is not one of the known ones                             |
+| `direccion`    | `r`  | Gasto o ingreso dudoso | The direction is not recognised, or the printed sign contradicts it         |
+| `importe_alto` | `a`  | Importe alto           | The euro amount is above 1000 €                                             |
+| `compartido`   | `s`  | see below              | The shared-account rule applies, or the read and the shop's memory disagree |
 
 A bare `captura_revisar`, from before reasons were stored, still counts as
 pending and shows "Por revisar".
 
+Two reasons are worded by the entry they are on, on the row and in the
+notification:
+
+- `moneda`: "Falta el importe en euros" when the entry was stored at 0 €,
+  "Comprueba el importe en euros" when a euro amount was stored.
+- `compartido`: "Cuenta compartida: mitad" when only the half was stored,
+  "¿Cuenta compartida?" when it was stored in full.
+
 Details:
 
 - **Euros only on explicit evidence.** Only €, `EUR` or "euro(s)" count as
-  euros. A recognised foreign currency with the euro charge on screen saves
-  the euro charge, with the original in `detalle2` ("Importe original: 23,80
-  USD"). Without a euro amount, or with no currency at all, the entry is saved
-  with `cantidad` 0 and the shown amount only in `detalle2` ("Importe
-  original: 1.500,00 JPY", or "18,90 (moneda no indicada)"). The review list
-  heads that row with the original amount and keeps Confirmar disabled until
-  a euro amount above 0 is entered through Editar. No exchange rate is ever
-  computed. A zero-amount row adds nothing to sums and is left out of the
-  per-merchant average, minimum and count in analytics.
+  euros. No exchange rate is ever computed.
+  - In euros, the shown amount is stored. If the read also carries a second
+    euro amount more than a cent away, the capture is flagged `moneda` and
+    the other figure kept in `detalle2` ("Otro importe leído: 21,95 EUR"):
+    two euro figures usually mean a foreign amount labelled EUR.
+  - In a recognised foreign currency with a euro charge read, the euro charge
+    is stored with the original in `detalle2` ("Importe original: 23,80
+    USD"), and the capture is always flagged `moneda`: nothing proves the
+    euro figure was on screen rather than worked out by the model.
+    Confirming it is one tap on Confirmar.
+  - Without a euro amount, or with no currency at all, the entry is saved
+    with `cantidad` 0 and the shown amount only in `detalle2` ("Importe
+    original: 1.500,00 JPY", or "18,90 (moneda no indicada)"). The review
+    list heads that row with the original amount and keeps Confirmar disabled
+    until a euro amount above 0 is entered through Editar.
+- **Statistics.** A pending capture at 0 € is a placeholder, not a 0 €
+  purchase. One shared condition (`COUNTED_ENTRY_SQL` in
+  `lib/captures/origen.ts`) leaves exactly those rows out of every count,
+  average, minimum and list of transactions in analytics, `/api/stats`, the
+  dashboard summary and the assistant's tools. Every other row, including
+  manual or API rows at 0, is counted as before, so results for data saved
+  before captures existed are unchanged. Sums are unaffected either way.
 - **Direction.** The model reports two things: its judgement (`gasto`,
   `ingreso`) and the sign printed next to the amount (`signo`). Only exact
   labels and a short synonym list are recognised. A negative amount is read
@@ -90,8 +111,14 @@ Details:
   only compared with other incoming money when looking for duplicates.
 - **Shared account.** The same rule as the form (`shouldSplitTransaction`):
   an expense whose platform is the shared account, or whose description names
-  it, stores half. The note and the notification say "mitad de 40,00 €", and
-  the duplicate check compares the stored half.
+  it, stores half, exactly as the form stores it (the exact half, so an odd
+  number of cents opens in the form with the same total). The note and the
+  notification say "mitad de 40,00 €", and the duplicate check compares the
+  stored half. No bank screen prints the owner's label for the shared
+  account, and a bank read off the screen wins over the shop's memory, so the
+  two can disagree: memory says the shop is paid from the shared account and
+  the screen says "BBVA", or the reverse. Then nothing is halved; the entry
+  is stored in full, flagged `compartido`, and the owner decides in review.
 - **Concurrent captures.** The duplicate check and the insert run in one
   transaction holding a per-user advisory lock, so two different screenshots
   of one payment sent together are checked one after the other and the
@@ -116,10 +143,37 @@ Details:
   `lib/ai/fallback.ts`; there is no paid fallback in this flow.
 
 The in-app receipt form (`/api/ai/parse-receipt`) uses the same reader but is
-a prefill a person checks before saving: it prefills `Gasto` unless the read
-is a recognised, uncontradicted income, uses a time printed on the receipt
-when its date was read, keeps its own 0.5 confidence threshold for the
-"check this" flag, and also raises that flag for a non-euro or doubtful read.
+a prefill a person checks field by field before saving, so it keeps lighter
+rules than the unattended endpoint:
+
+- A receipt that prints no currency ("TOTAL 12,50") is taken as euros, as it
+  always was, with no warning.
+- It prefills `Gasto` unless the read is a recognised, uncontradicted income,
+  and does not warn about the direction.
+- It uses a time printed on the receipt when its date was read.
+- It shows one warning line per reason, naming it (`receipt.reviewReasons`):
+  a confidence below 0.5 ("La IA no estaba segura del importe"), a foreign
+  currency ("El ticket no está en euros"), or two different euro amounts
+  ("La IA ha leído dos importes en euros distintos").
+
+## Editing an existing entry
+
+The capture work changed how the shared edit form turns its date and time
+fields into the stored instant (`components/entry-date.ts`):
+
+- The form shows and saves dates and times in the device's zone; when it is
+  rendered on the server, it uses Europe/Madrid instead of the server's UTC.
+- Saving an entry without changing its date or time writes the stored
+  instant back exactly as it was, whatever else was edited. This matters for
+  entries stored by the old form's rules: a typed 00:00 stored as Madrid
+  midnight (the evening before in UTC), or a time inside the autumn clock
+  change, would otherwise move when rebuilt from the fields.
+- Only changing the date or the time computes a new instant: that wall-clock
+  time in the device's zone, or UTC midnight of the day for 00:00, which is
+  how the app stores a date-only entry.
+- Nothing rewrites existing entries in the database. An entry changes only
+  when the owner saves it, and then its instant changes only if they changed
+  its date or time.
 
 ## Deliberately left out
 
@@ -264,7 +318,11 @@ des.", a yen payment without euros, a Spanish payment with no currency symbol
 ("-18,90"), an incoming transfer worded "Entrada de fondos" with no sign, and
 a 1.500,00 € payment.
 
-Second run, after the fail-closed rules, through the real endpoint:
+Second run, after the fail-closed rules, through the real endpoint. It
+predates two later rules that the reader and prompt do not affect: the USD
+screen would now be `needs_review` (`moneda`) with the same entry, since
+every foreign-currency capture is flagged, and the shared-account rule now
+asks instead of halving when the read and the shop's memory disagree.
 
 | Screen                                         | Outcome                         | Entry                                                 |
 | ---------------------------------------------- | ------------------------------- | ----------------------------------------------------- |
