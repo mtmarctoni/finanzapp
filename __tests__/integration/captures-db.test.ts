@@ -19,8 +19,9 @@ import { NextRequest } from 'next/server';
 import { getServerSession } from 'next-auth';
 
 import { GET as analytics } from '@/app/api/analytics/route';
+import { GET as stats } from '@/app/api/stats/route';
 import { updateEntry } from '@/lib/actions';
-import { parseOrigen } from '@/lib/captures/origen';
+import { COUNTED_ENTRY_SQL, parseOrigen } from '@/lib/captures/origen';
 import { processCapture } from '@/lib/captures/process';
 import { countPendingCaptures, listCaptures } from '@/lib/captures/repo';
 import { withClient } from '@/lib/db';
@@ -33,6 +34,7 @@ import {
   type PaymentFacts,
 } from '@/lib/receipts/extract';
 import type { GuardedImage } from '@/lib/receipts/image';
+import { getSummaryStats } from '@/lib/server-data';
 
 jest.mock('next-auth');
 jest.mock('next/cache', () => ({ revalidatePath: jest.fn() }));
@@ -312,5 +314,83 @@ describeDb('captures on a real database', () => {
     });
     expect(confirmed).toEqual([1]);
     expect((await rows())[0].origen).toBe('captura');
+  });
+
+  describe('what counts in statistics', () => {
+    async function insertRaw(
+      cantidad: number,
+      origen: string | null,
+      que: string,
+    ) {
+      await withClient(async (client) => {
+        await client.query(
+          `INSERT INTO finance_entries (
+             id, fecha, tipo, accion, que, plataforma_pago, cantidad,
+             detalle1, detalle2, quien, user_id, origen
+           ) VALUES ($1, '2026-11-10T12:00:00Z', 'Supermercado', 'Gasto', $2,
+                     'Revolut', $3, '', '', 'Yo', $4, $5)`,
+          [randomUUID(), que, cantidad, USER, origen],
+        );
+      });
+    }
+
+    /** Everything the statistics views read for this user. */
+    async function everything() {
+      sessionMock.mockResolvedValue({ user: { id: USER } } as never);
+      const session = { user: { id: USER } } as never;
+      const request = new NextRequest(
+        'http://localhost/api/analytics?from=2026-01-01&to=2026-12-31',
+      );
+      return {
+        analytics: await (await analytics(request)).json(),
+        stats: await (await stats()).json(),
+        summary: await getSummaryStats('2026-11-01', session),
+      };
+    }
+
+    async function counts() {
+      return withClient(async (client) => {
+        const result = await client.query(
+          `SELECT COUNT(*)::int AS total,
+                  COUNT(*) FILTER (WHERE ${COUNTED_ENTRY_SQL})::int AS counted
+             FROM finance_entries WHERE user_id = $1`,
+          [USER],
+        );
+        return result.rows[0] as { total: number; counted: number };
+      });
+    }
+
+    it('counts every row saved before captures, and leaves out only pending captures at 0 €', async () => {
+      // Shaped like data from before this change, including amounts of 0
+      // and every kind of origen other than a capture.
+      await insertRaw(0, 'manual', 'Ajuste');
+      await insertRaw(0, 'csv', 'Importado');
+      await insertRaw(0, 'api', 'Atajo');
+      await insertRaw(12.5, 'receipt', 'Mercadona');
+      await insertRaw(5, 'manual', 'Ajuste');
+      await insertRaw(0, 'captura', 'Revisada');
+
+      // Every one of them passes, so every query reads what main read.
+      expect(await counts()).toEqual({ total: 6, counted: 6 });
+      const before = await everything();
+      expect(
+        (before.analytics.categoryStats as { category: string }[])
+          .map((r) => r.category)
+          .sort(),
+      ).toEqual(['Ajuste', 'Atajo', 'Importado', 'Mercadona', 'Revisada']);
+
+      // Pending captures at 0 € change nothing anywhere.
+      await insertRaw(0, 'captura_revisar:m', 'Yen');
+      await insertRaw(0, 'captura_revisar', 'Antigua');
+      expect(await counts()).toEqual({ total: 8, counted: 6 });
+      expect(await everything()).toEqual(before);
+
+      // A pending capture with an amount does count.
+      await insertRaw(7, 'captura_revisar:c', 'Dudosa');
+      expect(await counts()).toEqual({ total: 9, counted: 7 });
+      expect((await everything()).stats.expenseCount).toBe(
+        before.stats.expenseCount + 1,
+      );
+    });
   });
 });

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';
+import { COUNTED_ENTRY_SQL } from '@/lib/captures/origen';
 import { getPool } from '@/lib/db';
 
 /**
@@ -27,19 +28,22 @@ export async function GET() {
       pool.query(
         `SELECT COALESCE(SUM(cantidad), 0) AS total, COUNT(*) AS count
            FROM finance_entries
-          WHERE accion = 'Ingreso' AND user_id = $1`,
+          WHERE accion = 'Ingreso' AND user_id = $1
+            AND ${COUNTED_ENTRY_SQL}`,
         [userId],
       ),
       pool.query(
         `SELECT COALESCE(SUM(cantidad), 0) AS total, COUNT(*) AS count
            FROM finance_entries
-          WHERE accion = 'Gasto' AND user_id = $1`,
+          WHERE accion = 'Gasto' AND user_id = $1
+            AND ${COUNTED_ENTRY_SQL}`,
         [userId],
       ),
       pool.query(
         `SELECT COALESCE(SUM(cantidad), 0) AS total, COUNT(*) AS count
            FROM finance_entries
-          WHERE accion = 'Inversión' AND user_id = $1`,
+          WHERE accion = 'Inversión' AND user_id = $1
+            AND ${COUNTED_ENTRY_SQL}`,
         [userId],
       ),
     ]);

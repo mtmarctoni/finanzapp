@@ -23,6 +23,21 @@ const PENDING = 'captura_revisar';
  */
 export const PENDING_ORIGEN_PATTERN = 'captura\\_revisar%';
 
+/**
+ * SQL condition, for a query over `finance_entries`, that leaves out exactly
+ * one kind of row: a capture still waiting for review that was saved at 0 €
+ * because no euro amount was read. That row is a placeholder, not a 0 €
+ * purchase, so it must not count in any count, average, minimum or list of
+ * transactions. Every other row passes, including manual or API rows at 0
+ * and rows with no `origen`, so results for data saved before captures
+ * existed are unchanged. Sums are unaffected either way.
+ *
+ * Queries written as `sql` tagged templates cannot splice SQL in; they
+ * spell the same condition with the pattern bound as a parameter
+ * (`lib/ai/tools.ts`).
+ */
+export const COUNTED_ENTRY_SQL = `(cantidad <> 0 OR COALESCE(origen, '') NOT LIKE '${PENDING_ORIGEN_PATTERN}')`;
+
 export type ReviewReason =
   | 'confianza'
   | 'duplicado'
