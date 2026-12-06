@@ -7,7 +7,9 @@
  * here, and is computed per request rather than once at module load.
  */
 
-const TIME_ZONE = 'Europe/Madrid';
+import { OWNER_TIME_ZONE } from '@/lib/utils';
+
+const TIME_ZONE = OWNER_TIME_ZONE;
 
 const DAY_FORMAT = new Intl.DateTimeFormat('en-CA', {
   timeZone: TIME_ZONE,

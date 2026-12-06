@@ -1,6 +1,13 @@
 import { type ClassValue, clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 
+/**
+ * The owner's time zone. Anything that runs on the server (where the process
+ * zone is UTC) and needs a calendar day or a wall-clock time uses this
+ * explicitly instead of the process zone.
+ */
+export const OWNER_TIME_ZONE = 'Europe/Madrid';
+
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
