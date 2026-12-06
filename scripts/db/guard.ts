@@ -55,8 +55,8 @@ export interface TargetPolicy {
   /** The caller passed --production. */
   production?: boolean;
   /**
-   * Refuse a protected host even with --production (reset, ci-reset): these
-   * drop every table, which is never part of a deliberate production run.
+   * Refuse a protected host even with --production (reset): it drops every
+   * table, which is never part of a deliberate production run.
    */
   neverProtected?: boolean;
 }
@@ -246,19 +246,6 @@ export async function confirmProductionHost(
   if (answer !== host) {
     throw new Error(
       `Confirmation did not match "${host}". Nothing was changed.`,
-    );
-  }
-}
-
-/**
- * The CI-only commands run only inside GitHub Actions, which sets both
- * variables. This keeps a stray flag on a laptop from reaching them.
- */
-export function assertCiEnvironment(env: Record<string, string | undefined>) {
-  if (env.CI !== 'true' || env.GITHUB_ACTIONS !== 'true') {
-    throw new Error(
-      'This command only runs in GitHub Actions CI (CI=true and ' +
-        'GITHUB_ACTIONS=true). Locally, use "reset".',
     );
   }
 }

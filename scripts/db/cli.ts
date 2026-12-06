@@ -10,15 +10,13 @@
  *                                    creates (once, on an existing database)
  *   tsx scripts/db/cli.ts reset      drop every table and migrate from scratch
  *                                    (local only, no override)
- *   tsx scripts/db/cli.ts ci-reset   the same for the CI test database; only
- *                                    in GitHub Actions, with --allow-remote
  *
  * Flags:
- *   --allow-remote      let migrate/baseline/ci-reset change a database that
+ *   --allow-remote      let migrate/baseline change a database that
  *                       is not on this machine
  *   --production        with --allow-remote, let migrate/baseline change a
  *                       PROTECTED_DB_HOSTS database after the host is typed
- *                       at an interactive terminal (never reset/ci-reset)
+ *                       at an interactive terminal (never reset)
  *   --through <file>    baseline only up to and including this file
  *
  * Connects with POSTGRES_URL_NON_POOLING, falling back to POSTGRES_URL, and
@@ -32,12 +30,7 @@ import { join } from 'node:path';
 import { Client } from '@neondatabase/serverless';
 
 import { missingObjects } from './expected-schema';
-import {
-  ALLOW_REMOTE_FLAG,
-  assertCiEnvironment,
-  PRODUCTION_FLAG,
-  type TargetPolicy,
-} from './guard';
+import { ALLOW_REMOTE_FLAG, PRODUCTION_FLAG, type TargetPolicy } from './guard';
 import {
   checksum,
   findTransactionConflicts,
@@ -384,7 +377,7 @@ async function baseline(target: Target, options: Options) {
 /**
  * Drop every table in `public` (with their indexes, constraints and owned
  * sequences), including schema_migrations. Dropping tables rather than the
- * schema needs no schema ownership, which a hosted CI role may not have.
+ * schema needs no schema ownership.
  */
 async function dropAllTables(target: Target) {
   const client = await connect(target);
@@ -463,24 +456,9 @@ async function main() {
       await migrate(local);
       return;
     }
-    case 'ci-reset': {
-      // The CI test database is shared by every branch. Rebuilding it from
-      // scratch on each run keeps a migration from an unmerged or edited
-      // branch from lingering there. GitHub Actions only.
-      assertCiEnvironment(process.env);
-      const ci = await target({
-        allowRemote: options.allowRemote,
-        production: options.production,
-        rejectPooler: true,
-        neverProtected: true,
-      });
-      await dropAllTables(ci);
-      await migrate(ci);
-      return;
-    }
     default:
       console.log(
-        'Usage: tsx scripts/db/cli.ts <status|migrate|baseline|reset|ci-reset> ' +
+        'Usage: tsx scripts/db/cli.ts <status|migrate|baseline|reset> ' +
           `[${ALLOW_REMOTE_FLAG}] [${PRODUCTION_FLAG}] [--through <file>]`,
       );
       if (command !== 'help' && command !== '--help') {

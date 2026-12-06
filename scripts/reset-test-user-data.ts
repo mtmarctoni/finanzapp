@@ -5,9 +5,8 @@ import { ALLOW_REMOTE_FLAG, PRODUCTION_FLAG } from './db/guard';
 import { resolveTarget } from './db/target';
 
 // Deletes and rewrites the test user's rows, so it refuses anything but a
-// local database unless --allow-remote is passed (CI passes it for its test
-// database), and a PROTECTED_DB_HOSTS database without a confirmed
-// --production run. `sql` connects with POSTGRES_URL, so that is the variable
+// local database unless --allow-remote is passed, and a PROTECTED_DB_HOSTS
+// database without a confirmed --production run. `sql` connects with POSTGRES_URL, so that is the variable
 // checked.
 const targetChecked = resolveTarget(['POSTGRES_URL'], {
   allowRemote: process.argv.includes(ALLOW_REMOTE_FLAG),

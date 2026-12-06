@@ -3,7 +3,6 @@
  */
 import {
   ALLOW_REMOTE_FLAG,
-  assertCiEnvironment,
   checkTarget,
   confirmProductionHost,
   decideProtection,
@@ -178,23 +177,6 @@ describe('checkTarget', () => {
   });
 });
 
-describe('assertCiEnvironment', () => {
-  it('passes inside GitHub Actions', () => {
-    expect(() =>
-      assertCiEnvironment({ CI: 'true', GITHUB_ACTIONS: 'true' }),
-    ).not.toThrow();
-  });
-
-  it.each([
-    {},
-    { CI: 'true' },
-    { GITHUB_ACTIONS: 'true' },
-    { CI: '1', GITHUB_ACTIONS: 'true' },
-  ])('refuses %p', (env) => {
-    expect(() => assertCiEnvironment(env)).toThrow(/GitHub Actions/);
-  });
-});
-
 describe('parseProtectedHosts', () => {
   it('splits, trims, lower-cases and drops empty entries', () => {
     expect(parseProtectedHosts(' EP-Prod-One , ,ep-two,,  ')).toEqual([
@@ -288,20 +270,17 @@ describe('decideProtection', () => {
     });
   });
 
-  it.each(['reset', 'ci-reset'])(
-    'never lets %s through, even with both flags at a terminal',
-    () => {
-      expect(
-        reason(
-          decide({
-            allowRemote: true,
-            production: true,
-            neverProtected: true,
-          }),
-        ),
-      ).toMatch(/never runs against a protected database/);
-    },
-  );
+  it('never lets reset through, even with both flags at a terminal', () => {
+    expect(
+      reason(
+        decide({
+          allowRemote: true,
+          production: true,
+          neverProtected: true,
+        }),
+      ),
+    ).toMatch(/never runs against a protected database/);
+  });
 
   it('allows read-only status on a protected host', () => {
     expect(
