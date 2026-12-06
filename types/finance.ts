@@ -272,3 +272,12 @@ export type SafeboxSummary = {
 export type SafeboxMovementWithBalance = SafeboxMovement & {
   balanceAfter: number;
 };
+
+/**
+ * Why the in-app receipt form shows a warning above the prefill. A person
+ * checks every field there, so only what is easy to miss is flagged:
+ * - `confianza`: the model was unsure of its read;
+ * - `moneda`: the receipt is in another currency;
+ * - `importes`: two different euro amounts were read.
+ */
+export type ReceiptReviewReason = 'confianza' | 'moneda' | 'importes';

@@ -334,7 +334,8 @@ describe('POST /api/ai/parse-receipt', () => {
     succeedWith({ ...FACTS, direccion: 'ingreso', signo: '-' });
     const body = await (await POST(multipartRequest(withImage()))).json();
     expect(body.parsedData.accion).toBe('Gasto');
-    expect(body.receipt.needsReview).toBe(true);
+    // A person checks the direction on the form anyway; no warning.
+    expect(body.receipt.reviewReasons).toEqual([]);
   });
 
   it('uses a time printed on the receipt when its date was read', async () => {
@@ -353,17 +354,26 @@ describe('POST /api/ai/parse-receipt', () => {
     expect([body.parsedData.hora, body.parsedData.minuto]).not.toEqual([9, 5]);
   });
 
-  it('flags a prefill whose currency is not euros', async () => {
+  it('takes a receipt that prints no currency as euros, without a warning', async () => {
     succeedWith({ ...FACTS, moneda: '', cantidad_eur: 0 });
     const body = await (await POST(multipartRequest(withImage()))).json();
     expect(body.parsedData.cantidad).toBe(43.2);
-    expect(body.receipt.needsReview).toBe(true);
+    expect(body.receipt.needsReview).toBe(false);
+    expect(body.receipt.reviewReasons).toEqual([]);
   });
 
-  it('uses the euro charge of a foreign-currency payment', async () => {
+  it('uses the euro charge of a foreign-currency payment and names the currency reason', async () => {
     succeedWith({ ...FACTS, cantidad: 12, moneda: 'USD', cantidad_eur: 11.05 });
     const body = await (await POST(multipartRequest(withImage()))).json();
     expect(body.parsedData.cantidad).toBe(11.05);
+    expect(body.receipt.reviewReasons).toEqual(['moneda']);
+  });
+
+  it('names disagreeing euro amounts as the reason', async () => {
+    succeedWith({ ...FACTS, cantidad: 23.8, cantidad_eur: 21.95 });
+    const body = await (await POST(multipartRequest(withImage()))).json();
+    expect(body.parsedData.cantidad).toBe(23.8);
+    expect(body.receipt.reviewReasons).toEqual(['importes']);
   });
 
   it('refuses to pick a movement from a list with none highlighted', async () => {
@@ -390,6 +400,7 @@ describe('POST /api/ai/parse-receipt', () => {
     const body = await res.json();
     expect(res.status).toBe(200);
     expect(body.receipt.needsReview).toBe(true);
+    expect(body.receipt.reviewReasons).toEqual(['confianza']);
   });
 
   // Review Focus #3

@@ -20,6 +20,7 @@ interface ReceiptPayload {
     contentHash: string;
     confianza: number;
     needsReview?: boolean;
+    reviewReasons?: string[];
     comercio: string;
     categorySource?: string;
     merchantId?: string | null;
@@ -91,7 +92,8 @@ export function ReceiptUpload() {
         query.set('content_hash', data.receipt.contentHash);
         query.set('confianza', String(data.receipt.confianza));
         query.set('comercio', data.receipt.comercio);
-        if (data.receipt.needsReview) query.set('needs_review', '1');
+        const reasons = data.receipt.reviewReasons ?? [];
+        if (reasons.length > 0) query.set('needs_review', reasons.join(','));
       }
 
       router.push(`/new?${query.toString()}`);

@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth';
 
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';
 import { checkRateLimit, getRateLimitHeaders } from '@/lib/ai/rate-limit';
+import type { ReceiptReviewReason } from '@/lib/definitions';
 import { logger } from '@/lib/logger';
 import { recordMerchantSeen } from '@/lib/merchants/repo';
 import {
@@ -152,7 +153,9 @@ export async function POST(request: NextRequest) {
 
   // In a foreign currency the euro charge is the amount, when the screen
   // shows it. Otherwise the form gets the shown amount and the user corrects
-  // it: the form is a prefill, and nothing here converts currencies.
+  // it: the form is a prefill, and nothing here converts currencies. A
+  // receipt that prints no currency ("TOTAL 12,50") is taken as euros, as it
+  // always was here; only the unattended capture endpoint refuses to.
   const cantidad = facts.cantidadEur ?? facts.cantidad;
 
   // A successful read is not a usable read. An unreadable total must never
@@ -257,6 +260,10 @@ export async function POST(request: NextRequest) {
   }
 
   const confianza = facts.confianza;
+  const reviewReasons: ReceiptReviewReason[] = [];
+  if (confianza < LOW_CONFIDENCE) reviewReasons.push('confianza');
+  if (facts.divisa === 'foreign') reviewReasons.push('moneda');
+  if (facts.otroImporteEur !== null) reviewReasons.push('importes');
 
   logger.info(`[Parse Receipt Success] ${requestId}`, {
     userId,
@@ -293,12 +300,11 @@ export async function POST(request: NextRequest) {
       receipt: {
         contentHash: image.contentHash,
         confianza,
-        // The form's flag, not the capture rules: a person reviews the
-        // prefill anyway, so only what would be easy to miss is flagged.
-        needsReview:
-          confianza < LOW_CONFIDENCE ||
-          facts.divisa !== 'eur' ||
-          facts.direccionDudosa,
+        // The form's flags, not the capture rules: a person reviews the
+        // prefill anyway, so only what would be easy to miss is flagged,
+        // and the form names each reason.
+        needsReview: reviewReasons.length > 0,
+        reviewReasons,
         comercio,
         categorySource: classification.source,
         merchantId,

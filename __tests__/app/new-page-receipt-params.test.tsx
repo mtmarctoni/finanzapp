@@ -67,18 +67,18 @@ describe('/new with a receipt prefill', () => {
       content_hash: 'a'.repeat(64),
       confianza: 0.92,
       comercio: 'Mercadona',
-      needs_review: false,
+      needs_review: [],
     });
   });
 
-  it('flags a low-confidence read', () => {
+  it('passes on the review reasons it knows', () => {
     params.set('rcpt', '1');
     params.set('confianza', '0.4');
-    params.set('needs_review', '1');
+    params.set('needs_review', 'confianza,moneda,otra');
     render(<NewEntryPage />);
     expect(mockCaptured.parsedData).toMatchObject({
       confianza: 0.4,
-      needs_review: true,
+      needs_review: ['confianza', 'moneda'],
     });
   });
 
