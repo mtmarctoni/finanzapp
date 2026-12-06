@@ -59,6 +59,14 @@ const nextConfig = {
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];
   },
+  // `/` only ever redirects. app/page.tsx does the same, but as a static page
+  // its redirect is cached, and after `revalidatePath('/')` (every entry
+  // change) the regenerated response carried the Location header twice.
+  // WebKit reads that as the address "/dashboard, /dashboard" and shows a
+  // 404. A redirect declared here is answered before any page or cache.
+  async redirects() {
+    return [{ source: '/', destination: '/dashboard', permanent: false }];
+  },
   // NOTE: Do NOT add server-only secrets here.
   // Anything declared under `env` is inlined into the client bundle at build
   // time and becomes publicly visible. Only safe public values may live here,
