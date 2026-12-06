@@ -74,13 +74,6 @@ export const FREE_MODELS: FreeModelConfig[] = [
     timeoutMs: 6000,
   },
   {
-    provider: 'groq',
-    modelId: 'meta-llama/llama-4-scout-17b-16e-instruct',
-    name: 'Llama 4 Scout 17B (Groq Vision)',
-    timeoutMs: 25000,
-    requiresVision: true,
-  },
-  {
     provider: 'openrouter',
     modelId: 'meta-llama/llama-3.3-70b-instruct:free',
     name: 'Llama 3.3 70B (OpenRouter Free)',
@@ -91,6 +84,16 @@ export const FREE_MODELS: FreeModelConfig[] = [
     modelId: 'google/gemma-3-27b-it:free',
     name: 'Gemma 3 27B (OpenRouter Free)',
     timeoutMs: 8000,
+  },
+  {
+    // Replaces Groq's Llama 4 Scout, which Groq has retired ("model does not
+    // exist"). Measured in December 2026 on synthetic bank screens: 7 of 8
+    // read correctly, one timed out; see docs/screenshot-capture.md.
+    provider: 'openrouter',
+    modelId: 'nvidia/nemotron-3.5-super-vl:free',
+    name: 'Nemotron 3.5 Super VL (OpenRouter Free Vision)',
+    timeoutMs: 25000,
+    requiresVision: true,
   },
   {
     provider: 'openrouter',
