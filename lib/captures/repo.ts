@@ -45,8 +45,11 @@ export async function listPaymentPlatforms(userId: string): Promise<string[]> {
 
 /**
  * Every capture still waiting for review, then the most recent reviewed or
- * confident ones. Both halves use the `(user_id, origen, fecha DESC)` index
- * (the pending half as a prefix match on `origen`).
+ * confident ones. The reviewed half is an equality on `origen` and can use
+ * the `(user_id, origen, fecha DESC)` index fully. The pending half is a
+ * `LIKE` prefix match, which a btree index only serves under the C collation
+ * or with `text_pattern_ops`; otherwise the index narrows it to the user and
+ * `origen` is filtered row by row, which is fine at one person's volume.
  */
 export async function listCaptures(
   userId: string,
