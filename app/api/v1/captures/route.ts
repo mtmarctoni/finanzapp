@@ -12,6 +12,7 @@ import { processCapture } from '@/lib/captures/process';
 import { logger } from '@/lib/logger';
 import {
   ReceiptImageError,
+  rejectDeclaredOversize,
   validateImageUpload,
   type GuardedImage,
 } from '@/lib/receipts/image';
@@ -96,6 +97,7 @@ export async function POST(request: NextRequest) {
     if (!contentType.toLowerCase().includes('multipart/form-data')) {
       throw new ReceiptImageError('multipart/form-data required', 400);
     }
+    rejectDeclaredOversize(request);
     const field = (await request.formData()).get('image');
     if (!(field instanceof File)) {
       throw new ReceiptImageError("missing 'image' field", 400);

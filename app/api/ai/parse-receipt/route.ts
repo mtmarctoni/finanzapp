@@ -12,7 +12,11 @@ import {
   type ReceiptCandidate,
 } from '@/lib/receipts/dedupe';
 import { readPaymentImage } from '@/lib/receipts/extract';
-import { ReceiptImageError, validateImageUpload } from '@/lib/receipts/image';
+import {
+  ReceiptImageError,
+  rejectDeclaredOversize,
+  validateImageUpload,
+} from '@/lib/receipts/image';
 import { madridClock, madridToday } from '@/lib/receipts/madrid-date';
 import { resolveMerchantClassification } from '@/lib/receipts/resolve';
 
@@ -64,6 +68,7 @@ export async function POST(request: NextRequest) {
 
   let image: Awaited<ReturnType<typeof validateImageUpload>>;
   try {
+    rejectDeclaredOversize(request);
     const formData = await request.formData();
     const field = formData.get('image');
     if (!(field instanceof File)) {

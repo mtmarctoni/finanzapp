@@ -3,7 +3,9 @@
 import {
   ACCEPTED_IMAGE_TYPES,
   MAX_IMAGE_BYTES,
+  MULTIPART_OVERHEAD_BYTES,
   ReceiptImageError,
+  rejectDeclaredOversize,
   detectImageType,
   toDataUrl,
   validateImageUpload,
@@ -137,5 +139,30 @@ describe('toDataUrl', () => {
     expect(dataUrl.startsWith('data:image/png;base64,')).toBe(true);
     const base64 = dataUrl.split(',')[1] ?? '';
     expect(Buffer.from(base64, 'base64')).toEqual(PNG);
+  });
+});
+
+describe('rejectDeclaredOversize', () => {
+  function declaring(length: string | null): Request {
+    const headers = new Headers();
+    if (length !== null) headers.set('content-length', length);
+    return new Request('http://localhost/upload', { method: 'POST', headers });
+  }
+
+  it('turns away a body declared above the limit plus the multipart room', () => {
+    const over = String(MAX_IMAGE_BYTES + MULTIPART_OVERHEAD_BYTES + 1);
+    expect(() => rejectDeclaredOversize(declaring(over))).toThrow(
+      expect.objectContaining({ statusCode: 413 }),
+    );
+  });
+
+  it('lets through a full-size image with its multipart wrapping', () => {
+    const fits = String(MAX_IMAGE_BYTES + MULTIPART_OVERHEAD_BYTES);
+    expect(() => rejectDeclaredOversize(declaring(fits))).not.toThrow();
+  });
+
+  it('leaves a missing or unusable length to the check after reading', () => {
+    expect(() => rejectDeclaredOversize(declaring(null))).not.toThrow();
+    expect(() => rejectDeclaredOversize(declaring('lots'))).not.toThrow();
   });
 });
