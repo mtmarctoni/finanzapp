@@ -42,10 +42,29 @@ describe('capture messages', () => {
   });
 
   it('gives every review reason and where to review', () => {
-    const message = reviewMessage(ENTRY, ['duplicado', 'moneda'], TODAY);
+    const message = reviewMessage(
+      { ...ENTRY, cantidad: 0, importe: '12,00 USD' },
+      ['duplicado', 'moneda'],
+      TODAY,
+    );
     expect(message).toContain('puede estar repetido');
     expect(message).toContain('falta el importe en euros');
     expect(message).toContain('Registros > Capturas');
+  });
+
+  it('asks to check a euro amount that was stored, not to supply one', () => {
+    expect(reviewMessage(ENTRY, ['moneda'], TODAY)).toContain(
+      'comprueba el importe en euros',
+    );
+  });
+
+  it('words the shared-account reason by whether the half was stored', () => {
+    expect(
+      reviewMessage({ ...ENTRY, mitadDe: 86.4 }, ['compartido'], TODAY),
+    ).toContain('guardada la mitad');
+    expect(reviewMessage(ENTRY, ['compartido'], TODAY)).toContain(
+      'puede ser de la cuenta compartida',
+    );
   });
 
   it('says nothing was added for a duplicate', () => {

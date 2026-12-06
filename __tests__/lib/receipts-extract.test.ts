@@ -171,9 +171,26 @@ describe('normalizeFacts', () => {
     expect(normalizeFacts({ ...BASE, moneda: '£' }).moneda).toBe('GBP');
   });
 
-  it('in euros, the shown amount is the charge whatever cantidad_eur says', () => {
-    const facts = normalizeFacts({ ...BASE, cantidad_eur: 0 });
-    expect(facts.cantidadEur).toBe(43.2);
+  it('in euros, an absent or matching cantidad_eur raises no doubt', () => {
+    for (const cantidad_eur of [0, 43.2, 43.21, 43.19]) {
+      const facts = normalizeFacts({ ...BASE, cantidad_eur });
+      expect(facts.cantidadEur).toBe(43.2);
+      expect(facts.otroImporteEur).toBeNull();
+    }
+  });
+
+  it('in euros, keeps a second euro amount that disagrees by more than a cent', () => {
+    const facts = normalizeFacts({
+      ...BASE,
+      cantidad: 23.8,
+      cantidad_eur: 21.95,
+    });
+    expect(facts.cantidadEur).toBe(23.8);
+    expect(facts.otroImporteEur).toBe(21.95);
+    expect(
+      normalizeFacts({ ...BASE, cantidad: 10, cantidad_eur: 10.02 })
+        .otroImporteEur,
+    ).toBe(10.02);
   });
 
   it('in another currency, only an euro amount read off the screen counts', () => {

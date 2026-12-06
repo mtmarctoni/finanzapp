@@ -9,7 +9,8 @@ import {
   type CaptureRow,
 } from '@/components/captures/capture-list';
 import { PageHeader } from '@/components/page-header';
-import { parseOrigen, REVIEW_LABELS } from '@/lib/captures/origen';
+import { hasHalfNote } from '@/lib/captures/messages';
+import { parseOrigen, reviewLabel } from '@/lib/captures/origen';
 import { readOriginal } from '@/lib/captures/original-amount';
 import { listCaptures, type CaptureEntry } from '@/lib/captures/repo';
 
@@ -18,6 +19,8 @@ export const dynamic = 'force-dynamic';
 /** Plain, serialisable rows: the driver hands back `Date` and numeric strings. */
 function toRow(entry: CaptureEntry): CaptureRow {
   const state = parseOrigen(entry.origen);
+  const cantidad = Number(entry.cantidad);
+  const ctx = { sinEuros: cantidad === 0, mitad: hasHalfNote(entry.detalle2) };
   return {
     id: entry.id,
     fecha: new Date(entry.fecha).toISOString(),
@@ -25,13 +28,13 @@ function toRow(entry: CaptureEntry): CaptureRow {
     accion: entry.accion,
     que: entry.que,
     plataforma_pago: entry.plataforma_pago,
-    cantidad: Number(entry.cantidad),
+    cantidad,
     detalle1: entry.detalle1,
     detalle2: entry.detalle2,
     confianza: entry.confianza === null ? null : Number(entry.confianza),
     reasons:
       state.kind === 'pending'
-        ? state.reasons.map((reason) => REVIEW_LABELS[reason])
+        ? state.reasons.map((reason) => reviewLabel(reason, ctx))
         : [],
     original: readOriginal(entry.detalle2),
   };

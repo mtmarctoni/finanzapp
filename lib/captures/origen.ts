@@ -53,19 +53,40 @@ const BY_CODE = new Map(
   Object.entries(CODES).map(([reason, code]) => [code, reason as ReviewReason]),
 );
 
+/**
+ * What the two reasons whose wording depends on the entry need to know:
+ * whether it was stored without a euro amount (0 €), and whether only the
+ * owner's half of a shared payment was stored.
+ */
+export interface ReasonContext {
+  sinEuros: boolean;
+  mitad: boolean;
+}
+
+const LABELS: Record<ReviewReason, string | ((ctx: ReasonContext) => string)> =
+  {
+    confianza: 'Lectura poco segura',
+    duplicado: 'Posible duplicado',
+    moneda: ({ sinEuros }) =>
+      sinEuros ? 'Falta el importe en euros' : 'Comprueba el importe en euros',
+    sin_moneda: 'Moneda no indicada',
+    fecha: 'Fecha dudosa',
+    lista: 'Elegido de una lista',
+    documento: 'Tipo de captura dudoso',
+    direccion: 'Gasto o ingreso dudoso',
+    importe_alto: 'Importe alto',
+    compartido: ({ mitad }) =>
+      mitad ? 'Cuenta compartida: mitad' : '¿Cuenta compartida?',
+  };
+
+/** Every reason, in code order. */
+export const REVIEW_REASONS = Object.keys(CODES) as ReviewReason[];
+
 /** Shown on each pending row in Registros > Capturas. */
-export const REVIEW_LABELS: Record<ReviewReason, string> = {
-  confianza: 'Lectura poco segura',
-  duplicado: 'Posible duplicado',
-  moneda: 'Importe en otra moneda',
-  sin_moneda: 'Moneda no indicada',
-  fecha: 'Fecha dudosa',
-  lista: 'Elegido de una lista',
-  documento: 'Tipo de captura dudoso',
-  direccion: 'Gasto o ingreso dudoso',
-  importe_alto: 'Importe alto',
-  compartido: 'Cuenta compartida: mitad',
-};
+export function reviewLabel(reason: ReviewReason, ctx: ReasonContext): string {
+  const label = LABELS[reason];
+  return typeof label === 'string' ? label : label(ctx);
+}
 
 /** The `origen` to store for a capture with these review reasons. */
 export function captureOrigen(reasons: readonly ReviewReason[]): string {

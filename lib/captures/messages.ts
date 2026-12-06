@@ -1,5 +1,5 @@
 import type { UnreadableReason } from '@/lib/captures/decide';
-import type { ReviewReason } from '@/lib/captures/origen';
+import type { ReasonContext, ReviewReason } from '@/lib/captures/origen';
 import { addDays } from '@/lib/receipts/madrid-date';
 
 /**
@@ -59,6 +59,11 @@ export function halfNote(total: number): string {
   return `mitad de ${euros(total)}`;
 }
 
+/** Whether a `detalle2` carries the note `halfNote` writes. */
+export function hasHalfNote(note: string | null | undefined): boolean {
+  return (note ?? '').split(' · ').some((part) => part.startsWith('mitad de '));
+}
+
 function describe(entry: Summary, today: string): string {
   const amount =
     entry.importe ??
@@ -73,17 +78,24 @@ function describe(entry: Summary, today: string): string {
   return when === 'hoy' ? what : `${what}, ${when}`;
 }
 
-const REVIEW_TEXT: Record<ReviewReason, string> = {
+const REVIEW_TEXT: Record<
+  ReviewReason,
+  string | ((ctx: ReasonContext) => string)
+> = {
   confianza: 'la lectura no es segura',
   duplicado: 'puede estar repetido',
-  moneda: 'falta el importe en euros',
+  moneda: ({ sinEuros }) =>
+    sinEuros ? 'falta el importe en euros' : 'comprueba el importe en euros',
   sin_moneda: 'no se ve la moneda',
   fecha: 'revisa la fecha',
   lista: 'venía de una lista',
   documento: 'no sé qué tipo de captura es',
   direccion: 'no sé si es gasto o ingreso',
   importe_alto: 'importe alto',
-  compartido: 'cuenta compartida, guardada la mitad',
+  compartido: ({ mitad }) =>
+    mitad
+      ? 'cuenta compartida, guardada la mitad'
+      : 'puede ser de la cuenta compartida',
 };
 
 export function savedMessage(entry: Summary & { tipo: string }, today: string) {
@@ -95,7 +107,16 @@ export function reviewMessage(
   reasons: readonly ReviewReason[],
   today: string,
 ) {
-  const why = reasons.map((r) => REVIEW_TEXT[r]).join(', ');
+  const ctx: ReasonContext = {
+    sinEuros: entry.cantidad === 0,
+    mitad: entry.mitadDe !== undefined,
+  };
+  const why = reasons
+    .map((r) => {
+      const text = REVIEW_TEXT[r];
+      return typeof text === 'string' ? text : text(ctx);
+    })
+    .join(', ');
   return `Guardado para revisar (${why}): ${describe(entry, today)}. Revísalo en Registros > Capturas.`;
 }
 

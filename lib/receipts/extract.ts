@@ -132,6 +132,12 @@ export interface NormalizedFacts {
   monedaLeida: string;
   /** Euros actually charged, read off the image; `null` when not shown. */
   cantidadEur: number | null;
+  /**
+   * In a euro read, a second euro amount that disagrees with `cantidad` by
+   * more than a cent; `null` otherwise. Two different euro figures usually
+   * mean a foreign amount was labelled EUR.
+   */
+  otroImporteEur: number | null;
   /** `YYYY-MM-DD`, or `null` when missing or not a real date. */
   fecha: string | null;
   /** `HH:MM`, or `null`. */
@@ -282,6 +288,12 @@ export function normalizeFacts(facts: PaymentFacts): NormalizedFacts {
   let cantidadEur: number | null = null;
   if (divisa === 'eur') cantidadEur = cantidad || null;
   else if (divisa === 'foreign') cantidadEur = eur || null;
+  const otroImporteEur =
+    divisa === 'eur' &&
+    eur > 0 &&
+    Math.abs(Math.round(eur * 100) - Math.round(cantidad * 100)) > 1
+      ? eur
+      : null;
 
   return {
     documento: kind.documento,
@@ -293,6 +305,7 @@ export function normalizeFacts(facts: PaymentFacts): NormalizedFacts {
     moneda,
     monedaLeida: facts.moneda.trim().slice(0, 12),
     cantidadEur,
+    otroImporteEur,
     fecha: isCalendarDate(fecha) ? fecha : null,
     hora: parseClockTime(facts.hora),
     direccion: dir.direccion,

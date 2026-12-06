@@ -58,7 +58,7 @@ const UNCONVERTED: CaptureRow = {
   que: 'Starbucks',
   cantidad: 0,
   detalle2: 'Importe original: 1.500,00 JPY',
-  reasons: ['Importe en otra moneda'],
+  reasons: ['Falta el importe en euros'],
   original: '1.500,00 JPY',
 };
 
@@ -81,7 +81,7 @@ describe('CaptureList', () => {
     render(<CaptureList pending={[PENDING]} recent={[RECENT]} />);
     render(<CaptureList pending={[UNCONVERTED]} recent={[]} />);
     expect(screen.getByText('Lectura poco segura')).toBeInTheDocument();
-    expect(screen.getByText('Importe en otra moneda')).toBeInTheDocument();
+    expect(screen.getByText('Falta el importe en euros')).toBeInTheDocument();
   });
 
   it('heads an unconverted capture with its real amount and currency', () => {

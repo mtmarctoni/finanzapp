@@ -194,7 +194,7 @@ test.describe('Capture review list', () => {
     });
     const row = pending.getByRole('listitem').filter({ hasText: yen });
     await expect(row.getByText('1.500,00 JPY')).toBeVisible();
-    await expect(row.getByText('Importe en otra moneda')).toBeVisible();
+    await expect(row.getByText('Falta el importe en euros')).toBeVisible();
     await expect(row.getByText(/Se guardó sin importe en euros/)).toBeVisible();
     await expect(
       row.getByRole('button', { name: `Confirmar ${yen}` }),
