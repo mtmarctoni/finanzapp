@@ -95,7 +95,9 @@ The schema is defined only by the SQL files in `db/migrations/`, applied in
 order by the runner in `scripts/db/`. For everyday work use the local Docker
 database instead of the real one: `pnpm db:start`, then `pnpm db:reset` builds
 it from the migrations and seeds sample data for the dev sign-in user. The
-scripts refuse to change a non-local database unless `--allow-remote` is passed.
+scripts refuse to change a non-local database unless `--allow-remote` is passed,
+and refuse a database listed in `PROTECTED_DB_HOSTS` (production) unless you
+confirm a `--production` run at the terminal.
 See [docs/local-database.md](docs/local-database.md) for the `.env.local`
 values, how to write a migration and the one-time production baseline.
 
