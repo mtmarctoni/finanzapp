@@ -145,10 +145,10 @@ values, how to write a migration and the one-time production baseline.
   [docs/local-database.md](docs/local-database.md#ci)), builds the app and runs
   the tests against that production build; the Playwright report of each run is
   kept as an artifact for 7 days.
-- **Documentation-only changes** (Markdown files, `docs/`, `LICENSE`) run only
+- **Documentation-only pull requests** (Markdown files, `docs/`, `LICENSE`) run only
   the secret scan, commitlint, formatting and the audit. The other checks and
   the browser tests are skipped; `scripts/ci/change-scope.mjs` decides, and
-  runs everything when it cannot tell.
+  runs everything when it cannot tell. Pushes to `main` always run every check.
 
 ## Deployment
 
