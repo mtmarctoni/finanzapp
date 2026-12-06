@@ -72,7 +72,7 @@ export function CaptureList({
         }
         setConfirmingDelete(null);
         router.refresh();
-        refreshPendingCaptures();
+        void refreshPendingCaptures();
       } catch {
         setError(
           'No se ha podido guardar el cambio. Revisa tu conexión e inténtalo otra vez.',

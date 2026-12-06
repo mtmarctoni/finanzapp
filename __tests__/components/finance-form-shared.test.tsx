@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import { FinanceForm } from '@/components/finance-form';
+import { refreshPendingCaptures } from '@/hooks/use-pending-captures';
 import { updateEntry } from '@/lib/actions';
 import type { Entry } from '@/lib/definitions';
 
@@ -13,6 +14,9 @@ jest.mock('next-auth/react', () => ({
 jest.mock('@/lib/actions', () => ({
   createEntry: jest.fn(),
   updateEntry: jest.fn(),
+}));
+jest.mock('@/hooks/use-pending-captures', () => ({
+  refreshPendingCaptures: jest.fn(async () => {}),
 }));
 // A plain text box per combobox, labelled by its placeholder.
 jest.mock('@/components/ui/combobox', () => ({
@@ -37,6 +41,7 @@ const updateMock = updateEntry as jest.MockedFunction<typeof updateEntry>;
 
 beforeEach(() => {
   updateMock.mockReset();
+  (refreshPendingCaptures as jest.Mock).mockClear();
   global.fetch = jest.fn(async () => ({ ok: false })) as never;
 });
 

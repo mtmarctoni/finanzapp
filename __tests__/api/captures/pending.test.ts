@@ -39,10 +39,10 @@ describe('GET /api/captures/pending', () => {
     expect(countMock).not.toHaveBeenCalled();
   });
 
-  it('reads as zero when the count fails', async () => {
+  it('answers 500 with no count when the count fails', async () => {
     countMock.mockRejectedValue(new Error('db down'));
     const res = await GET();
     expect(res.status).toBe(500);
-    expect(await res.json()).toEqual({ pending: 0 });
+    expect(await res.json()).not.toHaveProperty('pending');
   });
 });
