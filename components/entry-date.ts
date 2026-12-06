@@ -38,7 +38,8 @@ export interface EntryDateFields {
 /**
  * The zone the form works in: the device's own in the browser, where the
  * owner is; the owner's zone when the form is rendered on the server (the
- * browser recomputes its defaults when it mounts).
+ * browser recomputes its defaults when it mounts). The form resolves it once
+ * per session and uses that value for both display and save.
  */
 export function formTimeZone(): string {
   if (typeof window === 'undefined') return OWNER_TIME_ZONE;
