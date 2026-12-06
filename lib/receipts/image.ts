@@ -99,6 +99,29 @@ export function detectImageType(bytes: Buffer): AcceptedImageType | null {
   return null;
 }
 
+/**
+ * Room for the multipart boundary, the part headers and a small text field
+ * around the image. Generous: it only has to stop bodies that are clearly too
+ * big, and the check after reading still holds the image to the exact limit.
+ */
+export const MULTIPART_OVERHEAD_BYTES = 64 * 1024;
+
+/**
+ * Turn a body away by its declared size, before any of it is read. Without a
+ * usable `Content-Length` (chunked, or garbage) nothing is decided here, and
+ * the check after reading applies as before.
+ */
+export function rejectDeclaredOversize(request: Request): void {
+  const declared = request.headers.get('content-length')?.trim() ?? '';
+  if (!/^\d+$/.test(declared)) return;
+  if (Number(declared) > MAX_IMAGE_BYTES + MULTIPART_OVERHEAD_BYTES) {
+    throw new ReceiptImageError(
+      `El archivo es demasiado grande. Máximo ${MAX_IMAGE_BYTES} bytes.`,
+      413,
+    );
+  }
+}
+
 export async function validateImageUpload(file: File): Promise<GuardedImage> {
   if (file.size === 0) {
     throw new ReceiptImageError('El archivo está vacío.', 400);

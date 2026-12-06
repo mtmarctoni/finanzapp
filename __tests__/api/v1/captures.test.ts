@@ -300,6 +300,19 @@ describe('POST /api/v1/captures: upload problems', () => {
     expect(res.status).toBe(413);
     expect(body.message).toContain('JPEG');
   });
+
+  it('turns away a body declared too big without reading it', async () => {
+    const req = request(withImage(), {
+      'x-api-key': 'sk_test',
+      'content-length': String(4_194_304 + 64 * 1024 + 1),
+    });
+    const read = jest.spyOn(req, 'formData');
+    const { res, body } = await send(req);
+    expect(res.status).toBe(413);
+    expect(body.status).toBe('invalid_image');
+    expect(body.message).toContain('JPEG');
+    expect(read).not.toHaveBeenCalled();
+  });
 });
 
 describe('POST /api/v1/captures: saving rules', () => {

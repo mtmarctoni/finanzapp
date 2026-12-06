@@ -245,6 +245,16 @@ describe('POST /api/ai/parse-receipt', () => {
     expect(generateMock).not.toHaveBeenCalled();
   });
 
+  it('turns away a body declared too big without reading it', async () => {
+    const req = multipartRequest(withImage(), {
+      'content-length': String(4_194_304 + 64 * 1024 + 1),
+    });
+    const read = jest.spyOn(req, 'formData');
+    const res = await POST(req);
+    expect(res.status).toBe(413);
+    expect(read).not.toHaveBeenCalled();
+  });
+
   // Review Focus #2
   it('answers an identical re-upload from the hash, without a model call', async () => {
     exactMock.mockResolvedValue({
