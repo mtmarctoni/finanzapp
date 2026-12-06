@@ -45,7 +45,7 @@ step level, after the guard that requires the quality job to have succeeded.
 ## Design
 
 - **Change scope.** A step in `quality` compares the pull request's base and
-  head (or the pushed range on `main`). Documentation is `*.md`, `docs/**` and
+  head. It does not run on pushes to `main`, which always run every check. Documentation is `*.md`, `docs/**` and
   `LICENSE`. Any git error, unknown base or empty list answers `code=true`.
   Steps test for `!= 'false'`, so a missing answer also runs everything.
 - **Documentation-only run.** Secret scan, commitlint, formatting and the

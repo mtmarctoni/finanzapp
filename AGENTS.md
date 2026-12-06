@@ -47,7 +47,7 @@ This document provides an overview of the agents or automated processes used in 
     runner from `docker-compose.yml`, so it needs no database secrets. See
     `docs/local-database.md#ci`. The job sets `VERCEL_ENV=preview`, because a
     production build only offers the test sign-in on a preview deployment.
-  - A change that only touches documentation skips the browser tests; see
+  - A pull request that only touches documentation skips the browser tests; see
     `scripts/ci/change-scope.mjs`.
   - Environment variables:
     - `NEXTAUTH_URL`: Base URL for the tests (defaults to `http://localhost:3000`).
