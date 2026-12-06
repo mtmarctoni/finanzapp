@@ -1,85 +1,49 @@
 # Initial Project Context
 
-## Project Overview
+## Purpose
 
-FinanzApp is a personal finance management application designed to help users track their income, expenses, and investments. The platform provides powerful analytics, interactive dashboards, and tools for managing recurring transactions. It aims to simplify financial management for individuals and small businesses.
+FinanzApp is a personal finance app for one person: its owner. There are no
+other users, no team, no launch plan and no community. It exists to fit the
+owner's own daily money habits: logging income, expenses and investments
+quickly, tracking cash in the safebox and crypto holdings, and understanding
+spending through analytics. The interface is in Spanish.
 
-## Tech Stack
+What it does today is listed in [README.md](README.md#what-it-does-today).
 
-### Frontend
+## Stack
 
-- **Next.js 16**: Modern React framework with App Router.
-- **React 19**: For building dynamic user interfaces.
-- **TypeScript**: Ensures type safety and better developer experience.
-- **Tailwind CSS**: Utility-first CSS framework for styling.
-- **Radix UI**: Accessible and customizable UI components.
-- **Chart.js / Recharts**: For data visualization.
+- Next.js 16 with the App Router, React 19, TypeScript
+- Tailwind CSS 4 and Radix UI primitives; Recharts and Chart.js for charts
+- PostgreSQL on Neon, accessed through `@vercel/postgres`; schema and
+  migrations in `db/`
+- NextAuth.js 4: GitHub OAuth, plus a development Credentials provider for
+  local work and Vercel Preview
+- Vercel AI SDK with Groq, OpenRouter or Opencode models (`AI_PROVIDER`)
+- Upstash Redis for rate limiting, with an in-memory fallback
+- Jest for unit tests, Playwright for end-to-end tests
+- pnpm only; never npm or npx
 
-### Backend
+## Deployment
 
-- **Next.js API Routes**: Server-side logic and API endpoints.
-- **PostgreSQL**: Relational database for storing financial data.
-- **NextAuth.js**: Secure authentication system.
+Vercel. `main` is production. Pull requests get private Vercel Preview
+deployments, which are the owner's test environment; they are not public.
+There is no public demo.
 
-### Development Tools
+## Priorities
 
-- **ESLint**: For code quality and consistency.
-- **Prettier**: Code formatting.
-- **Jest**: Unit testing framework.
-- **Playwright**: End-to-end testing.
-- **tsx**: TypeScript execution for scripts.
+- Fit the owner's daily use: fast entry (the quick-add sheet is the primary
+  way to add an entry), sensible defaults, mobile-friendly.
+- Easy to customise: simple code that the owner, or an agent, can change
+  without ceremony.
+- Correct numbers and safe data. Calculations, ledger data and the schema must
+  not break silently.
+- Keep secrets out of the repo; sign-in is limited to `ALLOWED_USERS`.
 
-## Team
+## Constraints
 
-- **Current Team Size**: 1 developers.
-- **Roles**:
-  - Full-Stack Developer: Responsible for both frontend, backend development, CI/CD and everything.
-- **Collaboration Tools**: GitHub and Notion.
-
-## Project State
-
-- **Current Stage**: Early-stage development.
-- **Milestones**:
-  - MVP Launch: Q1 2026.
-  - Beta Testing: Q2 2026.
-  - Full Release: Q3 2026.
-
-## Key Features
-
-- **Transaction Management**: Track income, expenses, and investments.
-- **Recurring Transactions**: Automate recurring financial entries.
-- **Analytics Dashboard**: Visualize financial data with charts and graphs.
-- **Export Capabilities**: Export data to Excel for further analysis.
-- **Responsive Design**: Optimized for desktop and mobile devices.
-- **Secure Authentication**: Protect user data with NextAuth.js.
-
-## Constraints and Priorities
-
-- **Constraints**:
-  - Limited team size may impact development speed.
-  - Dependency on PostgreSQL for database operations.
-  - Ensuring accessibility and performance across devices.
-
-- **Priorities**:
-  - Delivering a stable and functional MVP by Q1 2026.
-  - Ensuring data security and user privacy.
-  - Providing a seamless user experience.
-
-## Future Plans
-
-- **Feature Enhancements**:
-  - Add support for multi-currency transactions.
-  - Introduce budgeting tools and financial goals.
-  - Implement AI-driven financial insights.
-
-- **Scalability**:
-  - Optimize the application for larger user bases.
-  - Explore cloud hosting solutions for better performance.
-
-- **Community Engagement**:
-  - Build a community around FinanzApp for feedback and feature requests.
-  - Open-source certain components to encourage contributions.
-
----
-
-For any questions or further details, please contact the project maintainers.
+- One maintainer. Prefer small, low-maintenance solutions over general ones.
+- Free tiers where possible (Neon, Groq or OpenRouter free models, CoinGecko
+  demo key, Upstash).
+- Every change goes through a feature branch and a pull request with
+  conventional commits; see [AGENTS.md](AGENTS.md).
+- Dependency direction is enforced by `.dependency-cruiser.js`.
