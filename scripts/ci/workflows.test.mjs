@@ -46,6 +46,58 @@ test('quality shares one install while retaining all validation and build comman
   );
 });
 
+const CODE_CHANGED = "steps.scope.outputs.code != 'false'";
+
+test('a documentation-only change skips the code checks and nothing else', () => {
+  const quality = ci.jobs.quality;
+  const steps = quality.steps;
+  const scope = steps.find((step) => step.id === 'scope');
+  assert.equal(
+    scope.run,
+    'node scripts/ci/change-scope.mjs "$BASE_SHA" "$HEAD_SHA"',
+  );
+  assert.equal(scope.if, undefined);
+  assert.equal(
+    scope.env.BASE_SHA,
+    '${{ github.event.pull_request.base.sha || github.event.before }}',
+  );
+  assert.equal(
+    scope.env.HEAD_SHA,
+    '${{ github.event.pull_request.head.sha || github.sha }}',
+  );
+  assert.equal(quality.outputs.code, '${{ steps.scope.outputs.code }}');
+
+  const condition = (command) =>
+    steps.find((step) => step.run === command || step.run?.startsWith(command))
+      .if;
+  // Skipped only on an explicit 'false', so a missing answer runs them.
+  for (const command of [
+    'pnpm test:ci',
+    'pnpm depcruise',
+    'pnpm knip',
+    'pnpm tsc --noEmit',
+    'pnpm lint',
+    'pnpm test',
+    'pnpm build',
+  ]) {
+    assert.equal(condition(command), CODE_CHANGED, command);
+  }
+  // These apply to documentation too and never depend on the scope.
+  for (const command of [
+    'pnpm install --frozen-lockfile',
+    'pnpm format:check',
+    'pnpm audit --audit-level=high',
+  ]) {
+    assert.equal(condition(command), undefined, command);
+  }
+  assert.ok(!condition('pnpm exec commitlint').includes('scope'));
+  assert.equal(
+    steps.find((step) => step.uses?.startsWith('trufflesecurity/trufflehog@'))
+      .if,
+    undefined,
+  );
+});
+
 test('human PR commitlint keeps the full commit range without running on bots or pushes', () => {
   assert.ok(ci.jobs.quality, 'Checks must share the quality job');
   const steps = ci.jobs.quality.steps;
@@ -92,6 +144,22 @@ test('required E2E check evaluates failed prerequisites instead of being silentl
   }
 });
 
+test('required E2E check stays a real job when only documentation changed', () => {
+  const e2e = ci.jobs['e2e-tests'];
+  const skip = "needs.quality.outputs.code == 'false'";
+  const run = "needs.quality.outputs.code != 'false'";
+  // The prerequisite guard comes first and is never conditional.
+  assert.equal(e2e.steps[0].if, undefined);
+  assert.equal(e2e.steps[1].if, skip);
+  // Every later step runs unless the scope is an explicit 'false'.
+  for (const step of e2e.steps.slice(2)) {
+    assert.ok(
+      String(step.if).includes(run),
+      `Unconditional step: ${step.name ?? step.uses}`,
+    );
+  }
+});
+
 test('E2E builds its own local database and reads no secrets', () => {
   const e2e = ci.jobs['e2e-tests'];
   // Runs no longer share a database, so nothing queues them.
@@ -114,31 +182,56 @@ test('E2E builds its own local database and reads no secrets', () => {
   assert.match(compose.services['neon-proxy'].image, /@sha256:[0-9a-f]{64}$/);
 });
 
-test('E2E retains all browsers and runs against a freshly migrated database', () => {
+test('E2E runs against a freshly migrated database', () => {
   const e2e = ci.jobs['e2e-tests'];
   const commands = e2e.steps.map((step) => step.run).filter(Boolean);
-  assert.ok(
-    commands.includes(
-      'pnpm exec playwright install --with-deps chromium firefox webkit',
-    ),
+  assert.ok(!commands.some((command) => command.includes('--allow-remote')));
+  const order = ['pnpm db:start', 'pnpm db:migrate', 'pnpm reset:test'].map(
+    (command) => commands.indexOf(command),
   );
-  const order = [
-    'pnpm db:start',
-    'pnpm db:migrate',
-    'pnpm reset:test',
-    'pnpm test:e2e',
-  ].map((command) => commands.indexOf(command));
-  assert.ok(
-    order.every((index) => index >= 0),
-    String(order),
-  );
+  assert.ok(order.every((index) => index >= 0));
   assert.deepEqual(
     order,
     [...order].sort((x, y) => x - y),
   );
-  assert.ok(!commands.some((command) => command.includes('--allow-remote')));
+});
+
+test('E2E retains all browsers and tests the production build', () => {
+  const e2e = ci.jobs['e2e-tests'];
+  const steps = e2e.steps;
+  const commands = steps.map((step) => step.run).filter(Boolean);
+  // A cache miss installs browsers and system libraries; a hit only the latter.
+  const install = steps.find(
+    (step) =>
+      step.run ===
+      'pnpm exec playwright install --with-deps chromium firefox webkit',
+  );
+  assert.ok(install.if.includes("steps.browsers.outputs.cache-hit != 'true'"));
+  const deps = steps.find(
+    (step) =>
+      step.run === 'pnpm exec playwright install-deps chromium firefox webkit',
+  );
+  assert.ok(deps.if.includes("steps.browsers.outputs.cache-hit == 'true'"));
+  const cache = steps.find((step) => step.id === 'browsers');
+  assert.ok(cache.uses.startsWith('actions/cache@'));
+  assert.ok(cache.with.key.includes('steps.playwright.outputs.version'));
+
+  // Built in this job, after the database is ready and before the tests.
+  assert.ok(
+    commands.indexOf('pnpm reset:test') < commands.indexOf('pnpm build'),
+  );
+  assert.ok(commands.indexOf('pnpm build') < commands.indexOf('pnpm test:e2e'));
+  // The production build only offers the test sign-in on a preview.
+  assert.equal(e2e.env.VERCEL_ENV, 'preview');
+
+  const upload = steps.at(-1);
+  assert.ok(upload.uses.startsWith('actions/upload-artifact@'));
+  assert.ok(upload.if.includes('!cancelled()'));
+  assert.ok(upload.with.path.includes('playwright-report/'));
+  assert.ok(upload.with.path.includes('test-results/'));
   assert.ok(!commands.some((command) => command.includes('db/init.sql')));
   assert.ok(!commands.some((command) => command.includes('apt-get')));
+
   assert.deepEqual(ci.on, {
     push: { branches: ['main'] },
     pull_request: { branches: ['main'] },
