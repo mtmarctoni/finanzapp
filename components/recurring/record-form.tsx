@@ -299,7 +299,8 @@ export function RecordForm({
           <span>
             <span className="block text-[15px] font-medium">Contar pagos</span>
             <span className="block text-[12px] text-faint">
-              Numera cada pago que genera
+              Numera cada entrada con este nombre y el mismo tipo, generada o
+              añadida a mano
             </span>
           </span>
           <Switch
