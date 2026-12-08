@@ -229,4 +229,47 @@ describe('SearchFilter tag filter', () => {
       screen.getByRole('button', { name: 'Quitar filtro de etiqueta' }),
     ).toBeInTheDocument();
   });
+
+  describe('a search typed but not yet submitted', () => {
+    const search = () => useSearchParams as jest.Mock;
+    const box = () =>
+      screen.getByPlaceholderText(PLACEHOLDER) as HTMLInputElement;
+
+    function typeDraft(url: Record<string, string>) {
+      search().mockReturnValue(new URLSearchParams(url));
+      const view = render(<SearchFilter />);
+      fireEvent.change(box(), { target: { value: 'mercadona' } });
+      return view;
+    }
+
+    it.each([
+      ['the page', { tag: 'GSX', page: '2' }],
+      ['the sort', { tag: 'GSX', sortBy: 'cantidad', sortOrder: 'desc' }],
+    ])('stays when %s changes', (_label, next) => {
+      const { rerender } = typeDraft({ tag: 'GSX', page: '1' });
+
+      search().mockReturnValue(new URLSearchParams(next));
+      rerender(<SearchFilter />);
+
+      expect(box().value).toBe('mercadona');
+    });
+
+    it('gives way to a new tag in the URL', () => {
+      const { rerender } = typeDraft({ page: '1' });
+
+      search().mockReturnValue(new URLSearchParams({ tag: 'GSX' }));
+      rerender(<SearchFilter />);
+
+      expect(box().value).toBe('');
+    });
+
+    it('gives way to a new search in the URL', () => {
+      const { rerender } = typeDraft({ page: '1' });
+
+      search().mockReturnValue(new URLSearchParams({ search: 'luz' }));
+      rerender(<SearchFilter />);
+
+      expect(box().value).toBe('luz');
+    });
+  });
 });

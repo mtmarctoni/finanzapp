@@ -46,6 +46,9 @@ const ACCIONES = [
   { value: 'Inversión', label: 'Inversiones' },
 ];
 
+/** The URL parameters this bar sets and shows. */
+const OWNED_PARAMS = ['search', 'accion', 'from', 'to', 'tag'] as const;
+
 const PRESETS = [
   { months: 1, label: 'Este mes' },
   { months: 3, label: '3 meses' },
@@ -159,11 +162,14 @@ export function SearchFilter({
   const tag = searchParams.get('tag') ?? '';
 
   // The URL can change from outside the bar, such as a tag tapped in a
-  // record's sheet: show the filters it now holds.
-  const url = searchParams.toString();
-  const [shownUrl, setShownUrl] = useState(url);
-  if (url !== shownUrl) {
-    setShownUrl(url);
+  // record's sheet: show the filters it now holds. Only the values this bar
+  // owns count, so paging or sorting keeps a search typed but not submitted.
+  const owned = OWNED_PARAMS.map((key) => searchParams.get(key) ?? '').join(
+    '\n',
+  );
+  const [shownOwned, setShownOwned] = useState(owned);
+  if (owned !== shownOwned) {
+    setShownOwned(owned);
     setFilters(initialFilters());
   }
   const [datesOpen, setDatesOpen] = useState(false);
