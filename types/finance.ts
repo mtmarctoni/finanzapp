@@ -12,8 +12,30 @@ export type Entry = {
   detalle1: string | null;
   detalle2: string | null;
   quien: string;
+  /** Free-form labels; empty when the entry has none. */
+  tags: string[];
+  /**
+   * A measured number (km, litres...). Postgres NUMERIC may arrive as a
+   * string. Set exactly when `dato_unidad` is set.
+   */
+  dato_valor: number | string | null;
+  /** Unit of `dato_valor`. */
+  dato_unidad: string | null;
+  /** Payment count, when the entry belongs to a counted recurring record. */
+  pago?: PaymentCount | null;
   created_at: string;
   updated_at: string;
+};
+
+/**
+ * Where an entry sits in a counted recurring record: it is payment `numero`,
+ * `pagado` has been paid up to and including it, and `total` is the plan's
+ * total (null when the plan has no known end).
+ */
+export type PaymentCount = {
+  numero: number;
+  pagado: number;
+  total: number | null;
 };
 
 /**
@@ -68,6 +90,19 @@ export type RecurringRecord = {
    * Payment platform of the recurring record
    */
   plataforma_pago: string;
+  /**
+   * Tags copied onto every entry the record generates
+   */
+  tags: string[];
+  /**
+   * Whether the entries it generates are counted as numbered payments
+   */
+  cuenta_pagos: boolean;
+  /**
+   * Total amount of the plan, null when it has no known end (Postgres
+   * NUMERIC may arrive as a string)
+   */
+  plan_total: number | string | null;
   /**
    * Date of the last generated transaction (null if never generated)
    */
