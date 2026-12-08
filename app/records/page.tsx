@@ -20,6 +20,7 @@ export default async function RecordsPage({
     accion?: string;
     from?: string;
     to?: string;
+    tag?: string;
     page?: string;
     itemsPerPage?: string;
     sortBy?: string;
@@ -31,6 +32,7 @@ export default async function RecordsPage({
     accion = DEFAULT_ACCION_FILTER,
     from = '',
     to = '',
+    tag = '',
     page = '1',
     itemsPerPage = String(ITEMS_PER_PAGE),
     sortBy,
@@ -42,6 +44,7 @@ export default async function RecordsPage({
     accion,
     from,
     to,
+    tag,
     page,
     itemsPerPage,
     ...(sortBy ? { sortBy } : {}),
@@ -52,6 +55,7 @@ export default async function RecordsPage({
   if (search) exportParams.set('search', search);
   if (from) exportParams.set('from', from);
   if (to) exportParams.set('to', to);
+  if (tag) exportParams.set('tag', tag);
   if (accion && accion !== 'todos') exportParams.set('tipo', accion);
 
   return (

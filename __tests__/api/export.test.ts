@@ -1,0 +1,73 @@
+/**
+ * @jest-environment node
+ */
+import { getServerSession } from 'next-auth';
+import * as XLSX from 'xlsx';
+
+import { GET } from '@/app/api/export/route';
+import { exportEntries } from '@/lib/entries/repo';
+
+// Bare automock, auth route not mocked: see __tests__/api/parse-receipt.test.ts.
+jest.mock('next-auth');
+jest.mock('@/lib/entries/repo', () => ({ exportEntries: jest.fn() }));
+
+describe('GET /api/export', () => {
+  beforeEach(() => {
+    (getServerSession as jest.Mock).mockResolvedValue({
+      user: { id: 'user-1' },
+    });
+    (exportEntries as jest.Mock).mockResolvedValue([
+      {
+        id: 'e1',
+        fecha: '2026-12-01T10:00:00.000Z',
+        tipo: 'Coche',
+        accion: 'Gasto',
+        que: 'Gasolina',
+        plataforma_pago: 'Tarjeta',
+        cantidad: 60,
+        detalle1: 'Depósito lleno',
+        detalle2: 'Repsol',
+        quien: '',
+        tags: ['GSX', 'Viaje'],
+        dato_valor: '172.5',
+        dato_unidad: 'km',
+      },
+    ]);
+  });
+
+  it('passes the tag filter through and writes the new columns', async () => {
+    const response = await GET(
+      new Request('http://localhost/api/export?tag=GSX&search=gas'),
+    );
+
+    expect(exportEntries).toHaveBeenCalledWith(
+      { search: 'gas', tipo: '', from: '', to: '', tag: 'GSX' },
+      'user-1',
+    );
+    const workbook = XLSX.read(Buffer.from(await response.arrayBuffer()));
+    const [row] = XLSX.utils.sheet_to_json<Record<string, unknown>>(
+      workbook.Sheets.Finanzas,
+    );
+    expect(Object.keys(row)).toEqual([
+      'Fecha',
+      'Tipo',
+      'Acción',
+      'Qué',
+      'Plataforma pago',
+      'Cantidad',
+      'Nota',
+      'Comercio',
+      'Etiquetas',
+      'Dato',
+      'Unidad',
+      'Quién',
+    ]);
+    expect(row).toMatchObject({
+      Nota: 'Depósito lleno',
+      Comercio: 'Repsol',
+      Etiquetas: 'GSX, Viaje',
+      Dato: 172.5,
+      Unidad: 'km',
+    });
+  });
+});

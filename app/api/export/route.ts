@@ -20,8 +20,12 @@ export async function GET(request: Request) {
     const tipo = searchParams.get('tipo') ?? '';
     const from = searchParams.get('from') ?? '';
     const to = searchParams.get('to') ?? '';
+    const tag = searchParams.get('tag') ?? '';
 
-    const entries = await exportEntries({ search, tipo, from, to }, userId);
+    const entries = await exportEntries(
+      { search, tipo, from, to, tag },
+      userId,
+    );
 
     // Format data for Excel
     const data = entries.map((entry) => ({
@@ -31,8 +35,12 @@ export async function GET(request: Request) {
       Qué: entry.que,
       'Plataforma pago': entry.plataforma_pago,
       Cantidad: entry.cantidad,
-      Detalle1: entry.detalle1 ?? '',
-      Detalle2: entry.detalle2 ?? '',
+      Nota: entry.detalle1 ?? '',
+      Comercio: entry.detalle2 ?? '',
+      Etiquetas: entry.tags.join(', '),
+      // NUMERIC arrives as a string; a number keeps the cell numeric.
+      Dato: entry.dato_valor === null ? '' : Number(entry.dato_valor),
+      Unidad: entry.dato_unidad ?? '',
       // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty-string quien in DB must still fall back to 'Yo' in the export
       Quién: entry.quien || 'Yo',
     }));

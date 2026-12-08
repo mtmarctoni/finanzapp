@@ -276,7 +276,13 @@ export async function findEntries(
 }
 
 export async function exportEntries(
-  filter: { search?: string; tipo?: string; from?: string; to?: string },
+  filter: {
+    search?: string;
+    tipo?: string;
+    from?: string;
+    to?: string;
+    tag?: string;
+  },
   userId: string,
 ): Promise<Entry[]> {
   const { whereStatement, params } = compileFilter(
@@ -285,6 +291,7 @@ export async function exportEntries(
       tipo: filter.tipo ?? '',
       from: filter.from ?? '',
       to: filter.to ?? '',
+      tag: filter.tag ?? '',
     },
     userId,
   );

@@ -66,8 +66,12 @@ describe('FinanceTable', () => {
         que: 'Trabajo',
         plataformaPago: 'Transferencia',
         cantidad: 1000,
-        detalle1: 'Detalle 1',
-        detalle2: 'Detalle 2',
+        detalle1: 'Nómina de enero',
+        detalle2: 'ACME',
+        tags: [],
+        dato_valor: null,
+        dato_unidad: null,
+        pago: null,
         quien: 'Yo',
         createdAt: '2023-01-01',
         updatedAt: '2023-01-01',
@@ -82,6 +86,10 @@ describe('FinanceTable', () => {
         cantidad: 50,
         detalle1: null,
         detalle2: null,
+        tags: [],
+        dato_valor: 3,
+        dato_unidad: 'kg',
+        pago: { numero: 12, pagado: 600, total: 1200 },
         quien: 'Yo',
         createdAt: '2023-01-02',
         updatedAt: '2023-01-02',
@@ -114,8 +122,8 @@ describe('FinanceTable', () => {
     expect(screen.getByText('Qué')).toBeInTheDocument();
     expect(screen.getByText('Plataforma pago')).toBeInTheDocument();
     expect(screen.getByText('Cantidad')).toBeInTheDocument();
-    expect(screen.getByText('Detalle 1')).toBeInTheDocument();
-    expect(screen.getByText('Detalle 2')).toBeInTheDocument();
+    expect(screen.getByText('Nota')).toBeInTheDocument();
+    expect(screen.getByText('Comercio')).toBeInTheDocument();
     expect(screen.getByText('Quién')).toBeInTheDocument();
     expect(screen.getByText('Acciones')).toBeInTheDocument();
 
@@ -124,6 +132,26 @@ describe('FinanceTable', () => {
       expect(screen.getByText('Salario')).toBeInTheDocument();
       expect(screen.getByText('Compra')).toBeInTheDocument();
     });
+  });
+
+  it('shows the dato and the payment number in the Nota cell', async () => {
+    render(<FinanceTable />);
+
+    expect(await screen.findByText('Nómina de enero')).toBeInTheDocument();
+    expect(screen.getByText('3 kg · Pago 12')).toBeInTheDocument();
+  });
+
+  it('counts a tag as a filter when the list is empty', async () => {
+    (getFinanceEntries as jest.Mock).mockResolvedValue({
+      data: [],
+      totalItems: 0,
+      totalPages: 0,
+      currentPage: 1,
+    });
+
+    render(<FinanceTable searchParams={{ tag: 'GSX' }} />);
+
+    expect(await screen.findByText('Sin resultados')).toBeInTheDocument();
   });
 
   it('handles empty entries', async () => {
@@ -172,6 +200,7 @@ describe('FinanceTable', () => {
       accion: 'Ingreso',
       from: '2023-01-01',
       to: '2023-01-31',
+      tag: 'GSX',
       page: '2',
     };
 
@@ -188,6 +217,7 @@ describe('FinanceTable', () => {
       accion: 'Ingreso',
       from: '2023-01-01',
       to: '2023-01-31',
+      tag: 'GSX',
       page: 2,
       itemsPerPage: 100,
       sortBy: 'fecha',
@@ -302,9 +332,7 @@ describe('FinanceTable', () => {
 
       fireEvent.click(await screen.findByRole('button', { name: /Trabajo/ }));
       expect(await screen.findByRole('dialog')).toBeInTheDocument();
-      expect(
-        screen.getByText('Detalle 1', { selector: 'dt' }),
-      ).toBeInTheDocument();
+      expect(screen.getByText('Nota', { selector: 'dt' })).toBeInTheDocument();
 
       fireEvent.click(screen.getByRole('button', { name: 'Eliminar' }));
       expect(deleteEntry).not.toHaveBeenCalled();

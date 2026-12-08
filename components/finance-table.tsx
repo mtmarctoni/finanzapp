@@ -42,6 +42,7 @@ import {
 import { useToast } from '@/hooks/use-toast';
 import { deleteEntry, deleteManyEntries } from '@/lib/actions';
 import { duplicateEntry, getFinanceEntries } from '@/lib/data';
+import { formatDato } from '@/lib/entries/dato';
 import { cn, formatCurrency, shouldSplitTransaction } from '@/lib/utils';
 import { type PaginatedEntriesResponse } from '@/types/api';
 import type { Entry } from '@/types/finance';
@@ -60,6 +61,7 @@ type SearchParams = {
   accion?: string;
   from?: string;
   to?: string;
+  tag?: string;
   page?: string;
   itemsPerPage?: string;
   sortBy?: string;
@@ -111,6 +113,7 @@ export default function FinanceTable({
     searchParams?.accion || DEFAULT_ACCION_FILTER;
   const from = searchParams?.from ?? '';
   const to = searchParams?.to ?? '';
+  const tag = searchParams?.tag ?? '';
   const currentPage = Number(searchParams?.page) || 1;
   const itemsPerPage = Number(searchParams?.itemsPerPage) || ITEMS_PER_PAGE;
   const [sortBy, setSortBy] = useState<SortField>(
@@ -120,7 +123,7 @@ export default function FinanceTable({
     (searchParams?.sortOrder as 'asc' | 'desc' | undefined) ??
       DEFAULT_SORT_ORDER,
   );
-  const filtered = Boolean(search || from || to || accion !== 'todos');
+  const filtered = Boolean(search || from || to || tag || accion !== 'todos');
 
   const fetchEntries = useCallback(
     async () =>
@@ -130,13 +133,24 @@ export default function FinanceTable({
           accion,
           from,
           to,
+          tag,
           page: currentPage,
           itemsPerPage,
           sortBy,
           sortOrder,
         })) as PaginatedEntriesResponse,
       ),
-    [search, accion, from, to, currentPage, itemsPerPage, sortBy, sortOrder],
+    [
+      search,
+      accion,
+      from,
+      to,
+      tag,
+      currentPage,
+      itemsPerPage,
+      sortBy,
+      sortOrder,
+    ],
   );
 
   useEffect(() => {
@@ -390,11 +404,9 @@ export default function FinanceTable({
                     className="hidden xl:table-cell"
                     {...sortProps}
                   />
+                  <PlainHead className="hidden 2xl:table-cell">Nota</PlainHead>
                   <PlainHead className="hidden 2xl:table-cell">
-                    Detalle 1
-                  </PlainHead>
-                  <PlainHead className="hidden 2xl:table-cell">
-                    Detalle 2
+                    Comercio
                   </PlainHead>
                   <SortHead
                     field="fecha"
@@ -556,6 +568,12 @@ function DesktopRow({
     entry.detalle1,
     entry.accion,
   );
+  const noteExtras = [
+    formatDato(entry.dato_valor, entry.dato_unidad),
+    entry.pago && `Pago ${entry.pago.numero}`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   return (
     <tr
@@ -607,6 +625,12 @@ function DesktopRow({
       </td>
       <td className="hidden max-w-[160px] truncate px-3 text-faint 2xl:table-cell">
         {entry.detalle1}
+        {noteExtras && (
+          <span className="num text-subtle">
+            {entry.detalle1 && ' · '}
+            {noteExtras}
+          </span>
+        )}
       </td>
       <td className="hidden max-w-[160px] truncate px-3 text-faint 2xl:table-cell">
         {entry.detalle2}

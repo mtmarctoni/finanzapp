@@ -2,6 +2,7 @@
 
 import { CategoryTile } from '@/components/quick-add/category-icon';
 import { useNow } from '@/hooks/use-now';
+import { formatDato } from '@/lib/entries/dato';
 import type { Entry } from '@/types/finance';
 
 import { RecordAmount } from './record-amount';
@@ -23,7 +24,12 @@ function RecordRow({
   meta: string | null;
   onOpen: (entry: Entry) => void;
 }) {
-  const subtitle = [entry.tipo, entry.plataforma_pago]
+  const subtitle = [
+    entry.tipo,
+    entry.plataforma_pago,
+    entry.pago && `Pago ${entry.pago.numero}`,
+    formatDato(entry.dato_valor, entry.dato_unidad),
+  ]
     .filter(Boolean)
     .join(' · ');
   return (

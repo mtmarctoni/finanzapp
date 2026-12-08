@@ -1,5 +1,6 @@
 import {
   deleteEntriesByIds,
+  exportEntries,
   findEntries,
   insertEntry,
   listUserTags,
@@ -337,5 +338,27 @@ describe('updateEntryById', () => {
     expect(sql).toContain('dato_valor');
     expect(sql).toContain('dato_unidad');
     expect(params).toContainEqual([]);
+  });
+});
+
+describe('exportEntries', () => {
+  let query: jest.Mock;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    query = jest.fn().mockResolvedValue({ rows: [] });
+    mockWithClient.mockImplementation(
+      async (callback: (client: { query: typeof query }) => unknown) =>
+        callback({ query }),
+    );
+  });
+
+  it('exports only the entries carrying the tag, bound as a parameter', async () => {
+    await exportEntries({ tag: 'Prueba & co' }, 'user-1');
+
+    const [sql, params] = query.mock.calls[0] as [string, unknown[]];
+    expect(sql).toContain('tags @> ARRAY[$1]::text[]');
+    expect(sql).not.toContain('Prueba');
+    expect(params).toEqual(['Prueba & co', 'user-1']);
   });
 });
