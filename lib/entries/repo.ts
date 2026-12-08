@@ -3,8 +3,10 @@ import { v4 as uuidv4 } from 'uuid';
 import { PENDING_ORIGEN_PATTERN } from '@/lib/captures/origen';
 import { withClient, withPool, type Queryable } from '@/lib/db';
 import { parseDato } from '@/lib/entries/dato';
+import { withPaymentCounts } from '@/lib/entries/payments';
 import { normalizeTags } from '@/lib/entries/tags';
 import { escapeLikePattern } from '@/lib/utils';
+import type { PaymentCount } from '@/types/finance';
 
 /**
  * Database access for the `finance_entries` table.
@@ -55,6 +57,8 @@ export interface Entry {
   /** Postgres NUMERIC arrives as a string. */
   dato_valor: number | string | null;
   dato_unidad: string | null;
+  /** Payment count, when the entry belongs to a counted recurring record. */
+  pago?: PaymentCount | null;
 }
 
 export interface PaginatedEntries {
@@ -260,7 +264,11 @@ export async function findEntries(
     );
 
     return {
-      entries: entriesResult.rows as Entry[],
+      entries: await withPaymentCounts(
+        entriesResult.rows as Entry[],
+        userId,
+        pool,
+      ),
       total,
       totalPages: Math.ceil((total || 0) / itemsPerPage),
     };

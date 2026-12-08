@@ -20,6 +20,7 @@ import { NextRequest } from 'next/server';
 import { getServerSession } from 'next-auth';
 
 import { POST as duplicate } from '@/app/api/entries/[id]/duplicate/route';
+import { GET as getEntry } from '@/app/api/entries/[id]/route';
 import { withClient } from '@/lib/db';
 import { isLocalConnectionString } from '@/lib/db-host.mjs';
 import { configureLocalDatabase } from '@/lib/db-local';
@@ -52,6 +53,7 @@ const sessionMock = getServerSession as jest.MockedFunction<
 >;
 
 const USER = `entry-fields-it-${randomUUID()}`;
+const OTHER_USER = `entry-fields-it-${randomUUID()}`;
 
 const BASE: EntryInput = {
   fecha: '2026-12-08T10:00:00.000Z',
@@ -81,10 +83,54 @@ async function stored(id: string): Promise<StoredFields> {
 
 async function cleanUp() {
   await withClient(async (client) => {
-    await client.query('DELETE FROM finance_entries WHERE user_id = $1', [
-      USER,
-    ]);
+    await client.query(
+      'DELETE FROM finance_entries WHERE user_id = ANY($1::text[])',
+      [[USER, OTHER_USER]],
+    );
+    await client.query(
+      'DELETE FROM recurring_records WHERE user_id = ANY($1::text[])',
+      [[USER, OTHER_USER]],
+    );
   });
+}
+
+async function insertRecord(
+  name: string,
+  options: {
+    accion?: string;
+    cuentaPagos?: boolean;
+    planTotal?: number | null;
+    userId?: string;
+  } = {},
+): Promise<void> {
+  await withClient(async (client) => {
+    await client.query(
+      `INSERT INTO recurring_records (
+         name, amount, frequency, accion, user_id, cuenta_pagos, plan_total
+       ) VALUES ($1, 17.7, 'monthly', $2, $3, $4, $5::numeric)`,
+      [
+        name,
+        options.accion ?? 'Gasto',
+        options.userId ?? USER,
+        options.cuentaPagos ?? true,
+        options.planTotal ?? null,
+      ],
+    );
+  });
+}
+
+/** The 5th of the given month of 2026. */
+function monthly(month: number): string {
+  return `2026-${String(month).padStart(2, '0')}-05T10:00:00.000Z`;
+}
+
+/** Every entry of a Qué, oldest first, with its payment count. */
+async function countedEntries(que: string) {
+  const result = await findEntries(
+    { que, page: 1, itemsPerPage: 50, sortBy: 'fecha', sortOrder: 'asc' },
+    USER,
+  );
+  return result.entries;
 }
 
 describeDb('entry tags and dato on a real database', () => {
@@ -185,6 +231,125 @@ describeDb('entry tags and dato on a real database', () => {
       tags: ['GSX', 'Viaje'],
       dato_valor: '365.573',
       dato_unidad: 'kWh',
+    });
+  });
+
+  describe('counted payments', () => {
+    const ROBOT: EntryInput = {
+      ...BASE,
+      tipo: 'Hogar',
+      que: 'Robot de cocina',
+      plataforma_pago: 'Joyntlanda',
+      cantidad: 17.7,
+    };
+
+    it('numbers each payment and adds the whole shared payment', async () => {
+      await insertRecord(ROBOT.que, { planTotal: 1750 });
+      for (let month = 1; month <= 12; month++) {
+        await insertEntry({ ...ROBOT, fecha: monthly(month) }, USER);
+      }
+
+      const entries = await countedEntries(ROBOT.que);
+
+      expect(entries).toHaveLength(12);
+      expect(entries[0].pago).toEqual({ numero: 1, pagado: 35.4, total: 1750 });
+      expect(entries[11].pago).toEqual({
+        numero: 12,
+        pagado: 424.8,
+        total: 1750,
+      });
+    });
+
+    it('neither numbers nor adds an Ingreso with the same Qué', async () => {
+      const que = 'Hipoteca';
+      await insertRecord(que, { planTotal: 1750 });
+      await insertEntry({ ...ROBOT, que, fecha: monthly(1) }, USER);
+      const ingreso = await insertEntry(
+        { ...ROBOT, que, accion: 'Ingreso', fecha: monthly(2) },
+        USER,
+      );
+      await insertEntry({ ...ROBOT, que, fecha: monthly(3) }, USER);
+
+      const entries = await countedEntries(que);
+
+      expect(entries.map((entry) => entry.pago)).toEqual([
+        { numero: 1, pagado: 35.4, total: 1750 },
+        null,
+        { numero: 2, pagado: 70.8, total: 1750 },
+      ]);
+      expect(entries[1].id).toBe(ingreso);
+    });
+
+    it('gives two entries on the same day numbers 1 and 2', async () => {
+      const que = 'Gimnasio';
+      await insertRecord(que);
+      await insertEntry({ ...ROBOT, que, fecha: monthly(1) }, USER);
+      await insertEntry({ ...ROBOT, que, fecha: monthly(1) }, USER);
+
+      const entries = await countedEntries(que);
+
+      expect(entries.map((entry) => entry.pago?.numero ?? 0).sort()).toEqual([
+        1, 2,
+      ]);
+      expect(entries.map((entry) => entry.pago?.total)).toEqual([null, null]);
+    });
+
+    it('keeps one counter when two counting records share a name', async () => {
+      const que = 'Seguro';
+      await insertRecord(que, { planTotal: 1000 });
+      await insertRecord(que, { planTotal: 1750 });
+      for (let month = 1; month <= 3; month++) {
+        await insertEntry({ ...ROBOT, que, fecha: monthly(month) }, USER);
+      }
+
+      const entries = await countedEntries(que);
+
+      expect(entries.map((entry) => entry.pago)).toEqual([
+        { numero: 1, pagado: 35.4, total: 1750 },
+        { numero: 2, pagado: 70.8, total: 1750 },
+        { numero: 3, pagado: 106.2, total: 1750 },
+      ]);
+    });
+
+    it('does not count when the record does not count payments', async () => {
+      const que = 'Netflix';
+      await insertRecord(que, { cuentaPagos: false, planTotal: 1750 });
+      await insertEntry({ ...ROBOT, que, fecha: monthly(1) }, USER);
+
+      const entries = await countedEntries(que);
+
+      expect(entries).toHaveLength(1);
+      expect(entries[0].pago).toBeNull();
+    });
+
+    it("does not count another user's entries", async () => {
+      const que = 'Coche';
+      await insertRecord(que, { planTotal: 1750 });
+      await insertRecord(que, { planTotal: 1750, userId: OTHER_USER });
+      await insertEntry({ ...ROBOT, que, fecha: monthly(1) }, OTHER_USER);
+      await insertEntry({ ...ROBOT, que, fecha: monthly(2) }, USER);
+
+      const entries = await countedEntries(que);
+
+      expect(entries).toHaveLength(1);
+      expect(entries[0].pago).toEqual({ numero: 1, pagado: 35.4, total: 1750 });
+    });
+
+    it('attaches the payment count to a single entry', async () => {
+      sessionMock.mockResolvedValue({ user: { id: USER } } as never);
+      const que = 'Placas solares';
+      await insertRecord(que, { planTotal: 1750 });
+      await insertEntry({ ...ROBOT, que, fecha: monthly(1) }, USER);
+      const id = await insertEntry({ ...ROBOT, que, fecha: monthly(2) }, USER);
+
+      const response = await getEntry(
+        new NextRequest(`http://localhost/api/entries/${id}`),
+        { params: Promise.resolve({ id }) },
+      );
+      const entry = (await response.json()) as { pago: unknown };
+
+      expect(response.status).toBe(200);
+      expect(entry.pago).toEqual({ numero: 2, pagado: 70.8, total: 1750 });
     });
   });
 });

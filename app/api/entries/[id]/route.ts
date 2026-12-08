@@ -3,6 +3,7 @@ import { type NextRequest, NextResponse } from 'next/server';
 
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';
 import { getPool } from '@/lib/db';
+import { withPaymentCounts } from '@/lib/entries/payments';
 
 export async function GET(
   _request: NextRequest,
@@ -37,7 +38,12 @@ export async function GET(
       return NextResponse.json({ error: 'Entry not found' }, { status: 404 });
     }
 
-    return NextResponse.json(rows[0]);
+    const [entry] = await withPaymentCounts(
+      rows as { id: string }[],
+      userId,
+      pool,
+    );
+    return NextResponse.json(entry);
   } catch (error) {
     console.error('Database Error:', error);
     return NextResponse.json(
