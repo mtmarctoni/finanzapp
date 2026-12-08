@@ -151,6 +151,25 @@ describe('FinanceForm merchant field', () => {
     const saved = await update();
     expect(saved.detalle2).toBe('Repsol');
   });
+
+  it('blocks the save of a merchant over 255 characters', async () => {
+    await renderForm(<FinanceForm entry={entry()} />);
+    choose('Seleccionar comercio...', 'm'.repeat(256));
+    fireEvent.click(screen.getByRole('button', { name: 'Actualizar' }));
+    expect(
+      await screen.findByText(
+        'El comercio no puede superar los 255 caracteres',
+      ),
+    ).toBeInTheDocument();
+    expect(updateMock).not.toHaveBeenCalled();
+  });
+
+  it('saves a merchant of exactly 255 characters', async () => {
+    await renderForm(<FinanceForm entry={entry()} />);
+    choose('Seleccionar comercio...', 'm'.repeat(255));
+    const saved = await update();
+    expect(saved.detalle2).toBe('m'.repeat(255));
+  });
 });
 
 describe('FinanceForm tags', () => {

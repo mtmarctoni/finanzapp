@@ -72,7 +72,12 @@ const formSchema = z
       .number()
       .min(0.01, { message: 'La cantidad debe ser mayor a 0' }),
     detalle1: z.string().optional(),
-    detalle2: z.string().optional(),
+    detalle2: z
+      .string()
+      .max(255, {
+        message: 'El comercio no puede superar los 255 caracteres',
+      })
+      .optional(),
     quien: z.string().min(1, { message: 'El pagador es requerido' }),
     tags: z.array(z.string()),
     /** The dato as typed: a comma or a dot decimal, read by `parseDato`. */
