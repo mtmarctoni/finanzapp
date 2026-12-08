@@ -61,7 +61,9 @@ const rateLimitMock = checkRateLimit as jest.MockedFunction<
 const raceMock = raceFreeProviders as jest.MockedFunction<
   typeof raceFreeProviders
 >;
+// oxlint-disable-next-line typescript/no-deprecated -- mocks the call the code still makes
 const generateMock = generateObject as jest.MockedFunction<
+  // oxlint-disable-next-line typescript/no-deprecated
   typeof generateObject
 >;
 const exactMock = findEntryByContentHash as jest.MockedFunction<

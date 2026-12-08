@@ -23,8 +23,7 @@ export const CreateSafeboxMovementSchema = z
   .object({
     movementType: z.enum(['opening', 'deposit', 'withdrawal', 'adjustment']),
     amount: z
-      .number()
-      .finite('amount must be a finite number')
+      .number({ error: 'amount must be a finite number' })
       .refine(hasCentPrecision, 'amount must have at most 2 decimals')
       .transform(roundToCents),
     note: z
@@ -33,9 +32,9 @@ export const CreateSafeboxMovementSchema = z
       .max(255, 'note must be at most 255 characters')
       .optional()
       .nullable(),
-    movementDate: z
-      .string()
-      .datetime({ message: 'movementDate must be a valid ISO 8601 datetime' }),
+    movementDate: z.iso.datetime({
+      error: 'movementDate must be a valid ISO 8601 datetime',
+    }),
   })
   .superRefine((data, ctx) => {
     if (data.movementType === 'adjustment') {

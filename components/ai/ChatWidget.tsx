@@ -190,7 +190,7 @@ export function ChatWidget() {
 
   if (!mounted || sessionStatus !== 'authenticated') return null;
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     const input = inputRef.current;
     if (!input) return;

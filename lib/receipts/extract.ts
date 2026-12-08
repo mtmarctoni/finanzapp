@@ -345,6 +345,7 @@ export async function readPaymentImage(
 
   const race = await raceFreeProviders(
     async (model) => {
+      // oxlint-disable-next-line typescript/no-deprecated -- generateText with Output.object needs testing against the free providers first
       const result = await generateObject({
         model,
         schema: paymentFactsSchema,
