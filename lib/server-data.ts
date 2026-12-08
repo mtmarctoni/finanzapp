@@ -232,7 +232,7 @@ export async function getEntryById(
 
     const result = await pool.query(
       `SELECT id, fecha, accion, tipo, que, plataforma_pago, cantidad,
-              detalle1, detalle2, quien
+              detalle1, detalle2, quien, tags, dato_valor, dato_unidad
          FROM finance_entries
         WHERE id = $1${userScope}
         LIMIT 1`,

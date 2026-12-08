@@ -1,7 +1,11 @@
 import { type Session } from 'next-auth';
 
 import { getPool } from '@/lib/db';
-import { getFormOptions, getSummaryStats } from '@/lib/server-data';
+import {
+  getEntryById,
+  getFormOptions,
+  getSummaryStats,
+} from '@/lib/server-data';
 
 jest.mock('@/lib/db', () => ({
   getPool: jest.fn(() => ({
@@ -80,5 +84,26 @@ describe('getFormOptions', () => {
     for (const [, params] of query.mock.calls as [string, unknown[]][]) {
       expect(params).toEqual(['user-1']);
     }
+  });
+});
+
+describe('getEntryById', () => {
+  it('loads the tags and the dato the edit form saves back', async () => {
+    const session = { user: { id: 'user-1' } } as unknown as Session;
+    const query = jest.fn(async () => ({
+      rows: [
+        { id: 'e-1', tags: ['GSX'], dato_valor: '172', dato_unidad: 'km' },
+      ],
+    }));
+    jest
+      .mocked(getPool)
+      .mockReturnValue({ query } as unknown as ReturnType<typeof getPool>);
+
+    await getEntryById('e-1', session);
+
+    const sql = (query.mock.calls[0] as unknown as [string])[0];
+    expect(sql).toMatch(/\btags\b/);
+    expect(sql).toMatch(/\bdato_valor\b/);
+    expect(sql).toMatch(/\bdato_unidad\b/);
   });
 });

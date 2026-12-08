@@ -1,0 +1,374 @@
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import type { ReactElement } from 'react';
+
+import { FinanceForm } from '@/components/finance-form';
+import { createEntry, updateEntry } from '@/lib/actions';
+import type { Entry } from '@/lib/definitions';
+
+jest.mock('next/navigation', () => ({
+  useRouter: () => ({ push: jest.fn(), refresh: jest.fn(), back: jest.fn() }),
+}));
+jest.mock('next-auth/react', () => ({
+  useSession: () => ({ data: { user: { id: 'u-1' } } }),
+}));
+jest.mock('@/lib/actions', () => ({
+  createEntry: jest.fn(),
+  updateEntry: jest.fn(),
+}));
+jest.mock('@/hooks/use-pending-captures', () => ({
+  refreshPendingCaptures: jest.fn(async () => {}),
+}));
+// A plain text box per combobox, labelled by its placeholder.
+jest.mock('@/components/ui/combobox', () => ({
+  Combobox: ({
+    value,
+    onChange,
+    placeholder,
+  }: {
+    value: string;
+    onChange: (value: string) => void;
+    placeholder?: string;
+  }) => (
+    <input
+      aria-label={placeholder}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+    />
+  ),
+}));
+
+const createMock = createEntry as jest.MockedFunction<typeof createEntry>;
+const updateMock = updateEntry as jest.MockedFunction<typeof updateEntry>;
+
+const OPTIONS = {
+  tipo: ['Transporte', 'Casa'],
+  que: ['Gasolina', 'Luz', 'Mercadona'],
+  plataforma_pago: ['BBVA'],
+  quien: ['Yo'],
+  comercio: ['Repsol'],
+  tags: ['GSX', 'Viaje'],
+  dato_unidad: ['km', 'kWh'],
+  hints: {
+    tipoAccion: {},
+    byQue: {
+      gasolina: {
+        tipo: 'Transporte',
+        plataforma_pago: 'BBVA',
+        dato_unidad: 'km',
+      },
+      luz: { tipo: 'Casa', plataforma_pago: 'BBVA', dato_unidad: 'kWh' },
+      mercadona: { tipo: 'Casa', plataforma_pago: 'BBVA', dato_unidad: null },
+    },
+  },
+};
+
+function respondWith(body: unknown) {
+  global.fetch = jest.fn(async () => ({
+    ok: true,
+    json: async () => body,
+  })) as never;
+}
+
+beforeEach(() => {
+  createMock.mockReset();
+  updateMock.mockReset();
+  respondWith(OPTIONS);
+});
+
+function entry(overrides: Partial<Entry> = {}): Entry {
+  return {
+    id: 'e-1',
+    fecha: '2026-12-06T13:32:00.000Z',
+    tipo: 'Casa',
+    accion: 'Gasto',
+    que: 'Mercadona',
+    plataforma_pago: 'BBVA',
+    cantidad: 40,
+    detalle1: '',
+    detalle2: '',
+    quien: 'Yo',
+    tags: [],
+    dato_valor: null,
+    dato_unidad: null,
+    ...overrides,
+  } as Entry;
+}
+
+const valueInput = () => screen.queryByLabelText('Dato') as HTMLInputElement;
+const unitInput = () => screen.queryByLabelText('Unidad') as HTMLInputElement;
+/** Renders and lets the options request settle. */
+async function renderForm(ui: ReactElement) {
+  render(ui);
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
+
+function choose(label: string, value: string) {
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+}
+
+/** Fills the required fields of a new entry. */
+function fillNewEntry(que = 'Gasolina') {
+  fireEvent.change(screen.getByLabelText('Cantidad'), {
+    target: { value: '30' },
+  });
+  fireEvent.click(screen.getByRole('radio', { name: 'Gasto' }));
+  choose('Seleccionar qué...', que);
+  choose('Seleccionar categoría...', 'Transporte');
+  choose('Seleccionar plataforma...', 'BBVA');
+}
+
+async function create() {
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+  await waitFor(() => expect(createMock).toHaveBeenCalled());
+  return createMock.mock.calls[0][0];
+}
+
+async function update() {
+  fireEvent.click(screen.getByRole('button', { name: 'Actualizar' }));
+  await waitFor(() => expect(updateMock).toHaveBeenCalled());
+  return updateMock.mock.calls[0][1];
+}
+
+describe('FinanceForm merchant field', () => {
+  it('labels detalle2 "Comercio", not "Nota 2"', async () => {
+    await renderForm(<FinanceForm />);
+    expect(screen.getByText('Comercio')).toBeInTheDocument();
+    expect(screen.queryByText('Nota 2')).not.toBeInTheDocument();
+    expect(screen.getByText('Nota')).toBeInTheDocument();
+  });
+
+  it('saves the merchant as detalle2', async () => {
+    await renderForm(<FinanceForm entry={entry()} />);
+    choose('Seleccionar comercio...', 'Repsol');
+    const saved = await update();
+    expect(saved.detalle2).toBe('Repsol');
+  });
+});
+
+describe('FinanceForm tags', () => {
+  it('shows the stored tags and saves them back', async () => {
+    await renderForm(<FinanceForm entry={entry({ tags: ['GSX'] })} />);
+    expect(screen.getByText('GSX')).toBeInTheDocument();
+    const saved = await update();
+    expect(saved.tags).toEqual(['GSX']);
+  });
+
+  it('saves an empty list for a new entry without tags', async () => {
+    await renderForm(<FinanceForm />);
+    fillNewEntry('Mercadona');
+    const saved = await create();
+    expect(saved.tags).toEqual([]);
+  });
+});
+
+describe('FinanceForm dato', () => {
+  it('shows no dato inputs on an ordinary new entry', async () => {
+    await renderForm(<FinanceForm />);
+    expect(valueInput()).toBeNull();
+    expect(unitInput()).toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'Añadir dato' }),
+    ).toBeInTheDocument();
+  });
+
+  it('reveals the dato with the unit the Qué was last saved with', async () => {
+    await renderForm(<FinanceForm />);
+    choose('Seleccionar qué...', 'Gasolina');
+    await waitFor(() => expect(unitInput()).not.toBeNull());
+    expect(unitInput().value).toBe('km');
+    expect(valueInput().value).toBe('');
+  });
+
+  it('saves a typed value with the unit', async () => {
+    await renderForm(<FinanceForm />);
+    fillNewEntry('Gasolina');
+    await waitFor(() => expect(valueInput()).not.toBeNull());
+    fireEvent.change(valueInput(), { target: { value: '172' } });
+    const saved = await create();
+    expect(saved).toMatchObject({ dato_valor: 172, dato_unidad: 'km' });
+  });
+
+  it('sends both dato fields as null when the dato is hidden', async () => {
+    await renderForm(<FinanceForm />);
+    fillNewEntry('Mercadona');
+    const saved = await create();
+    expect(saved).toHaveProperty('dato_valor', null);
+    expect(saved).toHaveProperty('dato_unidad', null);
+  });
+
+  it('sends null when the hint revealed the dato but no value was typed', async () => {
+    await renderForm(<FinanceForm />);
+    fillNewEntry('Gasolina');
+    await waitFor(() => expect(unitInput()).not.toBeNull());
+    const saved = await create();
+    expect(saved).toHaveProperty('dato_valor', null);
+    expect(saved).toHaveProperty('dato_unidad', null);
+  });
+
+  it('opens on a tap of "Añadir dato"', async () => {
+    await renderForm(<FinanceForm />);
+    fireEvent.click(screen.getByRole('button', { name: 'Añadir dato' }));
+    expect(valueInput()).not.toBeNull();
+    expect(unitInput()).not.toBeNull();
+  });
+
+  it('clears both parts when hidden again', async () => {
+    await renderForm(
+      <FinanceForm entry={entry({ dato_valor: '172', dato_unidad: 'km' })} />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar dato' }));
+    expect(valueInput()).toBeNull();
+    const saved = await update();
+    expect(saved).toHaveProperty('dato_valor', null);
+    expect(saved).toHaveProperty('dato_unidad', null);
+  });
+
+  describe('editing an entry with a dato', () => {
+    it('fills the value from the stored number with a comma decimal', async () => {
+      await renderForm(
+        <FinanceForm
+          entry={entry({ dato_valor: '365.573', dato_unidad: 'kWh' })}
+        />,
+      );
+      expect(valueInput().value).toBe('365,573');
+      expect(unitInput().value).toBe('kWh');
+    });
+
+    it('never groups thousands in the value it fills', async () => {
+      await renderForm(
+        <FinanceForm entry={entry({ dato_valor: 12345, dato_unidad: 'km' })} />,
+      );
+      expect(valueInput().value).toBe('12345');
+    });
+
+    it('saves the unchanged dato back as it was', async () => {
+      await renderForm(
+        <FinanceForm
+          entry={entry({ dato_valor: '365.573', dato_unidad: 'kWh' })}
+        />,
+      );
+      const saved = await update();
+      expect(saved).toMatchObject({ dato_valor: 365.573, dato_unidad: 'kWh' });
+    });
+  });
+
+  it('always sends both dato fields in an edit', async () => {
+    await renderForm(<FinanceForm entry={entry()} />);
+    const saved = await update();
+    expect(saved).toHaveProperty('dato_valor', null);
+    expect(saved).toHaveProperty('dato_unidad', null);
+    expect(saved).toHaveProperty('tags', []);
+  });
+
+  it('shows how the value was read', async () => {
+    await renderForm(<FinanceForm />);
+    fireEvent.click(screen.getByRole('button', { name: 'Añadir dato' }));
+    fireEvent.change(valueInput(), { target: { value: '1.047' } });
+    choose('Unidad', 'kWh');
+    expect(screen.getByText('= 1,047 kWh')).toBeInTheDocument();
+  });
+
+  it('blocks the save of a value that is not a number', async () => {
+    await renderForm(
+      <FinanceForm entry={entry({ dato_valor: '172', dato_unidad: 'km' })} />,
+    );
+    fireEvent.change(valueInput(), { target: { value: '1.047,5' } });
+    expect(screen.getByText('Número no válido')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Actualizar' }));
+    await waitFor(() =>
+      expect(valueInput()).toHaveAttribute('aria-invalid', 'true'),
+    );
+    expect(updateMock).not.toHaveBeenCalled();
+    expect(screen.getAllByText('Número no válido')).toHaveLength(1);
+  });
+
+  it('blocks the save of a unit over the limit with its message', async () => {
+    await renderForm(
+      <FinanceForm entry={entry({ dato_valor: '172', dato_unidad: 'km' })} />,
+    );
+    choose('Unidad', 'u'.repeat(33));
+    expect(screen.getByText('Unidad demasiado larga')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Actualizar' }));
+    await waitFor(() =>
+      expect(valueInput()).toHaveAttribute('aria-invalid', 'true'),
+    );
+    expect(updateMock).not.toHaveBeenCalled();
+  });
+
+  it('blocks the save of a value without a unit', async () => {
+    await renderForm(
+      <FinanceForm entry={entry({ dato_valor: '172', dato_unidad: 'km' })} />,
+    );
+    choose('Unidad', '');
+    fireEvent.click(screen.getByRole('button', { name: 'Actualizar' }));
+    expect(await screen.findByText('Falta la unidad')).toBeInTheDocument();
+    expect(updateMock).not.toHaveBeenCalled();
+  });
+
+  describe('changing the Qué', () => {
+    it('follows the new hint while no value is typed', async () => {
+      await renderForm(<FinanceForm />);
+      choose('Seleccionar qué...', 'Gasolina');
+      await waitFor(() => expect(unitInput()).toHaveValue('km'));
+      choose('Seleccionar qué...', 'Luz');
+      await waitFor(() => expect(unitInput()).toHaveValue('kWh'));
+      choose('Seleccionar qué...', 'Mercadona');
+      await waitFor(() => expect(unitInput()).toBeNull());
+    });
+
+    it('keeps a typed value and its unit', async () => {
+      await renderForm(<FinanceForm />);
+      choose('Seleccionar qué...', 'Gasolina');
+      await waitFor(() => expect(unitInput()).toHaveValue('km'));
+      fireEvent.change(valueInput(), { target: { value: '172' } });
+      choose('Seleccionar qué...', 'Luz');
+      choose('Seleccionar qué...', 'Mercadona');
+      expect(valueInput().value).toBe('172');
+      expect(unitInput().value).toBe('km');
+    });
+
+    it('keeps a dato the user opened', async () => {
+      await renderForm(<FinanceForm />);
+      fireEvent.click(screen.getByRole('button', { name: 'Añadir dato' }));
+      choose('Seleccionar qué...', 'Luz');
+      choose('Seleccionar qué...', 'Mercadona');
+      expect(unitInput()).not.toBeNull();
+      expect(unitInput().value).toBe('');
+    });
+  });
+});
+
+describe('FinanceForm with older or missing options', () => {
+  it('works when the options have no merchants, tags or units', async () => {
+    respondWith({
+      tipo: ['Casa'],
+      que: ['Mercadona'],
+      plataforma_pago: ['BBVA'],
+      quien: ['Yo'],
+      hints: null,
+    });
+    await renderForm(<FinanceForm entry={entry({ tags: ['GSX'] })} />);
+    choose('Seleccionar qué...', 'Gasolina');
+    fireEvent.click(screen.getByRole('button', { name: 'Añadir dato' }));
+    const saved = await update();
+    expect(saved.tags).toEqual(['GSX']);
+  });
+
+  it('works when the options request fails', async () => {
+    global.fetch = jest.fn(async () => {
+      throw new Error('offline');
+    }) as never;
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    await renderForm(<FinanceForm entry={entry()} />);
+    const saved = await update();
+    expect(saved).toHaveProperty('dato_valor', null);
+  });
+});
