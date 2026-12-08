@@ -74,9 +74,38 @@ Expected JSON body:
 
 ### Optional fields
 
-- `detalle1`: string, `null`, or omitted
-- `detalle2`: string, `null`, or omitted
+- `detalle1`: free note ("Nota" in the app). String, `null`, or omitted. The
+  word `joyntlanda` in it still halves the amount, as before.
+- `detalle2`: the merchant ("Comercio" in the app). String, `null`, or
+  omitted.
 - `quien`: string, defaults to `Yo`
+- `tags`: array of strings, at most 20 tags of up to 40 characters each.
+  Blank and repeated tags are dropped. Two tags that differ only in case or
+  accents are the same tag, and the spelling you already have is kept.
+- `dato_valor`: a measured number, such as kilometres or kWh. Number or
+  `null`.
+- `dato_unidad`: the unit of `dato_valor`, such as `km`. String of 1 to 32
+  chars, or `null`. Send `dato_valor` and `dato_unidad` together or not at
+  all.
+
+See [entry-fields.md](entry-fields.md) for what each field means.
+
+### Example with tags and a dato
+
+```json
+{
+  "fecha": "2026-12-08T09:30:00.000Z",
+  "tipo": "Transporte",
+  "accion": "Gasto",
+  "que": "Gasolina",
+  "plataforma_pago": "Tarjeta",
+  "cantidad": 62.4,
+  "detalle2": "Repsol",
+  "tags": ["viaje amsterdam"],
+  "dato_valor": 172,
+  "dato_unidad": "km"
+}
+```
 
 ## Batch Body
 
@@ -138,7 +167,10 @@ Body:
     "cantidad": "42.50",
     "detalle1": "final-disposable-verification",
     "detalle2": "public-endpoint-doc-pass",
-    "quien": "Yo"
+    "quien": "Yo",
+    "tags": [],
+    "dato_valor": null,
+    "dato_unidad": null
   }
 }
 ```
@@ -167,7 +199,10 @@ Body:
       "cantidad": "2500.50",
       "detalle1": null,
       "detalle2": null,
-      "quien": "Yo"
+      "quien": "Yo",
+      "tags": [],
+      "dato_valor": null,
+      "dato_unidad": null
     }
   ]
 }
@@ -209,7 +244,37 @@ Body:
 }
 ```
 
+### Invalid tags or dato
+
+Status:
+
+```http
+400 Bad Request
+```
+
+Sent when `tags`, `dato_valor` or `dato_unidad` is not valid: a tag that is
+not a string, more than 20 tags, a tag over 40 characters, or only one of
+the two dato fields. `message` says what to fix, and `issues` lists every
+problem found.
+
+Body:
+
+```json
+{
+  "error": "Bad Request",
+  "message": "dato_valor and dato_unidad must be sent together",
+  "issues": [
+    {
+      "path": "dato_valor",
+      "message": "dato_valor and dato_unidad must be sent together"
+    }
+  ]
+}
+```
+
 ### Validation error
+
+Sent when any other field is not valid.
 
 Status:
 
@@ -328,5 +393,6 @@ This endpoint was verified live against the real app runtime and database:
 
 - Revoke any key immediately if it leaks
 - Use one key per integration when possible
-- Use `detalle1` or `detalle2` to attach an external run ID for traceability
+- Use `detalle1` to attach an external run ID for traceability; `detalle2` is
+  the merchant
 - If you need idempotency later, add an external reference field or dedupe layer on top

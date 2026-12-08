@@ -1,0 +1,106 @@
+# Entry fields
+
+Every entry field now has one meaning. Before, the two notes held whatever the
+owner typed: the merchant, a free note, a tag, a hand-typed counter or a
+number. Now the merchant, the tags and a measured number each have their own
+field, and the counter of a repeated payment is worked out by the app.
+
+The design is in
+[superpowers/specs/2026-12-08-entry-fields-design.md](superpowers/specs/2026-12-08-entry-fields-design.md).
+
+## Fields
+
+| Form label | Column(s)                   | Meaning                             |
+| ---------- | --------------------------- | ----------------------------------- |
+| Nota       | `detalle1`                  | Free note. Still triggers the split |
+| Comercio   | `detalle2`                  | The merchant                        |
+| Etiquetas  | `tags`                      | Zero or more tags                   |
+| Dato       | `dato_valor`, `dato_unidad` | Optional measured number and unit   |
+
+Qué, Categoría, Plataforma, Quién, the amount and the date are unchanged.
+
+- **The columns keep their names.** `detalle1` and `detalle2` are still
+  called that in the database, the code and the public API. Only the labels
+  in the app changed, from "Detalle 1" / "Detalle 2" / "Nota 2" to "Nota" and
+  "Comercio". The Shortcut, the public API and the recurring records keep
+  working as before.
+- **Nota still switches on the split.** The word "joyntlanda" in Nota halves
+  the amount, as before. That rule did not change.
+- **Comercio** offers the merchants the owner already used, most used first.
+  Values that are only a number are left out of the suggestions. Free text is
+  allowed.
+- **Etiquetas** are stored trimmed, without empty or repeated values. Two
+  tags that differ only in case or accents are the same tag, and the spelling
+  the owner already has is kept. An entry holds at most 20 tags of up to 40
+  characters. Tapping a tag opens Registros filtered to it.
+- **Dato** is a number with its unit, such as "172 km" or "365,573 kWh". It
+  is hidden until the owner taps "Añadir dato". The value and the unit are
+  both set or both empty; the database enforces it. When the chosen Qué had a
+  dato on its last entry, the field opens by itself with that unit.
+- **Recurring records** have tags too, copied to each entry they generate.
+
+The schema change is one migration,
+`db/migrations/20261208_add_entry_tags_dato_and_payment_counting.sql`. It only
+adds columns with defaults.
+
+## Counted payments
+
+A recurring record has a "Contar pagos" switch, off by default, and an
+optional "Total del plan". When the switch is on, every entry that belongs to
+the record shows its payment number and the total paid so far, for example
+"Pago 12 · 424,80 € de 1.750,00 €". Without a plan total it shows
+"Pago 39 · 19.222,47 € pagados".
+
+- **Which entries count.** An entry belongs to the record when its Qué is
+  exactly the record's name and its action (Gasto, Ingreso, Inversión) is the
+  record's. A refund filed as an Ingreso under the same Qué is not a payment.
+- **The number** is the entry's place among those entries, ordered by date.
+- **The total** adds the amounts up to and including the entry. An entry
+  stored as the owner's half of a shared "joyntlanda" payment counts as the
+  whole payment, twice the stored amount, the same rule the duplicate check
+  uses.
+- **Nothing is stored.** The number and the total are computed from the
+  entries each time they are shown (`lib/entries/payments.ts`). There is no
+  starting point to keep in sync: every payment is in the ledger.
+
+## Public API
+
+`POST /api/v1/entries` accepts the optional `tags`, `dato_valor` and
+`dato_unidad`, and returns them. See
+[public-entry-api.md](public-entry-api.md).
+
+## Old entries were not changed
+
+This change did not touch a single existing row. Old entries keep exactly
+what was typed in them, with the new fields empty:
+
+- Nota still holds the hand-typed notes, tags and counters, such as
+  "viaje amsterdam" or "Pago 12 Thermomix 439,2/1750".
+- A few entries still hold a number in Comercio, such as the kWh of a power
+  bill or the total paid on the mortgage.
+- No stored amount changed.
+
+One thing this already allows: once "Contar pagos" is on for a recurring
+record, its old entries show the computed number and total next to the
+hand-typed counter, so the two can be compared on real data.
+
+## Pending: moving the old entries
+
+Moving old entries to the new fields is a later, separate step with its own
+design. It has not been done. What is already decided about it:
+
+- It starts with a read-only report (SELECT only) that the owner runs on
+  production: which shapes the two notes take, with counts and examples. The
+  rules for the move are written from that report, not from
+  `db/import-finanzapp.csv`, which is stale.
+- The move is rehearsed on a local copy of production and checked there:
+  same number of rows, same sum of `cantidad`, and every changed row listed
+  with its old and new values for the owner to read.
+- On production it keeps the old values of every changed row in a backup
+  table, runs in one transaction, never changes `cantidad`, and can be undone
+  from the backup.
+- It also covers the notes of the recurring records themselves, which are
+  copied into every entry they generate, and turns repeated notes into tags
+  the owner picks.
+
+The owner runs anything against production themselves.
