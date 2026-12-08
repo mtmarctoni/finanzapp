@@ -4,10 +4,6 @@ import { CalendarDays, ChevronDown, TrendingUp } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { SavingsRateCard } from '@/components/analytics/SavingsRateCard';
-import { SpendingVelocity } from '@/components/analytics/SpendingVelocity';
-import { TipoExplorer } from '@/components/analytics/TipoExplorer';
-import { TrendExplorer } from '@/components/analytics/TrendExplorer';
 import { AnalyticsSubnav } from '@/components/analytics/analytics-subnav';
 import {
   Amount,
@@ -20,7 +16,11 @@ import {
   RankedBars,
   Section,
 } from '@/components/analytics/kit';
+import { SavingsRateCard } from '@/components/analytics/SavingsRateCard';
+import { SpendingVelocity } from '@/components/analytics/SpendingVelocity';
 import { TipoEntriesTable } from '@/components/analytics/tipo-entries-table';
+import { TipoExplorer } from '@/components/analytics/TipoExplorer';
+import { TrendExplorer } from '@/components/analytics/TrendExplorer';
 import { PageHeader } from '@/components/page-header';
 import { CategoryTile } from '@/components/quick-add/category-icon';
 import { Card } from '@/components/ui/card';

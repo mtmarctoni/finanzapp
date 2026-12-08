@@ -1237,14 +1237,14 @@ Now rewrite `lib/api-validation.ts`. Replace the import block at the top of the 
 ```ts
 import { z } from 'zod';
 
-import { normalizeCategory } from './categories';
-
 import {
   applyJoyntlandaSplit,
   applyTimezoneShift,
   autoCorrectFecha,
 } from '@/lib/entries/normalize';
 import { logger } from '@/lib/logger';
+
+import { normalizeCategory } from './categories';
 ```
 
 Do **not** re-export them. They were module-private before this task, nothing imports them from `api-validation`, and adding re-exports would create exports `knip` then flags as unused. Leave `AccionEnum` and its JSDoc, delete the `autoCorrectFecha` (18-38), `applyTimezoneShift` (56-91) and `applyJoyntlandaSplit` (98-110) definitions with their JSDoc blocks. `CreateEntrySchema` and everything below it are unchanged.
@@ -3064,8 +3064,8 @@ git commit -m "feat(receipts): resolve the category from user memory before the 
 /** @jest-environment node */
 
 import { generateObject } from 'ai';
-import { NextRequest } from 'next/server';
 import { getServerSession } from 'next-auth';
+import { NextRequest } from 'next/server';
 
 import { POST } from '@/app/api/ai/parse-receipt/route';
 import { raceFreeProviders } from '@/lib/ai/fallback';
@@ -3517,8 +3517,8 @@ Expected: FAIL — `Cannot find module '@/app/api/ai/parse-receipt/route'`.
 
 ```ts
 import { generateObject } from 'ai';
-import { type NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
+import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';
@@ -4878,11 +4878,11 @@ describe('downscaleImageFile', () => {
 
 ```tsx
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
+import { useRouter } from 'next/navigation';
 
-import { ReceiptUpload } from '@/components/ai/ReceiptUpload';
 import { downscaleImageFile } from '@/components/ai/imageDownscale';
+import { ReceiptUpload } from '@/components/ai/ReceiptUpload';
 
 jest.mock('next/navigation', () => ({ useRouter: jest.fn() }));
 jest.mock('next-auth/react', () => ({ useSession: jest.fn() }));
@@ -5162,8 +5162,8 @@ export async function downscaleImageFile(
 'use client';
 
 import { Camera, Loader2 } from 'lucide-react';
-import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 import { downscaleImageFile } from '@/components/ai/imageDownscale';
@@ -5363,8 +5363,8 @@ git commit -m "feat(receipts): add client downscaling and the receipt upload wid
 ```ts
 /** @jest-environment node */
 
-import { NextRequest } from 'next/server';
 import { getServerSession } from 'next-auth';
+import { NextRequest } from 'next/server';
 
 import { DELETE, GET } from '@/app/api/merchants/route';
 import { deleteMerchantById, listMerchants } from '@/lib/merchants/repo';
@@ -5567,8 +5567,8 @@ Expected: FAIL — both modules are missing.
 `app/api/merchants/route.ts`:
 
 ```ts
-import { type NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
+import { type NextRequest, NextResponse } from 'next/server';
 
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';
 import { logger } from '@/lib/logger';

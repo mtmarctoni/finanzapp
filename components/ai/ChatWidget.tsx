@@ -6,12 +6,12 @@ import { MessageSquare, X, Send, Loader2, DollarSign } from 'lucide-react';
 import { useSession } from 'next-auth/react';
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 
-import { ChatMessage } from './ChatMessage';
-import { PaidFallbackDialog } from './PaidFallbackDialog';
-import { OPEN_CHAT_EVENT } from './chat-events';
-
 import { Button } from '@/components/ui/button';
 import { logger } from '@/lib/logger';
+
+import { OPEN_CHAT_EVENT } from './chat-events';
+import { ChatMessage } from './ChatMessage';
+import { PaidFallbackDialog } from './PaidFallbackDialog';
 
 interface FallbackError {
   requiresConfirmation: boolean;

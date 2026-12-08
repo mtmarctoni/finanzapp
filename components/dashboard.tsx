@@ -12,8 +12,8 @@ import {
   Repeat,
   TrendingUp,
 } from 'lucide-react';
-import Link from 'next/link';
 import { useSession } from 'next-auth/react';
+import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { DashboardBodySkeleton } from '@/components/dashboard/dashboard-skeleton';

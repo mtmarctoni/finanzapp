@@ -420,8 +420,8 @@ export async function promoteCapture(
     );
     return (
       (result.rows[0] as
-        { que: string; tipo: string; plataforma_pago: string } | undefined) ??
-      null
+        | { que: string; tipo: string; plataforma_pago: string }
+        | undefined) ?? null
     );
   });
 }

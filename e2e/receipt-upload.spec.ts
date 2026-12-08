@@ -2,10 +2,10 @@ import { randomBytes } from 'node:crypto';
 
 import { test as base, expect, type Page } from '@playwright/test';
 
+import type { MerchantRecord } from '@/lib/merchants/repo';
+
 import { signInAsTestUser } from './utils/auth';
 import { openReceiptSheet } from './utils/quick-add';
-
-import type { MerchantRecord } from '@/lib/merchants/repo';
 
 /** Smallest byte sequence the server accepts as a JPEG (SOI + marker). */
 const JPEG_BYTES = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);

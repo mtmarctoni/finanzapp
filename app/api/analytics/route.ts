@@ -1,6 +1,7 @@
 // app/api/analytics/route.ts
-import { type NextRequest, NextResponse } from 'next/server';
+
 import { getServerSession } from 'next-auth';
+import { type NextRequest, NextResponse } from 'next/server';
 
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';
 import { COUNTED_ENTRY_SQL } from '@/lib/captures/origen';

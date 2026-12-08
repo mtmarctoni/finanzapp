@@ -2,6 +2,12 @@
 
 import { useMemo } from 'react';
 
+import {
+  AnalyticsFilter,
+  AnalyticsFilterChips,
+  AnalyticsPeriodControl,
+} from '@/components/analytics-filter';
+import { AnalyticsSubnav } from '@/components/analytics/analytics-subnav';
 import { CategoryDeepDive } from '@/components/analytics/CategoryDeepDive';
 import { IntelligenceExplorer } from '@/components/analytics/IntelligenceExplorer';
 import { NetTrendChart } from '@/components/analytics/NetTrendChart';
@@ -12,12 +18,6 @@ import { SummaryCards } from '@/components/analytics/SummaryCards';
 import { TemporalChart } from '@/components/analytics/TemporalChart';
 import { TopTransactionsTable } from '@/components/analytics/TopTransactionsTable';
 import { TrendExplorer } from '@/components/analytics/TrendExplorer';
-import { AnalyticsSubnav } from '@/components/analytics/analytics-subnav';
-import {
-  AnalyticsFilter,
-  AnalyticsFilterChips,
-  AnalyticsPeriodControl,
-} from '@/components/analytics-filter';
 import { PageHeader } from '@/components/page-header';
 import { useAnalyticsData, type Filters } from '@/hooks/use-analytics-data';
 import {

@@ -1,6 +1,13 @@
 /**
  * @jest-environment node
  */
+
+import {
+  hostFromConnectionString,
+  isLocalConnectionString,
+  parseConnectionHost,
+} from '@/lib/db-host.mjs';
+
 import {
   ALLOW_REMOTE_FLAG,
   checkTarget,
@@ -11,12 +18,6 @@ import {
   resolveConnection,
   type TargetPolicy,
 } from '../../scripts/db/guard';
-
-import {
-  hostFromConnectionString,
-  isLocalConnectionString,
-  parseConnectionHost,
-} from '@/lib/db-host.mjs';
 
 const LOCAL = 'postgresql://finanzapp:finanzapp_dev@localhost:5432/finanzapp';
 const NEON =

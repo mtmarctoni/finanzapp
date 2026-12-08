@@ -1,7 +1,7 @@
 'use client';
 
-import { usePathname } from 'next/navigation';
 import { signIn, SessionProvider, useSession } from 'next-auth/react';
+import { usePathname } from 'next/navigation';
 import { useEffect } from 'react';
 
 /**

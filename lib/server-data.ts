@@ -1,10 +1,10 @@
 import { type Session } from 'next-auth';
 
-import type { Entry } from './definitions';
-
 import { COUNTED_ENTRY_SQL } from '@/lib/captures/origen';
 import { mergeCategoryOptions } from '@/lib/categories';
 import { getPool } from '@/lib/db';
+
+import type { Entry } from './definitions';
 
 /**
  * Server-side function to get summary statistics

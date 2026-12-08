@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 
-import { ChatWidget } from '@/components/ai/ChatWidget';
 import { openChat } from '@/components/ai/chat-events';
+import { ChatWidget } from '@/components/ai/ChatWidget';
 
 jest.mock('@ai-sdk/react', () => ({
   useChat: () => ({

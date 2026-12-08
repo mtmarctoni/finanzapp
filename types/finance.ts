@@ -231,7 +231,10 @@ export type CryptoPortfolioOverview = {
  *   expected), never zero
  */
 export type SafeboxMovementType =
-  'opening' | 'deposit' | 'withdrawal' | 'adjustment';
+  | 'opening'
+  | 'deposit'
+  | 'withdrawal'
+  | 'adjustment';
 
 /**
  * Safebox movement record. Amounts are positive magnitudes for

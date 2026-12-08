@@ -6,8 +6,9 @@
  * else filters on the amount. The predicate's behaviour on real rows is
  * pinned in `__tests__/integration/captures-db.test.ts`.
  */
-import { NextRequest } from 'next/server';
+
 import { getServerSession } from 'next-auth';
+import { NextRequest } from 'next/server';
 
 import { GET as analytics } from '@/app/api/analytics/route';
 import { GET as stats } from '@/app/api/stats/route';

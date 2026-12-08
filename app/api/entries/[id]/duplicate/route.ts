@@ -1,6 +1,6 @@
 import { createClient } from '@vercel/postgres';
-import { type NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
+import { type NextRequest, NextResponse } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
 
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';

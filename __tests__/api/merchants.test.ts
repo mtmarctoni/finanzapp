@@ -1,7 +1,7 @@
 /** @jest-environment node */
 
-import { NextRequest } from 'next/server';
 import { getServerSession } from 'next-auth';
+import { NextRequest } from 'next/server';
 
 import { DELETE, GET } from '@/app/api/merchants/route';
 import { deleteMerchantById, listMerchants } from '@/lib/merchants/repo';

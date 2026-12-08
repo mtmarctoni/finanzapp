@@ -11,8 +11,8 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState, useTransition } from 'react';
 
 import { CategoryTile } from '@/components/quick-add/category-icon';

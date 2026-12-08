@@ -3,9 +3,9 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { createClient } from '@vercel/postgres';
 
-import { signInAsTestUser } from './utils/auth';
-
 import { configureLocalDatabase } from '@/lib/db-local';
+
+import { signInAsTestUser } from './utils/auth';
 
 /**
  * The capture review list at iPhone 13 width.

@@ -1,8 +1,8 @@
 'use client';
 
 import { Github, Loader2 } from 'lucide-react';
-import { useRouter, useSearchParams } from 'next/navigation';
 import { getProviders, signIn, useSession } from 'next-auth/react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
 import { AuthShell, LogoTile } from '@/components/auth/auth-shell';

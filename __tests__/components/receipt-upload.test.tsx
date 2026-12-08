@@ -1,9 +1,9 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
+import { useRouter } from 'next/navigation';
 
-import { ReceiptUpload } from '@/components/ai/ReceiptUpload';
 import { downscaleImageFile } from '@/components/ai/imageDownscale';
+import { ReceiptUpload } from '@/components/ai/ReceiptUpload';
 
 jest.mock('next/navigation', () => ({ useRouter: jest.fn() }));
 jest.mock('next-auth/react', () => ({ useSession: jest.fn() }));

@@ -1,7 +1,7 @@
 import { TrendingUp } from 'lucide-react';
 
-import { SavingsRateCard } from '@/components/analytics/SavingsRateCard';
 import { Amount, FigureGrid, HeroAmount } from '@/components/analytics/kit';
+import { SavingsRateCard } from '@/components/analytics/SavingsRateCard';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn, formatCurrency } from '@/lib/utils';

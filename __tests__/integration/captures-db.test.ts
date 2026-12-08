@@ -15,8 +15,8 @@
 import { randomUUID } from 'node:crypto';
 
 import { neonConfig } from '@neondatabase/serverless';
-import { NextRequest } from 'next/server';
 import { getServerSession } from 'next-auth';
+import { NextRequest } from 'next/server';
 
 import { GET as analytics } from '@/app/api/analytics/route';
 import { GET as stats } from '@/app/api/stats/route';

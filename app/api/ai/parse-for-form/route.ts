@@ -1,6 +1,6 @@
 import { generateObject } from 'ai';
-import { type NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
+import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 
 import { hasUserConfirmedPaidFallback } from '@/app/api/ai/confirm-paid/route';

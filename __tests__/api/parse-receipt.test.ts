@@ -1,8 +1,8 @@
 /** @jest-environment node */
 
 import { generateObject } from 'ai';
-import { NextRequest } from 'next/server';
 import { getServerSession } from 'next-auth';
+import { NextRequest } from 'next/server';
 
 import { POST } from '@/app/api/ai/parse-receipt/route';
 import { raceFreeProviders } from '@/lib/ai/fallback';

@@ -62,7 +62,10 @@ export function impliedTotalEur(
 type PriceSanityLevel = 'ok' | 'info' | 'warn';
 
 type PriceSanityReason =
-  'stablecoin' | 'recent-deviation' | 'historical-deviation' | null;
+  | 'stablecoin'
+  | 'recent-deviation'
+  | 'historical-deviation'
+  | null;
 
 export interface PriceSanityInput {
   symbol?: string | null;

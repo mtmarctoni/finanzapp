@@ -4,9 +4,6 @@ import { Copy, Pencil, Trash2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { createElement, useState } from 'react';
 
-import { RecordAmount } from './record-amount';
-import { amountOf, longDate, timeOf } from './record-format';
-
 import {
   CategoryTile,
   paymentIcon,
@@ -20,6 +17,9 @@ import {
 } from '@/components/ui/dialog';
 import { cn, formatCurrency, shouldSplitTransaction } from '@/lib/utils';
 import type { Entry } from '@/types/finance';
+
+import { RecordAmount } from './record-amount';
+import { amountOf, longDate, timeOf } from './record-format';
 
 function Field({
   label,
