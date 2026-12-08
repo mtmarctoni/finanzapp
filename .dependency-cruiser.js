@@ -133,6 +133,11 @@ module.exports = {
           '^lib/analytics-charts\\.ts$',
           '^lib/categories\\.ts$',
           '^lib/crypto/price-input\\.ts$',
+          // Pure entry-field helpers (tags, dato, payment labels): no db or
+          // server import.
+          '^lib/entries/tags\\.ts$',
+          '^lib/entries/dato\\.ts$',
+          '^lib/entries/payment-label\\.ts$',
           // Typedefs re-exported from types/.
           '^lib/definitions\\.ts$',
           // Client-side fetch wrappers (talk to /api/*).
