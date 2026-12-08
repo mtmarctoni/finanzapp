@@ -70,6 +70,7 @@ describe('GET /api/entries', () => {
         maxAmount: 500,
         from: '',
         to: '',
+        tag: '',
         page: 3,
         itemsPerPage: 10,
         sortBy: 'cantidad',
@@ -100,6 +101,16 @@ describe('GET /api/entries', () => {
         que: '',
       }),
       expect.anything(),
+    );
+  });
+
+  it('passes the tag filter through to findEntries', async () => {
+    const response = await GET(mockRequest('tag=Viaje%20Amsterdam'));
+    await response.json();
+
+    expect(mockedGetEntries).toHaveBeenCalledWith(
+      expect.objectContaining({ tag: 'Viaje Amsterdam' }),
+      'user-123',
     );
   });
 

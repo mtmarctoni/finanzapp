@@ -2,6 +2,8 @@ import { v4 as uuidv4 } from 'uuid';
 
 import { PENDING_ORIGEN_PATTERN } from '@/lib/captures/origen';
 import { withClient, withPool, type Queryable } from '@/lib/db';
+import { parseDato } from '@/lib/entries/dato';
+import { normalizeTags } from '@/lib/entries/tags';
 import { escapeLikePattern } from '@/lib/utils';
 
 /**
@@ -30,6 +32,8 @@ export interface EntryFilter {
   maxAmount?: number;
   from?: string;
   to?: string;
+  /** Only entries carrying this exact tag. */
+  tag?: string;
   page: number;
   itemsPerPage: number;
   sortBy?: string;
@@ -47,6 +51,10 @@ export interface Entry {
   detalle1?: string;
   detalle2?: string;
   quien?: string;
+  tags: string[];
+  /** Postgres NUMERIC arrives as a string. */
+  dato_valor: number | string | null;
+  dato_unidad: string | null;
 }
 
 export interface PaginatedEntries {
@@ -65,6 +73,17 @@ export interface EntryInput {
   detalle1?: string;
   detalle2?: string;
   quien?: string;
+  /**
+   * Free-form labels. Omitted on an update, the stored tags stay; `[]`
+   * clears them.
+   */
+  tags?: string[];
+  /**
+   * A measured number and its unit, stored only as a pair. Both omitted on an
+   * update, the stored dato stays; `null`s clear it.
+   */
+  dato_valor?: number | null;
+  dato_unidad?: string | null;
   /**
    * Receipt provenance. Every field is optional and every existing caller
    * omits them: a manual entry has no merchant, no hash, and an `origen` of
@@ -163,6 +182,12 @@ function compileFilter(
     paramIndex++;
   }
 
+  if (filter.tag) {
+    whereClauses.push(`tags @> ARRAY[$${paramIndex}]::text[]`);
+    params.push(filter.tag);
+    paramIndex++;
+  }
+
   if (filter.from) {
     whereClauses.push(
       `fecha >= ($${paramIndex} || 'T00:00:00.000')::timestamptz`,
@@ -202,13 +227,14 @@ export async function findEntries(
     maxAmount,
     from,
     to,
+    tag,
     page,
     itemsPerPage,
     sortBy,
     sortOrder,
   } = filters;
   const { whereStatement, params } = compileFilter(
-    { search, accion, tipo, que, minAmount, maxAmount, from, to },
+    { search, accion, tipo, que, minAmount, maxAmount, from, to, tag },
     userId,
   );
   const { sortField, sortDirection } = resolveSort(sortBy, sortOrder);
@@ -223,7 +249,8 @@ export async function findEntries(
 
     const entriesResult = await pool.query(
       `SELECT id, fecha, tipo, accion, que, plataforma_pago, cantidad,
-              detalle1, detalle2, quien, user_id
+              detalle1, detalle2, quien, tags, dato_valor, dato_unidad,
+              user_id
          FROM finance_entries
          ${whereStatement}
          ORDER BY ${sortField} ${sortDirection}
@@ -265,22 +292,72 @@ export async function exportEntries(
   });
 }
 
+/**
+ * Every distinct tag on the user's entries and recurring records, most used
+ * first. Runs on `db` when given, so it can share a caller's transaction.
+ */
+export async function listUserTags(
+  userId: string,
+  db?: Queryable,
+): Promise<string[]> {
+  const run = async (executor: Queryable) => {
+    const result = await executor.query(
+      `SELECT tag
+         FROM (
+           SELECT unnest(tags) AS tag FROM finance_entries WHERE user_id = $1
+           UNION ALL
+           SELECT unnest(tags) AS tag FROM recurring_records WHERE user_id = $1
+         ) AS all_tags
+        GROUP BY tag
+        ORDER BY COUNT(*) DESC, tag ASC`,
+      [userId],
+    );
+    return (result.rows as { tag: string }[]).map((row) => row.tag);
+  };
+  return db ? run(db) : withPool(run);
+}
+
+/**
+ * The tags to store: cleaned, and spelled the way the user already spells
+ * them. The lookup runs only when there is a tag to match, so an entry
+ * without tags stays a single statement.
+ */
+async function resolveTags(
+  tags: readonly string[] | undefined,
+  userId: string,
+  executor: Queryable,
+): Promise<string[]> {
+  const cleaned = normalizeTags(tags);
+  if (cleaned.length === 0) return [];
+  return normalizeTags(cleaned, await listUserTags(userId, executor));
+}
+
+/** The dato to store: value and unit both set, or both null. */
+function resolveDato(data: EntryInput): [number | null, string | null] {
+  const dato = parseDato(data.dato_valor, data.dato_unidad);
+  return dato ? [dato.dato_valor, dato.dato_unidad] : [null, null];
+}
+
 export async function insertEntry(
   data: EntryInput,
   userId: string,
   db?: Queryable,
 ): Promise<string> {
   const entryId = uuidv4();
+  const [datoValor, datoUnidad] = resolveDato(data);
   const run = async (executor: Queryable) => {
+    const tags = await resolveTags(data.tags, userId, executor);
     await executor.query(
       `INSERT INTO finance_entries (
          id, fecha, tipo, accion, que, plataforma_pago, cantidad,
          detalle1, detalle2, quien, user_id,
-         merchant_id, content_hash, origen, confianza
+         merchant_id, content_hash, origen, confianza,
+         tags, dato_valor, dato_unidad
        ) VALUES (
          $1, $2::timestamptz, $3, $4, $5, $6, $7,
          $8, $9, $10, $11,
-         $12, $13, $14, $15::numeric
+         $12, $13, $14, $15::numeric,
+         $16::text[], $17::numeric, $18
        )`,
       [
         entryId,
@@ -304,6 +381,9 @@ export async function insertEntry(
         /* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- an absent origen is a manual entry, not an empty one */
         data.origen || 'manual',
         data.confianza ?? null,
+        tags,
+        datoValor,
+        datoUnidad,
       ],
     );
   };
@@ -335,30 +415,54 @@ export async function updateEntryById(
   userId: string,
 ): Promise<void> {
   await withClient(async (client) => {
-    await client.sql`
-      UPDATE finance_entries
-         SET fecha           = ${data.fecha}::timestamptz,
-             tipo            = ${data.tipo},
-             accion          = ${data.accion},
-             que             = ${data.que},
-             plataforma_pago = ${data.plataforma_pago},
-             cantidad        = ${data.cantidad},
-             detalle1        = ${
-               /* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty string must be stored as NULL, not '' */
-               data.detalle1 || null
-             },
-             detalle2        = ${
-               /* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty string must be stored as NULL, not '' */
-               data.detalle2 || null
-             },
-             quien           = ${
-               /* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty string must fall back to 'Yo', not be stored as '' */
-               data.quien || 'Yo'
-             },
-             updated_at      = NOW()
-       WHERE id = ${entryId}
-         AND user_id = ${userId}
-    `;
+    const assignments = [
+      'fecha = $1::timestamptz',
+      'tipo = $2',
+      'accion = $3',
+      'que = $4',
+      'plataforma_pago = $5',
+      'cantidad = $6',
+      'detalle1 = $7',
+      'detalle2 = $8',
+      'quien = $9',
+    ];
+    const params: unknown[] = [
+      data.fecha,
+      data.tipo,
+      data.accion,
+      data.que,
+      data.plataforma_pago,
+      data.cantidad,
+      /* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty string must be stored as NULL, not '' */
+      data.detalle1 || null,
+      /* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty string must be stored as NULL, not '' */
+      data.detalle2 || null,
+      /* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty string must fall back to 'Yo', not be stored as '' */
+      data.quien || 'Yo',
+    ];
+
+    // Left out of the input, the stored tags and dato stay as they are.
+    if (data.tags !== undefined) {
+      params.push(await resolveTags(data.tags, userId, client));
+      assignments.push(`tags = $${params.length}::text[]`);
+    }
+    if (data.dato_valor !== undefined || data.dato_unidad !== undefined) {
+      params.push(...resolveDato(data));
+      assignments.push(
+        `dato_valor = $${params.length - 1}::numeric`,
+        `dato_unidad = $${params.length}`,
+      );
+    }
+
+    params.push(entryId, userId);
+    await client.query(
+      `UPDATE finance_entries
+          SET ${assignments.join(', ')},
+              updated_at = NOW()
+        WHERE id = $${params.length - 1}
+          AND user_id = $${params.length}`,
+      params,
+    );
   });
 }
 
