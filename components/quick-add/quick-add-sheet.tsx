@@ -869,6 +869,7 @@ function ChipRow({
       {adding ? (
         <div className="flex gap-2">
           <input
+            // oxlint-disable-next-line jsx-a11y/no-autofocus -- the field appears after pressing add
             autoFocus
             aria-label={`Añadir ${label.toLowerCase()}`}
             value={draft}

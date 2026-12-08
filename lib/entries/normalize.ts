@@ -128,7 +128,7 @@ export function buildEntryFecha(
   const localDate = new Date(`${fecha}T${padTwo(hora)}:${padTwo(minuto)}:00`);
 
   if (Number.isNaN(localDate.getTime())) {
-    throw new Error(`Invalid entry date: ${fecha}`);
+    throw new RangeError(`Invalid entry date: ${fecha}`);
   }
 
   return localDate.toISOString();

@@ -245,7 +245,7 @@ export async function getEntryById(
     return result.rows[0] as Entry;
   } catch (error) {
     console.error('Database Error:', error);
-    throw new Error('Failed to fetch entry.');
+    throw new Error('Failed to fetch entry.', { cause: error });
   }
 }
 
@@ -302,7 +302,7 @@ export async function getCategories(session: Session | null = null) {
     }
 
     console.error('Database Error:', error);
-    throw new Error('Failed to fetch categories.');
+    throw new Error('Failed to fetch categories.', { cause: error });
   }
 }
 
@@ -382,7 +382,7 @@ export async function ensureCategory(
     return result.rows[0].name;
   } catch (error) {
     console.error('Database Error:', error);
-    throw new Error('Failed to save category.');
+    throw new Error('Failed to save category.', { cause: error });
   }
 }
 
@@ -441,7 +441,7 @@ export async function getFormOptions(session: Session | null = null) {
     };
   } catch (error) {
     console.error('Database Error:', error);
-    throw new Error('Failed to fetch form options.');
+    throw new Error('Failed to fetch form options.', { cause: error });
   }
 }
 

@@ -83,8 +83,8 @@ export function ChatWidget() {
             setPaidSessionActive(true);
           }
         }
-      } catch (error) {
-        console.error('Error checking confirmation status:', error);
+      } catch (caught) {
+        console.error('Error checking confirmation status:', caught);
       }
     };
 

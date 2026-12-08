@@ -70,7 +70,14 @@ export function QuickEntryBar() {
 
         // Add parsed data to query params
         Object.entries(data.parsedData).forEach(([key, value]) => {
-          if (value !== undefined && value !== null && value !== '') {
+          // Only scalar fields go in the URL; an object would print as
+          // [object Object].
+          if (
+            (typeof value === 'string' ||
+              typeof value === 'number' ||
+              typeof value === 'boolean') &&
+            value !== ''
+          ) {
             queryParams.set(key, String(value));
           }
         });
@@ -131,7 +138,14 @@ export function QuickEntryBar() {
         const queryParams = new URLSearchParams();
 
         Object.entries(data.parsedData).forEach(([key, value]) => {
-          if (value !== undefined && value !== null && value !== '') {
+          // Only scalar fields go in the URL; an object would print as
+          // [object Object].
+          if (
+            (typeof value === 'string' ||
+              typeof value === 'number' ||
+              typeof value === 'boolean') &&
+            value !== ''
+          ) {
             queryParams.set(key, String(value));
           }
         });
@@ -183,6 +197,7 @@ export function QuickEntryBar() {
             value={text}
             onChange={(e) => setText(e.target.value)}
             disabled={status === 'loading'}
+            // oxlint-disable-next-line jsx-a11y/no-autofocus -- the bar opens to type an entry
             autoFocus
             enterKeyHint="go"
             className="h-12 rounded-[14px] pl-10 text-base"

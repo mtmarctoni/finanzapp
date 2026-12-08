@@ -53,7 +53,7 @@ export default function MonthlyTrendsChart({
       monthlyTrends.map((t) => [t.month.slice(0, 7), t.expenses]),
     );
     const now = startOfMonth(today);
-    const months = Array.from({ length: 6 }, (_, i) => {
+    const monthList = Array.from({ length: 6 }, (_, i) => {
       const date = subMonths(now, 5 - i);
       const key = format(date, 'yyyy-MM');
       return {
@@ -63,19 +63,20 @@ export default function MonthlyTrendsChart({
         expenses: byMonth.get(key) ?? 0,
       };
     });
-    const withData = months.filter((m) => m.expenses > 0);
-    const average =
+    const withData = monthList.filter((m) => m.expenses > 0);
+    const avg =
       withData.length > 0
         ? withData.reduce((sum, m) => sum + m.expenses, 0) / withData.length
         : 0;
-    const max = Math.max(...months.map((m) => m.expenses), 1);
+    const peak = Math.max(...monthList.map((m) => m.expenses), 1);
     const selectedKey = (selectedMonth ?? format(now, 'yyyy-MM-01')).slice(
       0,
       7,
     );
-    const current =
-      months.find((m) => m.key === selectedKey) ?? months[months.length - 1];
-    return { months, average, max, current };
+    const focus =
+      monthList.find((m) => m.key === selectedKey) ??
+      monthList[monthList.length - 1];
+    return { months: monthList, average: avg, max: peak, current: focus };
   }, [monthlyTrends, selectedMonth, today]);
 
   const delta = average > 0 ? (current.expenses - average) / average : 0;

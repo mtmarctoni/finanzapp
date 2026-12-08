@@ -62,7 +62,7 @@ export async function createUser(formData: { name: string; email: string }) {
     await insertUser(formData);
   } catch (error) {
     console.error('Database Error:', error);
-    throw new Error('Failed to create user.');
+    throw new Error('Failed to create user.', { cause: error });
   }
   revalidatePath('/');
 }
@@ -72,7 +72,7 @@ export async function getUserByEmail(email: string) {
     return await findUserByEmail(email);
   } catch (error) {
     console.error('Database Error:', error);
-    throw new Error('Failed to get user.');
+    throw new Error('Failed to get user.', { cause: error });
   }
 }
 
@@ -105,7 +105,7 @@ export async function createEntry(
       return;
     }
     console.error('Database Error:', error);
-    throw new Error('Failed to create entry.');
+    throw new Error('Failed to create entry.', { cause: error });
   }
 
   // The entry is saved; a failed learning write must not undo that.
@@ -133,7 +133,7 @@ export async function updateEntry(entryId: string, formData: EntryInput) {
     await provisionCategory(userId, formData.tipo);
   } catch (error) {
     console.error('Database Error:', error);
-    throw new Error('Failed to update entry.');
+    throw new Error('Failed to update entry.', { cause: error });
   }
 
   // Editing a capture that waits for review is the owner reviewing it: it
@@ -186,7 +186,8 @@ export async function confirmCapture(entryId: string): Promise<boolean> {
 
 export async function deleteEntry(formData: FormData) {
   const userId = await requireSessionUserId();
-  const entryId = String(formData.get('entryId') ?? '');
+  const entryIdField = formData.get('entryId');
+  const entryId = typeof entryIdField === 'string' ? entryIdField : '';
   if (!entryId) return;
   await deleteEntryById(entryId, userId);
   revalidatePath('/');
@@ -194,7 +195,8 @@ export async function deleteEntry(formData: FormData) {
 
 export async function deleteManyEntries(formData: FormData) {
   const userId = await requireSessionUserId();
-  const raw = String(formData.get('ids') ?? '');
+  const idsField = formData.get('ids');
+  const raw = typeof idsField === 'string' ? idsField : '';
   const ids = raw
     .split(',')
     .map((s) => s.trim())

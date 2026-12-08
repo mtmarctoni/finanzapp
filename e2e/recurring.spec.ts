@@ -74,13 +74,23 @@ async function deleteEntriesInRange(page: Page, from: string, to: string) {
   const deleteButtons = page.getByRole('button', { name: /Eliminar entrada / });
 
   while (remaining > 0) {
-    const before = remaining;
     await deleteButtons.first().click();
-    await expect(async () => {
-      remaining = await countEntries(page, range);
-      expect(remaining).toBeLessThan(before);
-    }).toPass({ timeout: 15000 });
+    remaining = await waitForCountBelow(page, range, remaining);
   }
+}
+
+/** Polls until the range holds fewer entries than `before`; returns the count. */
+async function waitForCountBelow(
+  page: Page,
+  range: Parameters<typeof countEntries>[1],
+  before: number,
+) {
+  let count = before;
+  await expect(async () => {
+    count = await countEntries(page, range);
+    expect(count).toBeLessThan(before);
+  }).toPass({ timeout: 15000 });
+  return count;
 }
 
 test.describe('Recurring Records', () => {
@@ -93,7 +103,9 @@ test.describe('Recurring Records', () => {
     cleanup,
   }, testInfo) => {
     const name = uniqueName(testInfo, 'Recurrente');
-    cleanup(async (page) => await deleteRecurringByName(page, name));
+    cleanup(
+      async (cleanupPage) => await deleteRecurringByName(cleanupPage, name),
+    );
 
     await page.goto('/recurring');
     await expect(
@@ -141,8 +153,12 @@ test.describe('Recurring Records', () => {
   }, testInfo) => {
     const name = uniqueName(testInfo, 'Generado');
     const { date, from, to } = generationMonth(testInfo);
-    cleanup(async (page) => await deleteRecurringByName(page, name));
-    cleanup(async (page) => await deleteEntriesInRange(page, from, to));
+    cleanup(
+      async (cleanupPage) => await deleteRecurringByName(cleanupPage, name),
+    );
+    cleanup(
+      async (cleanupPage) => await deleteEntriesInRange(cleanupPage, from, to),
+    );
 
     const created = await page.request.post('/api/recurring', {
       data: {

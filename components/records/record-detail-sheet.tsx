@@ -159,6 +159,7 @@ export function RecordDetailSheet({
               <Button
                 variant="secondary"
                 onClick={() => setConfirming(false)}
+                // oxlint-disable-next-line jsx-a11y/no-autofocus -- focus the safe choice in the delete confirmation
                 autoFocus
               >
                 Cancelar

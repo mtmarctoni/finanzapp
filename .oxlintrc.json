@@ -12,7 +12,7 @@
     "node"
   ],
   "categories": {
-    "correctness": "off"
+    "correctness": "error"
   },
   "env": {
     "builtin": true,
@@ -188,7 +188,26 @@
     "unicorn/no-useless-promise-resolve-reject": "error",
     "typescript/no-deprecated": "error",
     "unicorn/no-array-sort": "error",
-    "unicorn/no-array-reverse": "error"
+    "unicorn/no-array-reverse": "error",
+    "no-shadow": "error",
+    "preserve-caught-error": "error",
+    "no-unmodified-loop-condition": "error",
+    "radix": "error",
+    "no-loop-func": "error",
+    "unicorn/prefer-type-error": "error",
+    "typescript/no-base-to-string": "error",
+    "typescript/restrict-template-expressions": "error",
+    "typescript/unbound-method": "error",
+    "typescript/switch-exhaustiveness-check": "error",
+    "typescript/no-misused-spread": "error",
+    "jsx-a11y/prefer-tag-over-role": "off",
+    "jsx-a11y/label-has-associated-control": [
+      "error",
+      {
+        "controlComponents": ["Input"],
+        "depth": 3
+      }
+    ]
   },
   "overrides": [
     {
@@ -204,7 +223,9 @@
         "node",
         "jest"
       ],
-      "rules": {}
+      "rules": {
+        "typescript/unbound-method": "off"
+      }
     },
     {
       "files": ["scripts/**/*.ts", "jest.setup.js"],

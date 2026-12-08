@@ -48,23 +48,29 @@ export function ChatMessage({ message }: ChatMessageProps) {
 
               if (part.state === 'output-available') {
                 const result = part.output as Record<string, unknown>;
-                if (result.success === true && result.message) {
+                if (
+                  result.success === true &&
+                  typeof result.message === 'string'
+                ) {
                   return (
                     <div
                       key={part.toolCallId}
                       className="rounded-[10px] bg-positive/10 px-2.5 py-1.5 text-[13px] font-medium text-positive"
                     >
-                      {String(result.message)}
+                      {result.message}
                     </div>
                   );
                 }
-                if (result.success === false && result.message) {
+                if (
+                  result.success === false &&
+                  typeof result.message === 'string'
+                ) {
                   return (
                     <div
                       key={part.toolCallId}
                       className="rounded-[10px] bg-negative/10 px-2.5 py-1.5 text-[13px] font-medium text-negative"
                     >
-                      {String(result.message)}
+                      {result.message}
                     </div>
                   );
                 }
