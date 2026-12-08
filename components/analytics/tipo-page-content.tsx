@@ -30,6 +30,7 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover';
 import { useAnalyticsData } from '@/hooks/use-analytics-data';
+import { useNow } from '@/hooks/use-now';
 import {
   computeMonthlyAverages,
   computeSpendingVelocity,
@@ -63,6 +64,7 @@ function lastDayOfMonth(year: number, monthIndex: number) {
 }
 
 export default function TipoPageContent() {
+  const now = useNow();
   const router = useRouter();
   const searchParams = useSearchParams();
   const { data, filters, loading, error } = useAnalyticsData({
@@ -134,7 +136,7 @@ export default function TipoPageContent() {
   const toStr = searchParams.get('to') ?? '';
   const activeYear = fromStr
     ? Number(fromStr.slice(0, 4))
-    : (years[0] ?? new Date().getFullYear());
+    : (years[0] ?? now.getFullYear());
 
   const isFullYear =
     fromStr &&

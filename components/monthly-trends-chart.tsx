@@ -5,6 +5,7 @@ import { es } from 'date-fns/locale';
 import { useMemo } from 'react';
 
 import { Money } from '@/components/dashboard/money';
+import { useNow } from '@/hooks/use-now';
 import { cn, formatCurrency } from '@/lib/utils';
 
 interface MonthlyTrend {
@@ -46,11 +47,12 @@ export default function MonthlyTrendsChart({
   /** 'yyyy-MM-01' of the month to put in the foreground. */
   selectedMonth?: string;
 }) {
+  const today = useNow();
   const { months, average, max, current } = useMemo(() => {
     const byMonth = new Map(
       monthlyTrends.map((t) => [t.month.slice(0, 7), t.expenses]),
     );
-    const now = startOfMonth(new Date());
+    const now = startOfMonth(today);
     const months = Array.from({ length: 6 }, (_, i) => {
       const date = subMonths(now, 5 - i);
       const key = format(date, 'yyyy-MM');
@@ -74,7 +76,7 @@ export default function MonthlyTrendsChart({
     const current =
       months.find((m) => m.key === selectedKey) ?? months[months.length - 1];
     return { months, average, max, current };
-  }, [monthlyTrends, selectedMonth]);
+  }, [monthlyTrends, selectedMonth, today]);
 
   const delta = average > 0 ? (current.expenses - average) / average : 0;
   const deltaText =
