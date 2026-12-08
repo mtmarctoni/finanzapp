@@ -7,13 +7,15 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   Loader2,
+  Plus,
   ReceiptText,
   Sparkles,
   TrendingUp,
+  X,
 } from 'lucide-react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useForm, useWatch, type Resolver } from 'react-hook-form';
 import { z } from 'zod';
 
@@ -24,11 +26,13 @@ import {
   localFields,
   savedInstant,
 } from '@/components/entry-date';
+import { TagInput } from '@/components/tag-input';
 import { Button } from '@/components/ui/button';
 import { Combobox } from '@/components/ui/combobox';
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -38,6 +42,7 @@ import { Input } from '@/components/ui/input';
 import { refreshPendingCaptures } from '@/hooks/use-pending-captures';
 import { createEntry, updateEntry } from '@/lib/actions';
 import type { Entry, ReceiptReviewReason } from '@/lib/definitions';
+import { formatDato, parseDato } from '@/lib/entries/dato';
 import { logger } from '@/lib/logger';
 import {
   cn,
@@ -46,29 +51,44 @@ import {
   shouldSplitTransaction,
 } from '@/lib/utils';
 
-const formSchema = z.object({
-  fecha: z.string().min(1, { message: 'La fecha es requerida' }),
-  hora: z.coerce
-    .number()
-    .min(0)
-    .max(23, { message: 'La hora debe estar entre 0 y 23' }),
-  minuto: z.coerce
-    .number()
-    .min(0)
-    .max(59, { message: 'El minuto debe estar entre 0 y 59' }),
-  tipo: z.string().min(1, { message: 'El tipo es requerido' }),
-  accion: z.string().min(1, { message: 'La acción es requerida' }),
-  que: z.string().min(1, { message: "El campo 'Qué' es requerido" }),
-  plataforma_pago: z
-    .string()
-    .min(1, { message: 'La plataforma de pago es requerida' }),
-  cantidad: z.coerce
-    .number()
-    .min(0.01, { message: 'La cantidad debe ser mayor a 0' }),
-  detalle1: z.string().optional(),
-  detalle2: z.string().optional(),
-  quien: z.string().min(1, { message: 'El pagador es requerido' }),
-});
+const formSchema = z
+  .object({
+    fecha: z.string().min(1, { message: 'La fecha es requerida' }),
+    hora: z.coerce
+      .number()
+      .min(0)
+      .max(23, { message: 'La hora debe estar entre 0 y 23' }),
+    minuto: z.coerce
+      .number()
+      .min(0)
+      .max(59, { message: 'El minuto debe estar entre 0 y 59' }),
+    tipo: z.string().min(1, { message: 'El tipo es requerido' }),
+    accion: z.string().min(1, { message: 'La acción es requerida' }),
+    que: z.string().min(1, { message: "El campo 'Qué' es requerido" }),
+    plataforma_pago: z
+      .string()
+      .min(1, { message: 'La plataforma de pago es requerida' }),
+    cantidad: z.coerce
+      .number()
+      .min(0.01, { message: 'La cantidad debe ser mayor a 0' }),
+    detalle1: z.string().optional(),
+    detalle2: z.string().optional(),
+    quien: z.string().min(1, { message: 'El pagador es requerido' }),
+    tags: z.array(z.string()),
+    /** The dato as typed: a comma or a dot decimal, read by `parseDato`. */
+    dato_valor: z.string(),
+    dato_unidad: z.string(),
+  })
+  .superRefine((values, ctx) => {
+    const reading = readDato(values.dato_valor, values.dato_unidad);
+    if (reading.kind === 'error') {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['dato_valor'],
+        message: reading.message,
+      });
+    }
+  });
 
 type FinanceFormValues = z.infer<typeof formSchema>;
 
@@ -126,35 +146,30 @@ export function FinanceForm({
   const [queOptions, setQueOptions] = useState<string[]>([]);
   const [plataformaOptions, setPlataformaOptions] = useState<string[]>([]);
   const [quienOptions, setQuienOptions] = useState<string[]>([]);
+  const [comercioOptions, setComercioOptions] = useState<string[]>([]);
+  const [tagOptions, setTagOptions] = useState<string[]>([]);
+  const [unidadOptions, setUnidadOptions] = useState<string[]>([]);
+  const [unidadByQue, setUnidadByQue] = useState<Record<string, string | null>>(
+    {},
+  );
+  // Who revealed the dato: the entry being edited, the user, or the Qué's
+  // hint. Only a hint-revealed, still empty dato follows a change of Qué.
+  const [datoShownBy, setDatoShownByState] = useState<DatoShownBy>(() =>
+    entryHasDato(entry) ? 'entry' : null,
+  );
+  // Mirrors the state for `followQueHint`, which also runs from the options
+  // request started on mount.
+  const datoShownByRef = useRef(datoShownBy);
+  const setDatoShownBy = useCallback((next: DatoShownBy) => {
+    datoShownByRef.current = next;
+    setDatoShownByState(next);
+  }, []);
   const [optionsLoading, setOptionsLoading] = useState(true);
   const [saveError, setSaveError] = useState<string | null>(null);
   // Resolved once per form session and used for both the fields shown and
   // the instant saved, so a zone change while the form is open (travel, a
   // manual change) cannot turn an untouched date into a different instant.
   const [timeZone] = useState(formTimeZone);
-
-  // Fetch dynamic options on mount
-  useEffect(() => {
-    const fetchOptions = async () => {
-      try {
-        const response = await fetch('/api/options');
-        if (response.ok) {
-          const data = await response.json();
-          setTipoOptions(data.tipo);
-          setQueOptions(data.que);
-          setPlataformaOptions(data.plataforma_pago);
-          setQuienOptions(data.quien ?? ['Yo']);
-        }
-      } catch (error) {
-        console.error('Failed to fetch options:', error);
-        // Keep empty arrays on error
-      } finally {
-        setOptionsLoading(false);
-      }
-    };
-
-    void fetchOptions();
-  }, []);
 
   // Build default values based on entry or parsedData
   const getDefaultValues = (): FinanceFormValues => {
@@ -178,6 +193,14 @@ export function FinanceForm({
         detalle1: entry.detalle1 ?? '',
         detalle2: entry.detalle2 ?? '',
         quien: entry.quien || 'Yo',
+        // An entry loaded before tags existed has none.
+        tags: Array.isArray(entry.tags) ? entry.tags : [],
+        ...(entryHasDato(entry)
+          ? {
+              dato_valor: datoInputText(entry.dato_valor),
+              dato_unidad: entry.dato_unidad ?? '',
+            }
+          : NO_DATO),
       };
     }
 
@@ -196,6 +219,8 @@ export function FinanceForm({
         detalle1: parsedData.detalle1 ?? '',
         detalle2: parsedData.detalle2 ?? '',
         quien: parsedData.quien ?? 'Yo',
+        tags: [],
+        ...NO_DATO,
       };
     }
 
@@ -210,6 +235,8 @@ export function FinanceForm({
       detalle1: '',
       detalle2: '',
       quien: 'Yo',
+      tags: [],
+      ...NO_DATO,
     };
   };
 
@@ -235,9 +262,61 @@ export function FinanceForm({
         detalle1: parsedData.detalle1 ?? '',
         detalle2: parsedData.detalle2 ?? '',
         quien: parsedData.quien ?? 'Yo',
+        tags: [],
+        ...NO_DATO,
       });
     }
   }, [parsedData, entry, form, timeZone]);
+
+  // A Qué saved before with a unit offers the dato, unit prefilled. Only a
+  // dato that a hint opened and no one has typed into follows the Qué; once
+  // the user opened it or typed a value, it stays as it is.
+  const followQueHint = useCallback(
+    (nextQue: string, unidadByQue: Record<string, string | null>) => {
+      const shownBy = datoShownByRef.current;
+      if (shownBy === 'entry' || shownBy === 'user') return;
+      if (form.getValues('dato_valor').trim()) return;
+      const unidad = unidadByQue[nextQue.trim().toLowerCase()] ?? null;
+      if (unidad) {
+        form.setValue('dato_unidad', unidad);
+        setDatoShownBy('hint');
+      } else if (shownBy === 'hint') {
+        form.setValue('dato_unidad', '');
+        setDatoShownBy(null);
+      }
+    },
+    [form, setDatoShownBy],
+  );
+
+  // Fetch dynamic options on mount
+  useEffect(() => {
+    const fetchOptions = async () => {
+      try {
+        const response = await fetch('/api/options');
+        if (response.ok) {
+          const data = await response.json();
+          setTipoOptions(data.tipo);
+          setQueOptions(data.que);
+          setPlataformaOptions(data.plataforma_pago);
+          setQuienOptions(data.quien ?? ['Yo']);
+          // An older cached response has none of these.
+          setComercioOptions(data.comercio ?? []);
+          setTagOptions(data.tags ?? []);
+          setUnidadOptions(data.dato_unidad ?? []);
+          const byQue = unidadHints(data.hints);
+          setUnidadByQue(byQue);
+          followQueHint(form.getValues('que'), byQue);
+        }
+      } catch (error) {
+        console.error('Failed to fetch options:', error);
+        // Keep empty arrays on error
+      } finally {
+        setOptionsLoading(false);
+      }
+    };
+
+    void fetchOptions();
+  }, [followQueHint, form]);
 
   const plataformaPago = useWatch({
     control: form.control,
@@ -246,13 +325,36 @@ export function FinanceForm({
   const detalle1 = useWatch({ control: form.control, name: 'detalle1' });
   const accion = useWatch({ control: form.control, name: 'accion' });
   const minuto = useWatch({ control: form.control, name: 'minuto' });
+  const datoValor = useWatch({ control: form.control, name: 'dato_valor' });
+  const datoUnidad = useWatch({ control: form.control, name: 'dato_unidad' });
+
+  const showDato = () => setDatoShownBy('user');
+  const hideDato = () => {
+    form.setValue('dato_valor', '');
+    form.setValue('dato_unidad', '');
+    form.clearErrors('dato_valor');
+    setDatoShownBy(null);
+  };
 
   async function onSubmit(values: z.infer<typeof formSchema>) {
     // Combine date and time into a single ISO string. An edit that left the
     // date and time alone keeps the stored instant (see entry-date.ts).
-    const { hora, minuto: submittedMinuto, ...otherValues } = values;
+    const {
+      hora,
+      minuto: submittedMinuto,
+      dato_valor,
+      dato_unidad,
+      ...otherValues
+    } = values;
+    // Both dato fields always go together: an update that sent only one
+    // would clear the stored dato. The schema has already rejected a dato
+    // that does not read.
+    const reading = readDato(dato_valor, dato_unidad);
     const formattedValues = {
       ...otherValues,
+      ...(reading.kind === 'ok'
+        ? reading.dato
+        : { dato_valor: null, dato_unidad: null }),
       fecha: savedInstant(
         entry?.fecha,
         { fecha: values.fecha, hora, minuto: submittedMinuto },
@@ -306,6 +408,16 @@ export function FinanceForm({
   }
 
   const split = shouldSplitTransaction(plataformaPago, detalle1, accion);
+  // How the typed dato was read, or why it cannot be. A missing unit is
+  // only flagged after a save attempt, not while the value is being typed.
+  const datoReading = readDato(datoValor, datoUnidad);
+  const datoError =
+    datoReading.kind === 'error' &&
+    (datoReading.message !== MISSING_UNIDAD || form.formState.isSubmitted)
+      ? datoReading.message
+      : null;
+  const datoNote =
+    datoError ?? (datoReading.kind === 'ok' ? `= ${datoReading.text}` : null);
   const isSubmitting = form.formState.isSubmitting;
   const isReceipt = parsedData?.rcpt === '1';
   const showProvenance =
@@ -440,7 +552,10 @@ export function FinanceForm({
                   <Combobox
                     options={queOptions}
                     value={field.value}
-                    onChange={field.onChange}
+                    onChange={(value) => {
+                      field.onChange(value);
+                      followQueHint(value, unidadByQue);
+                    }}
                     placeholder="Seleccionar qué..."
                     loading={optionsLoading}
                   />
@@ -595,20 +710,120 @@ export function FinanceForm({
               <FormItem
                 className={cn(FIELD, 'col-span-2 md:order-8 md:col-span-1')}
               >
-                <FormLabel className={LABEL}>Nota 2</FormLabel>
+                <FormLabel className={LABEL}>Comercio</FormLabel>
                 <FormControl>
-                  <Input
-                    {...field}
-                    placeholder="Opcional"
-                    autoComplete="off"
-                    maxLength={255}
-                    className={INPUT}
+                  <Combobox
+                    options={comercioOptions}
+                    value={field.value ?? ''}
+                    onChange={field.onChange}
+                    placeholder="Seleccionar comercio..."
+                    loading={optionsLoading}
                   />
                 </FormControl>
                 <FormMessage className={MESSAGE} />
               </FormItem>
             )}
           />
+
+          <FormField
+            control={form.control}
+            name="tags"
+            render={({ field }) => (
+              <FormItem className={cn(FIELD, 'col-span-2 md:order-9')}>
+                <FormLabel className={LABEL}>Etiquetas</FormLabel>
+                <FormControl>
+                  <TagInput
+                    value={field.value}
+                    onChange={field.onChange}
+                    suggestions={tagOptions}
+                  />
+                </FormControl>
+              </FormItem>
+            )}
+          />
+
+          <div className="col-span-2 md:order-10">
+            {datoShownBy ? (
+              <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-x-3">
+                <FormField
+                  control={form.control}
+                  name="dato_valor"
+                  render={({ field }) => (
+                    <FormItem className={cn(FIELD, 'contents')}>
+                      <FormLabel
+                        className={cn(LABEL, 'col-start-1 row-start-1')}
+                      >
+                        Dato
+                      </FormLabel>
+                      <FormControl>
+                        <Input
+                          {...field}
+                          type="text"
+                          inputMode="decimal"
+                          autoComplete="off"
+                          enterKeyHint="next"
+                          placeholder="0"
+                          aria-invalid={Boolean(datoError)}
+                          className={cn(INPUT, 'col-start-1 row-start-2')}
+                        />
+                      </FormControl>
+                      {datoNote && (
+                        <FormDescription
+                          className={cn(
+                            'col-span-3 row-start-3 mt-1.5 px-1 text-[12px]',
+                            datoError
+                              ? 'font-medium text-negative'
+                              : 'text-subtle',
+                          )}
+                        >
+                          {datoNote}
+                        </FormDescription>
+                      )}
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="dato_unidad"
+                  render={({ field }) => (
+                    <FormItem className="col-start-2 row-start-2">
+                      <FormControl>
+                        <Combobox
+                          options={unidadOptions}
+                          value={field.value}
+                          onChange={(value) => {
+                            field.onChange(value);
+                            if (form.formState.isSubmitted) {
+                              void form.trigger('dato_valor');
+                            }
+                          }}
+                          placeholder="Unidad"
+                          loading={optionsLoading}
+                        />
+                      </FormControl>
+                    </FormItem>
+                  )}
+                />
+                <button
+                  type="button"
+                  aria-label="Quitar dato"
+                  onClick={hideDato}
+                  className="col-start-3 row-start-2 grid h-11 w-11 place-items-center rounded-xl text-subtle transition-colors hover:bg-surface-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={showDato}
+                className="-mx-1 inline-flex h-9 items-center gap-1.5 rounded-lg px-1 text-[13px] font-medium text-subtle transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <Plus className="h-4 w-4" />
+                Añadir dato
+              </button>
+            )}
+          </div>
         </section>
 
         {saveError && (
@@ -656,6 +871,76 @@ const FIELD = 'space-y-1.5';
 const LABEL = 'text-[13px] font-medium text-subtle';
 const MESSAGE = 'text-[13px] font-medium text-negative';
 const INPUT = 'text-[15px] md:text-[15px]';
+
+type DatoShownBy = 'entry' | 'user' | 'hint' | null;
+
+const NO_DATO = { dato_valor: '', dato_unidad: '' };
+const INVALID_NUMBER = 'Número no válido';
+const MISSING_UNIDAD = 'Falta la unidad';
+
+function entryHasDato(entry?: Entry) {
+  return (
+    entry?.dato_valor !== null &&
+    entry?.dato_valor !== undefined &&
+    Boolean(entry.dato_unidad)
+  );
+}
+
+/**
+ * The stored number as the user would type it: comma decimal, no grouping
+ * ("365.573" -> "365,573"). Never `formatDato`, whose grouping a lone dot
+ * would read back as a decimal.
+ */
+function datoInputText(valor: number | string | null) {
+  const number = Number(valor);
+  return Number.isFinite(number) ? String(number).replace('.', ',') : '';
+}
+
+/** Lower-cased Qué -> the unit it was last saved with, if any. */
+function unidadHints(hints: unknown): Record<string, string | null> {
+  const byQue = (
+    hints as {
+      byQue?: Record<string, { dato_unidad?: unknown } | undefined>;
+    } | null
+  )?.byQue;
+  if (!byQue) return {};
+  return Object.fromEntries(
+    Object.entries(byQue).map(([que, hint]) => [
+      que,
+      typeof hint?.dato_unidad === 'string' ? hint.dato_unidad : null,
+    ]),
+  );
+}
+
+type DatoReading =
+  | { kind: 'empty' }
+  | {
+      kind: 'ok';
+      dato: { dato_valor: number; dato_unidad: string };
+      text: string;
+    }
+  | { kind: 'error'; message: string };
+
+/** Reads the dato inputs. No value typed is no dato, whatever the unit. */
+function readDato(valor: string, unidad: string): DatoReading {
+  if (!valor.trim()) return { kind: 'empty' };
+  // Any non-blank unit tells whether the number itself reads.
+  if (parseDato(valor, 'x') === null) {
+    return { kind: 'error', message: INVALID_NUMBER };
+  }
+  if (!unidad.trim()) return { kind: 'error', message: MISSING_UNIDAD };
+  try {
+    const dato = parseDato(valor, unidad);
+    if (!dato) return { kind: 'error', message: INVALID_NUMBER };
+    const text = formatDato(dato.dato_valor, dato.dato_unidad) ?? '';
+    return { kind: 'ok', dato, text };
+  } catch (error) {
+    return {
+      kind: 'error',
+      message: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
 
 const ACCIONES = [
   { value: 'Gasto', icon: ArrowUpRight },
