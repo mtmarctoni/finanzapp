@@ -3,6 +3,7 @@
 import { getServerSession } from 'next-auth';
 
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';
+import { normalizeTags } from '@/lib/entries/tags';
 import {
   getRecurringRecords,
   createRecurringRecord,
@@ -45,6 +46,39 @@ const invalidBody = () =>
 
 const missingFields = () =>
   Response.json({ error: 'Todos los campos son requeridos' }, { status: 400 });
+
+/**
+ * The tags, payment counting and plan total from a request body, cleaned
+ * because the client is not trusted: tags that are not a list count as none
+ * and elements that are not strings are dropped; a plan total that is blank or
+ * not a positive number is stored as null. Throws the `normalizeTags` error
+ * when a tag is too long or there are too many.
+ */
+function readCountingFields(body: Record<string, unknown>) {
+  const rawTags = Array.isArray(body.tags)
+    ? body.tags.filter((tag): tag is string => typeof tag === 'string')
+    : [];
+  const rawTotal =
+    typeof body.plan_total === 'number' || typeof body.plan_total === 'string'
+      ? String(body.plan_total).trim().replace(',', '.')
+      : '';
+  const total = rawTotal === '' ? NaN : Number(rawTotal);
+  return {
+    tags: normalizeTags(rawTags),
+    cuenta_pagos: body.cuenta_pagos === true,
+    plan_total: Number.isFinite(total) && total > 0 ? total : null,
+  };
+}
+
+/** {@link readCountingFields}, or a 400 response naming the problem. */
+function countingFieldsOrError(body: Record<string, unknown>) {
+  try {
+    return { fields: readCountingFields(body) };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Invalid tags';
+    return { error: Response.json({ error: message }, { status: 400 }) };
+  }
+}
 
 export async function GET() {
   try {
@@ -98,6 +132,8 @@ export async function POST(request: Request) {
     ) {
       return missingFields();
     }
+    const counting = countingFieldsOrError(body);
+    if (counting.error) return counting.error;
     const data = {
       name,
       accion,
@@ -111,6 +147,7 @@ export async function POST(request: Request) {
       plataforma_pago,
       dia,
       user_id: userId,
+      ...counting.fields,
     };
     const result = await createRecurringRecord(data);
     await provisionCategory(userId, tipo);
@@ -165,6 +202,8 @@ export async function PUT(request: Request) {
     ) {
       return missingFields();
     }
+    const counting = countingFieldsOrError(body);
+    if (counting.error) return counting.error;
 
     await updateRecurringRecord(
       id,
@@ -180,6 +219,7 @@ export async function PUT(request: Request) {
         active,
         plataforma_pago,
         dia,
+        ...counting.fields,
       },
       userId,
     );

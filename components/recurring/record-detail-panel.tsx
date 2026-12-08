@@ -104,10 +104,25 @@ export function RecordDetail({
             </span>
           }
         />
-        {record.detalle1 ? (
-          <Row label="Detalle" value={record.detalle1} />
+        {record.detalle1 ? <Row label="Nota" value={record.detalle1} /> : null}
+        {record.detalle2 ? (
+          <Row label="Comercio" value={record.detalle2} />
         ) : null}
-        {record.detalle2 ? <Row label="Nota" value={record.detalle2} /> : null}
+        {record.tags.length > 0 ? (
+          <Row label="Etiquetas" value={record.tags.join(', ')} />
+        ) : null}
+        {record.cuenta_pagos ? (
+          <Row
+            label="Contar pagos"
+            value={
+              record.plan_total !== null ? (
+                <Money amount={Number(record.plan_total)} />
+              ) : (
+                'Sí'
+              )
+            }
+          />
+        ) : null}
       </div>
 
       <div className="grid grid-cols-2 gap-2">

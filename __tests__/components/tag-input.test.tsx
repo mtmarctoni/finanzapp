@@ -1,0 +1,125 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { useState } from 'react';
+
+import { TagInput } from '@/components/tag-input';
+
+function Harness({
+  initial = [],
+  suggestions = [],
+  onChange,
+}: {
+  initial?: string[];
+  suggestions?: string[];
+  onChange?: (tags: string[]) => void;
+}) {
+  const [tags, setTags] = useState(initial);
+  return (
+    <TagInput
+      id="tags"
+      value={tags}
+      suggestions={suggestions}
+      onChange={(next) => {
+        setTags(next);
+        onChange?.(next);
+      }}
+    />
+  );
+}
+
+function input() {
+  return screen.getByRole('textbox');
+}
+
+function chips() {
+  return screen
+    .queryAllByRole('button', { name: /^Quitar etiqueta / })
+    .map((button) =>
+      button.getAttribute('aria-label')?.replace('Quitar etiqueta ', ''),
+    );
+}
+
+describe('TagInput', () => {
+  it('adds the typed tag on Enter and clears the input', () => {
+    const onChange = jest.fn();
+    render(<Harness onChange={onChange} />);
+
+    fireEvent.change(input(), { target: { value: 'Viaje' } });
+    fireEvent.keyDown(input(), { key: 'Enter' });
+
+    expect(onChange).toHaveBeenLastCalledWith(['Viaje']);
+    expect(chips()).toEqual(['Viaje']);
+    expect(input()).toHaveValue('');
+  });
+
+  it('adds the typed tag when a comma is typed', () => {
+    render(<Harness initial={['Casa']} />);
+
+    fireEvent.change(input(), { target: { value: 'Viaje,' } });
+
+    expect(chips()).toEqual(['Casa', 'Viaje']);
+    expect(input()).toHaveValue('');
+  });
+
+  it("reuses a suggestion's spelling", () => {
+    render(<Harness suggestions={['Viaje Japón']} />);
+
+    fireEvent.change(input(), { target: { value: 'viaje japon' } });
+    fireEvent.keyDown(input(), { key: 'Enter' });
+
+    expect(chips()).toEqual(['Viaje Japón']);
+  });
+
+  it('offers the suggestions matching what is typed', () => {
+    render(<Harness suggestions={['Viaje', 'Vivienda', 'Cocina']} />);
+
+    fireEvent.change(input(), { target: { value: 'vi' } });
+
+    expect(screen.getByRole('button', { name: 'Viaje' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Vivienda' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Cocina' }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Vivienda' }));
+    expect(chips()).toEqual(['Vivienda']);
+  });
+
+  it('removes a chip', () => {
+    const onChange = jest.fn();
+    render(<Harness initial={['Casa', 'Viaje']} onChange={onChange} />);
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Quitar etiqueta Casa' }),
+    );
+
+    expect(onChange).toHaveBeenLastCalledWith(['Viaje']);
+    expect(chips()).toEqual(['Viaje']);
+  });
+
+  it('keeps the tags and shows the reason when a tag is too long', () => {
+    const onChange = jest.fn();
+    render(<Harness initial={['Casa']} onChange={onChange} />);
+
+    fireEvent.change(input(), { target: { value: 'x'.repeat(41) } });
+    fireEvent.keyDown(input(), { key: 'Enter' });
+
+    expect(onChange).not.toHaveBeenCalled();
+    expect(chips()).toEqual(['Casa']);
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Etiqueta demasiado larga',
+    );
+  });
+
+  it('shows the reason when there would be too many tags', () => {
+    const initial = Array.from({ length: 20 }, (_, i) => `t${i}`);
+    render(<Harness initial={initial} />);
+
+    fireEvent.change(input(), { target: { value: 'otra' } });
+    fireEvent.keyDown(input(), { key: 'Enter' });
+
+    expect(chips()).toHaveLength(20);
+    expect(screen.getByRole('alert')).toHaveTextContent('Demasiadas etiquetas');
+  });
+});

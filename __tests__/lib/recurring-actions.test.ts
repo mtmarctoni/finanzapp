@@ -33,15 +33,21 @@ function record(name: string, dia: number) {
     dia,
     plataforma_pago: 'Transferencia',
     user_id: 'user-1',
+    tags: [] as string[],
+    cuenta_pagos: false,
+    plan_total: null,
   };
 }
+
+/** Parameters per generated row in the INSERT. */
+const PARAMS_PER_ROW = 11;
 
 /** The `fecha` values passed to the INSERT, in row order. */
 function insertedDates(): string[] {
   expect(query).toHaveBeenCalledTimes(1);
   const params = query.mock.calls[0][1] as unknown[];
-  // Ten parameters per row; `fecha` is the first of each row.
-  return params.filter((_, i) => i % 10 === 0) as string[];
+  // `fecha` is the first parameter of each row.
+  return params.filter((_, i) => i % PARAMS_PER_ROW === 0) as string[];
 }
 
 /**
@@ -151,10 +157,27 @@ describe('generateFinanceEntries', () => {
     expect(generated).toBe(3);
     expect(query).toHaveBeenCalledTimes(1);
     const params = query.mock.calls[0][1] as unknown[];
-    expect(params).toHaveLength(30);
+    expect(params).toHaveLength(3 * PARAMS_PER_ROW);
     expect(params.filter((p) => p === 'Yo')).toHaveLength(3);
     expect(params.filter((p) => p === 'user-1')).toHaveLength(3);
     expect(end).toHaveBeenCalled();
+  });
+
+  it("copies the record's tags into each generated entry", async () => {
+    givenRecords([
+      { ...record('Thermomix', 5), tags: ['Cocina', 'Plazos'] },
+      record('Luz', 15),
+    ]);
+
+    await generateFinanceEntries('user-1', '2026-10-01', 2026, 10);
+
+    const [sqlText, params] = query.mock.calls[0] as [string, unknown[]];
+    expect(sqlText).toMatch(/\btags\b/);
+    const rows = [0, 1].map((row) =>
+      params.slice(row * PARAMS_PER_ROW, (row + 1) * PARAMS_PER_ROW),
+    );
+    expect(rows[0]).toContainEqual(['Cocina', 'Plazos']);
+    expect(rows[1]).toContainEqual([]);
   });
 
   it('runs no INSERT when every record already exists', async () => {
