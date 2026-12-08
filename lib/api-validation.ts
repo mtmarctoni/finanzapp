@@ -58,7 +58,7 @@ export const CreateEntrySchema = z
       // Blank and repeated tags are dropped here, so the route only looks
       // up the user's existing tags when a real one was sent.
       .transform((tags) => normalizeTags(tags)),
-    dato_valor: z.number().finite().optional().nullable(),
+    dato_valor: z.number().optional().nullable(),
     dato_unidad: z
       .string()
       .trim()

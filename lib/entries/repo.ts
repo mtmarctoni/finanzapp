@@ -329,7 +329,7 @@ export async function listUserTags(
     );
     return (result.rows as { tag: string }[]).map((row) => row.tag);
   };
-  return db ? run(db) : withPool(run);
+  return db ? await run(db) : await withPool(run);
 }
 
 /**

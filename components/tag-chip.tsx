@@ -9,12 +9,22 @@ const CHIP =
  * One tag, display only. With `href` it is a link, such as the records list
  * filtered by the tag.
  */
-export function TagChip({ tag, href }: { tag: string; href?: string }) {
+export function TagChip({
+  tag,
+  href,
+  onNavigate,
+}: {
+  tag: string;
+  href?: string;
+  /** Called when the link is followed, for example to close a sheet. */
+  onNavigate?: () => void;
+}) {
   const label = <span className="truncate">{tag}</span>;
   if (!href) return <span className={CHIP}>{label}</span>;
   return (
     <Link
       href={href}
+      onClick={onNavigate}
       className={cn(
         CHIP,
         'transition-colors hover:bg-surface-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',

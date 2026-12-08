@@ -697,6 +697,8 @@ describe('POST /api/v1/entries', () => {
       expect(mockSql.mock.calls[0].slice(1)).toContainEqual([]);
     });
 
+    const ANY_MESSAGE = expect.any(String);
+
     it.each([
       [
         'dato_valor without dato_unidad',
@@ -713,28 +715,31 @@ describe('POST /api/v1/entries', () => {
         { dato_valor: 172, dato_unidad: null },
         'dato_valor and dato_unidad must be sent together',
       ],
-      ['a blank dato_unidad', { dato_valor: 172, dato_unidad: '  ' }, null],
+      [
+        'a blank dato_unidad',
+        { dato_valor: 172, dato_unidad: '  ' },
+        ANY_MESSAGE,
+      ],
       [
         'a non-number dato_valor',
         { dato_valor: '172', dato_unidad: 'km' },
-        null,
+        ANY_MESSAGE,
       ],
-      ['a non-string tag', { tags: ['viaje', 3] }, null],
-      ['tags that are not an array', { tags: 'viaje' }, null],
+      ['a non-string tag', { tags: ['viaje', 3] }, ANY_MESSAGE],
+      ['tags that are not an array', { tags: 'viaje' }, ANY_MESSAGE],
       [
         'more than 20 tags',
         { tags: Array.from({ length: 21 }, (_, i) => `t${i}`) },
-        null,
+        ANY_MESSAGE,
       ],
-      ['a tag over 40 characters', { tags: ['x'.repeat(41)] }, null],
+      ['a tag over 40 characters', { tags: ['x'.repeat(41)] }, ANY_MESSAGE],
     ])('returns 400 for %s', async (_label, extra, message) => {
       const response = await POST(mockRequest({ ...base, ...extra }));
       const json = await response.json();
 
       expect(response.status).toBe(400);
       expect(json.error).toBe('Bad Request');
-      expect(typeof json.message).toBe('string');
-      if (message) expect(json.message).toBe(message);
+      expect(json.message).toEqual(message);
       expect(mockSql).not.toHaveBeenCalled();
     });
 

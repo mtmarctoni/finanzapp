@@ -3,10 +3,10 @@ import { randomBytes } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { createClient } from '@vercel/postgres';
 
+import { configureLocalDatabase } from '@/lib/db-local';
+
 import { signInAsTestUser } from './utils/auth';
 import { pick } from './utils/combobox';
-
-import { configureLocalDatabase } from '@/lib/db-local';
 
 /**
  * The merchant, a tag and a measured number, from the full form to Registros

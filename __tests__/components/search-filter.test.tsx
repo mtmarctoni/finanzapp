@@ -223,7 +223,7 @@ describe('SearchFilter tag filter', () => {
     rerender(<SearchFilter />);
 
     expect(
-      (screen.getByPlaceholderText(PLACEHOLDER) as HTMLInputElement).value,
+      screen.getByPlaceholderText<HTMLInputElement>(PLACEHOLDER).value,
     ).toBe('');
     expect(
       screen.getByRole('button', { name: 'Quitar filtro de etiqueta' }),
@@ -233,7 +233,7 @@ describe('SearchFilter tag filter', () => {
   describe('a search typed but not yet submitted', () => {
     const search = () => useSearchParams as jest.Mock;
     const box = () =>
-      screen.getByPlaceholderText(PLACEHOLDER) as HTMLInputElement;
+      screen.getByPlaceholderText<HTMLInputElement>(PLACEHOLDER);
 
     function typeDraft(url: Record<string, string>) {
       search().mockReturnValue(new URLSearchParams(url));

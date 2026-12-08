@@ -56,17 +56,20 @@ function Field({
   );
 }
 
-/** On/off switch for use inside a `<label>` that names it. */
+/** On/off switch, named by the `<label htmlFor={id}>` around it. */
 function Switch({
+  id,
   checked,
   onChange,
 }: {
+  id: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
 }) {
   return (
     <span className="relative inline-flex">
       <input
+        id={id}
         type="checkbox"
         role="switch"
         checked={checked}
@@ -295,7 +298,10 @@ export function RecordForm({
       </div>
 
       <div className="space-y-3">
-        <label className="flex min-h-12 cursor-pointer items-center justify-between gap-4 rounded-[14px] bg-surface-2 px-4">
+        <label
+          htmlFor={`${id}-cuenta-pagos`}
+          className="flex min-h-12 cursor-pointer items-center justify-between gap-4 rounded-[14px] bg-surface-2 px-4"
+        >
           <span>
             <span className="block text-[15px] font-medium">Contar pagos</span>
             <span className="block text-[12px] text-faint">
@@ -304,6 +310,7 @@ export function RecordForm({
             </span>
           </span>
           <Switch
+            id={`${id}-cuenta-pagos`}
             checked={formData.cuenta_pagos}
             onChange={(checked) =>
               onChange({ ...formData, cuenta_pagos: checked })
@@ -335,7 +342,10 @@ export function RecordForm({
         )}
       </div>
 
-      <label className="flex min-h-12 cursor-pointer items-center justify-between gap-4 rounded-[14px] bg-surface-2 px-4">
+      <label
+        htmlFor={`${id}-active`}
+        className="flex min-h-12 cursor-pointer items-center justify-between gap-4 rounded-[14px] bg-surface-2 px-4"
+      >
         <span>
           <span className="block text-[15px] font-medium">Activo</span>
           <span className="block text-[12px] text-faint">
@@ -343,6 +353,7 @@ export function RecordForm({
           </span>
         </span>
         <Switch
+          id={`${id}-active`}
           checked={formData.active}
           onChange={(checked) => onChange({ ...formData, active: checked })}
         />

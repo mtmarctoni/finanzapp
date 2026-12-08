@@ -16,8 +16,8 @@
 import { randomUUID } from 'node:crypto';
 
 import { neonConfig } from '@neondatabase/serverless';
-import { NextRequest } from 'next/server';
 import { getServerSession, type Session } from 'next-auth';
+import { NextRequest } from 'next/server';
 
 import { POST as duplicate } from '@/app/api/entries/[id]/duplicate/route';
 import { GET as getEntry } from '@/app/api/entries/[id]/route';
@@ -72,7 +72,7 @@ interface StoredFields {
 }
 
 async function stored(id: string): Promise<StoredFields> {
-  return withClient(async (client) => {
+  return await withClient(async (client) => {
     const result = await client.query(
       `SELECT tags, dato_valor, dato_unidad
          FROM finance_entries WHERE id = $1 AND user_id = $2`,
@@ -207,7 +207,7 @@ describeDb('entry tags and dato on a real database', () => {
   });
 
   it('copies tags and dato when duplicating an entry', async () => {
-    sessionMock.mockResolvedValue({ user: { id: USER } } as never);
+    sessionMock.mockResolvedValue({ user: { id: USER } });
     const id = await insertEntry(
       {
         ...BASE,
@@ -249,7 +249,7 @@ describeDb('entry tags and dato on a real database', () => {
 
     const options = await getFormOptions({ user: { id: USER } } as Session);
 
-    expect([...options.comercio].sort()).toEqual(['7-Eleven', 'Mercadona']);
+    expect(options.comercio.toSorted()).toEqual(['7-Eleven', 'Mercadona']);
   });
 
   describe('counted payments', () => {
@@ -306,13 +306,15 @@ describeDb('entry tags and dato on a real database', () => {
 
       const entries = await countedEntries(que);
 
-      expect(entries.map((entry) => entry.pago?.numero ?? 0).sort()).toEqual([
-        1, 2,
-      ]);
+      expect(
+        entries
+          .map((entry) => entry.pago?.numero ?? 0)
+          .toSorted((a, b) => a - b),
+      ).toEqual([1, 2]);
       expect(entries.map((entry) => entry.pago?.total)).toEqual([null, null]);
       // Each same-day payment has its own running total. They would both get
       // the 70.8 of the whole day if the window were ordered by date alone.
-      const byNumber = [...entries].sort(
+      const byNumber = entries.toSorted(
         (a, b) => (a.pago?.numero ?? 0) - (b.pago?.numero ?? 0),
       );
       expect(byNumber.map((entry) => entry.pago?.pagado)).toEqual([35.4, 70.8]);
@@ -424,7 +426,7 @@ describeDb('entry tags and dato on a real database', () => {
     });
 
     it('attaches the payment count to a single entry', async () => {
-      sessionMock.mockResolvedValue({ user: { id: USER } } as never);
+      sessionMock.mockResolvedValue({ user: { id: USER } });
       const que = 'Placas solares';
       await insertRecord(que, { planTotal: 1750 });
       await insertEntry({ ...ROBOT, que, fecha: monthly(1) }, USER);

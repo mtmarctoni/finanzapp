@@ -88,7 +88,7 @@ const formSchema = z
     const reading = readDato(values.dato_valor, values.dato_unidad);
     if (reading.kind === 'error') {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['dato_valor'],
         message: reading.message,
       });
@@ -277,11 +277,11 @@ export function FinanceForm({
   // dato that a hint opened and no one has typed into follows the Qué; once
   // the user opened it or typed a value, it stays as it is.
   const followQueHint = useCallback(
-    (nextQue: string, unidadByQue: Record<string, string | null>) => {
+    (nextQue: string, hints: Record<string, string | null>) => {
       const shownBy = datoShownByRef.current;
       if (shownBy === 'entry' || shownBy === 'user') return;
       if (form.getValues('dato_valor').trim()) return;
-      const unidad = unidadByQue[nextQue.trim().toLowerCase()] ?? null;
+      const unidad = hints[nextQue.trim().toLowerCase()] ?? null;
       if (unidad) {
         form.setValue('dato_unidad', unidad);
         setDatoShownBy('hint');

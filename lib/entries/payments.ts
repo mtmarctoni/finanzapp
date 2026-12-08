@@ -93,7 +93,7 @@ async function findPaymentCounts(
     return counts;
   };
 
-  return db ? run(db) : withPool(run);
+  return db ? await run(db) : await withPool(run);
 }
 
 /**
