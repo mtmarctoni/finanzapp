@@ -2,8 +2,8 @@
  * @jest-environment node
  */
 
-import type { NextRequest } from 'next/server';
 import { getServerSession } from 'next-auth';
+import type { NextRequest } from 'next/server';
 
 import {
   GET as getKey,

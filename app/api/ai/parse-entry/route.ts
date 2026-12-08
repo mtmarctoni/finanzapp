@@ -1,7 +1,7 @@
 import { createClient } from '@vercel/postgres';
 import { generateObject } from 'ai';
-import { type NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
+import { type NextRequest, NextResponse } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
 import { z } from 'zod';
 

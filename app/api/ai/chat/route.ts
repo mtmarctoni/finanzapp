@@ -4,8 +4,8 @@ import {
   type UIMessage,
   convertToModelMessages,
 } from 'ai';
-import { type NextRequest } from 'next/server';
 import { getServerSession } from 'next-auth';
+import { type NextRequest } from 'next/server';
 
 import { hasUserConfirmedPaidFallback } from '@/app/api/ai/confirm-paid/route';
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';

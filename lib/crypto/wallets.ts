@@ -1,9 +1,9 @@
 import { v4 as uuidv4 } from 'uuid';
 
-import { mapDbRowToWallet } from './mappers';
-
 import { withClient } from '@/lib/db';
 import type { CryptoWallet } from '@/types/finance';
+
+import { mapDbRowToWallet } from './mappers';
 
 export async function listWallets(userId: string): Promise<CryptoWallet[]> {
   return withClient(async (client) => {

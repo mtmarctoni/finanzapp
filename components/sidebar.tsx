@@ -8,10 +8,10 @@ import {
   Sun,
   UserRound,
 } from 'lucide-react';
-import Link from 'next/link';
-import { usePathname } from 'next/navigation';
 import { signOut, useSession } from 'next-auth/react';
 import { useTheme } from 'next-themes';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 
 import { openChat } from '@/components/ai/chat-events';
 import { useQuickAdd } from '@/components/quick-add/quick-add-context';

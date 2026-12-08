@@ -1,14 +1,14 @@
 'use client';
 
 import { Sparkles, Loader2, AlertCircle, Wand2 } from 'lucide-react';
-import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
+import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-
-import { PaidFallbackDialog } from './PaidFallbackDialog';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+
+import { PaidFallbackDialog } from './PaidFallbackDialog';
 
 const EXAMPLES = [
   '50 € cena ayer',

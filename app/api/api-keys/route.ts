@@ -1,5 +1,5 @@
-import { type NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
+import { type NextRequest, NextResponse } from 'next/server';
 import { ZodError } from 'zod';
 
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';

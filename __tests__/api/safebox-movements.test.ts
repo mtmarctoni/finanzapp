@@ -1,7 +1,7 @@
 /** @jest-environment node */
 
-import { NextRequest } from 'next/server';
 import { getServerSession } from 'next-auth';
+import { NextRequest } from 'next/server';
 
 import { DELETE } from '@/app/api/safebox/movements/[id]/route';
 import { GET, POST } from '@/app/api/safebox/movements/route';

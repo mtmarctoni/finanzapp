@@ -1,8 +1,8 @@
 'use client';
 
 import { Camera, Loader2 } from 'lucide-react';
-import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 import { downscaleImageFile } from '@/components/ai/imageDownscale';

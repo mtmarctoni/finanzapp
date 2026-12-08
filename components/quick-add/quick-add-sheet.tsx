@@ -19,9 +19,15 @@ import {
   UserRound,
   X,
 } from 'lucide-react';
-import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
+import { QuickEntryBar } from '@/components/ai/QuickEntryBar';
+import { ReceiptUpload } from '@/components/ai/ReceiptUpload';
+import { toast } from '@/hooks/use-toast';
+import { createEntry } from '@/lib/actions';
+import { cn, formatCurrency, shouldSplitTransaction } from '@/lib/utils';
 
 import { CategoryTile, paymentIcon } from './category-icon';
 import {
@@ -30,12 +36,6 @@ import {
   rememberSave,
   type QuickAddMemory,
 } from './memory';
-
-import { QuickEntryBar } from '@/components/ai/QuickEntryBar';
-import { ReceiptUpload } from '@/components/ai/ReceiptUpload';
-import { toast } from '@/hooks/use-toast';
-import { createEntry } from '@/lib/actions';
-import { cn, formatCurrency, shouldSplitTransaction } from '@/lib/utils';
 
 type Accion = 'Gasto' | 'Ingreso' | 'Inversión';
 type Mode = 'form' | 'ai' | 'receipt';

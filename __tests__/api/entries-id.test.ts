@@ -1,7 +1,7 @@
 /** @jest-environment node */
 
-import { NextRequest } from 'next/server';
 import { getServerSession } from 'next-auth';
+import { NextRequest } from 'next/server';
 
 import { GET } from '@/app/api/entries/[id]/route';
 import { getPool } from '@/lib/db';

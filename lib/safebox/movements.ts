@@ -1,13 +1,13 @@
 import type { VercelClient } from '@vercel/postgres';
 
-import { movementContributionCents, toCents } from './balance';
-
 import { withClient } from '@/lib/db';
 import type {
   SafeboxMovement,
   SafeboxMovementInput,
   SafeboxSummary,
 } from '@/types/finance';
+
+import { movementContributionCents, toCents } from './balance';
 
 /**
  * Safebox movement queries and mutations.
@@ -27,7 +27,9 @@ export type InsertMovementResult =
     };
 
 export type DeleteMovementResult =
-  'deleted' | 'not-found' | 'insufficient-funds';
+  | 'deleted'
+  | 'not-found'
+  | 'insufficient-funds';
 
 function mapDbRowToMovement(row: Record<string, unknown>): SafeboxMovement {
   return {

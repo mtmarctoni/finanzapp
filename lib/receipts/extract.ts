@@ -226,7 +226,9 @@ function direction(
   amount: number,
 ): { direccion: 'gasto' | 'ingreso'; dudosa: boolean } {
   const label = DIRECTION_LABELS[strip(rawDirection)] as
-    'gasto' | 'ingreso' | undefined;
+    | 'gasto'
+    | 'ingreso'
+    | undefined;
   const printed = SIGNS[rawSign.trim()] as '-' | '+' | '' | undefined;
   // A negative amount is a minus sign the model copied into the number.
   const fromAmount = amount < 0 ? '-' : '';

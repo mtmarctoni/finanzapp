@@ -1,5 +1,8 @@
 'use client';
 
+import { CategoryTile } from '@/components/quick-add/category-icon';
+import type { Entry } from '@/types/finance';
+
 import { RecordAmount } from './record-amount';
 import {
   amountOf,
@@ -9,9 +12,6 @@ import {
   shortDate,
   timeOf,
 } from './record-format';
-
-import { CategoryTile } from '@/components/quick-add/category-icon';
-import type { Entry } from '@/types/finance';
 
 function RecordRow({
   entry,

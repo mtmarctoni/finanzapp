@@ -1,9 +1,9 @@
 import { TrendingUp } from 'lucide-react';
 
-import { flowOf } from './record-format';
-
 import { Money } from '@/components/dashboard/money';
 import { cn } from '@/lib/utils';
+
+import { flowOf } from './record-format';
 
 /**
  * A record's amount with the app's sign rules: expenses "-" neutral, income

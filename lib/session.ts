@@ -1,5 +1,5 @@
-import { cookies } from 'next/headers';
 import { getToken } from 'next-auth/jwt';
+import { cookies } from 'next/headers';
 
 /**
  * Resolve the signed-in user's id from the request's NextAuth session cookie.

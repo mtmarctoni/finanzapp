@@ -1,13 +1,13 @@
 import { z } from 'zod';
 
-import { normalizeCategory } from './categories';
-
 import {
   applyJoyntlandaSplit,
   applyTimezoneShift,
   autoCorrectFecha,
 } from '@/lib/entries/normalize';
 import { logger } from '@/lib/logger';
+
+import { normalizeCategory } from './categories';
 
 /**
  * Valid values for accion field

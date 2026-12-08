@@ -1,7 +1,7 @@
 /** @jest-environment node */
 
-import { cookies } from 'next/headers';
 import { getToken } from 'next-auth/jwt';
+import { cookies } from 'next/headers';
 
 import { requireSessionUserId } from '@/lib/session';
 
