@@ -57,7 +57,9 @@ jest.mock('@/lib/receipts/dedupe', () => {
     ...actual,
     findSimilarReceiptEntry: jest.fn(async (...args: unknown[]) => {
       const found = await actual.findSimilarReceiptEntry(...args);
-      await new Promise((resolve) => setTimeout(resolve, 300));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 300);
+      });
       return found;
     }),
   };
@@ -122,7 +124,9 @@ function image(seed: string): GuardedImage {
 /** The model read, slowed down so concurrent captures overlap. */
 function readAs(facts: PaymentFacts, delayMs = 50) {
   readMock.mockImplementation(async () => {
-    await new Promise((resolve) => setTimeout(resolve, delayMs));
+    await new Promise((resolve) => {
+      setTimeout(resolve, delayMs);
+    });
     return {
       success: true,
       facts: normalizeFacts(facts),
@@ -148,7 +152,7 @@ async function settleAll(
 }
 
 async function rows() {
-  return withClient(async (client) => {
+  return await withClient(async (client) => {
     const result = await client.query(
       `SELECT id, cantidad, origen, detalle2
          FROM finance_entries WHERE user_id = $1 ORDER BY created_at`,
@@ -221,8 +225,9 @@ describeDb('captures on a real database', () => {
   it('flags the second of two different screenshots of one payment sent together', async () => {
     readAs(FACTS);
     const outcomes = await settleAll(
-      ['first', 'second', 'third'].map(async (seed) =>
-        processCapture({ userId: USER, image: image(seed), now: NOW }),
+      ['first', 'second', 'third'].map(
+        async (seed) =>
+          await processCapture({ userId: USER, image: image(seed), now: NOW }),
       ),
     );
 
@@ -469,7 +474,7 @@ describeDb('captures on a real database', () => {
     }
 
     async function counts() {
-      return withClient(async (client) => {
+      return await withClient(async (client) => {
         const result = await client.query(
           `SELECT COUNT(*)::int AS total,
                   COUNT(*) FILTER (WHERE ${COUNTED_ENTRY_SQL})::int AS counted

@@ -164,14 +164,14 @@ describe('useAnalyticsData', () => {
       async (_url: string, init?: { signal?: AbortSignal }) => {
         if (init?.signal) signals.push(init.signal);
         if (signals.length === 1)
-          return new Promise((resolve) => {
+          return await new Promise((resolve) => {
             resolveFirst = resolve;
           });
-        return Promise.resolve({
+        return {
           ok: true,
           json: async () =>
-            Promise.resolve({ ...emptyData, availableYears: [2025] }),
-        });
+            await Promise.resolve({ ...emptyData, availableYears: [2025] }),
+        };
       },
     );
 
@@ -190,8 +190,7 @@ describe('useAnalyticsData', () => {
     await act(async () => {
       resolveFirst({
         ok: true,
-        json: async () =>
-          Promise.resolve({ ...emptyData, availableYears: [1999] }),
+        json: async () => ({ ...emptyData, availableYears: [1999] }),
       });
       await Promise.resolve();
     });

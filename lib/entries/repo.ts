@@ -214,7 +214,7 @@ export async function findEntries(
   const { sortField, sortDirection } = resolveSort(sortBy, sortOrder);
   const offset = (page - 1) * itemsPerPage;
 
-  return withPool(async (pool) => {
+  return await withPool(async (pool) => {
     const countResult = await pool.query(
       `SELECT COUNT(*)::int AS count FROM finance_entries ${whereStatement}`,
       params,
@@ -254,7 +254,7 @@ export async function exportEntries(
     userId,
   );
 
-  return withClient(async (client) => {
+  return await withClient(async (client) => {
     const result = await client.query(
       `SELECT * FROM finance_entries
          ${whereStatement}
@@ -406,7 +406,7 @@ export async function promoteCapture(
   entryId: string,
   userId: string,
 ): Promise<{ que: string; tipo: string; plataforma_pago: string } | null> {
-  return withClient(async (client) => {
+  return await withClient(async (client) => {
     const result = await client.query(
       `UPDATE finance_entries
           SET origen = 'captura',

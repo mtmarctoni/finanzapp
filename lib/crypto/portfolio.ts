@@ -167,7 +167,7 @@ export function calculatePositions(transactions: CryptoTransaction[]): Ledger {
 async function listAllTransactionsByDate(
   userId: string,
 ): Promise<CryptoTransaction[]> {
-  return withClient(async (client) => {
+  return await withClient(async (client) => {
     const result = await client.sql`
       SELECT * FROM crypto_transactions
        WHERE user_id = ${userId}

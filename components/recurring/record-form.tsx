@@ -85,7 +85,7 @@ export function RecordForm({
       }
     };
 
-    fetchOptions();
+    void fetchOptions();
   }, []);
 
   return (

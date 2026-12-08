@@ -172,7 +172,7 @@ export function QuickAddSheet({
     if (!open || options) return;
     let cancelled = false;
     fetch('/api/options')
-      .then(async (r) => (r.ok ? r.json() : null))
+      .then(async (r) => (r.ok ? await r.json() : null))
       .then((data: Partial<Options> | null) => {
         if (cancelled) return;
         setOptions({

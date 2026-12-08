@@ -135,7 +135,9 @@ describe('CaptureList', () => {
     const answers = new Map<string, (ok: boolean) => void>();
     confirmMock.mockImplementation(
       async (id: string) =>
-        new Promise<boolean>((resolve) => answers.set(id, resolve)),
+        await new Promise<boolean>((resolve) => {
+          answers.set(id, resolve);
+        }),
     );
     const SECOND: CaptureRow = { ...PENDING, id: 'e-4', que: 'Taxi' };
     render(<CaptureList pending={[PENDING, SECOND]} recent={[]} />);
@@ -160,7 +162,10 @@ describe('CaptureList', () => {
   it('keeps a delete question open when another row finishes', async () => {
     let answer: (ok: boolean) => void = () => undefined;
     confirmMock.mockImplementation(
-      async () => new Promise<boolean>((resolve) => (answer = resolve)),
+      async () =>
+        await new Promise<boolean>((resolve) => {
+          answer = resolve;
+        }),
     );
     render(<CaptureList pending={[PENDING]} recent={[RECENT]} />);
 

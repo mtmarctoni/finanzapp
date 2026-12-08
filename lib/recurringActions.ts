@@ -26,7 +26,8 @@ export async function getRecurringRecords(
   user_id: string,
 ): Promise<RecurringRecord[]> {
   const result = await withPool(
-    async (pool) => pool.sql<RecurringRecord>`
+    async (pool) =>
+      await pool.sql<RecurringRecord>`
       SELECT * FROM recurring_records WHERE user_id = ${user_id}
       ORDER BY dia ASC, name ASC
     `,

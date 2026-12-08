@@ -573,7 +573,7 @@ export default function CryptoTransactionTable({
                             size="icon"
                             className="h-9 w-9"
                             onClick={async () =>
-                              handleDuplicate(transaction.id)
+                              await handleDuplicate(transaction.id)
                             }
                             aria-label="Duplicar"
                             title="Duplicar"
@@ -584,7 +584,9 @@ export default function CryptoTransactionTable({
                             variant="ghost"
                             size="icon"
                             className="h-9 w-9 hover:text-negative"
-                            onClick={async () => handleDelete(transaction.id)}
+                            onClick={async () =>
+                              await handleDelete(transaction.id)
+                            }
                             disabled={isPending}
                             aria-label="Eliminar"
                           >
@@ -643,8 +645,10 @@ export default function CryptoTransactionTable({
               transaction={activeTransaction}
               pending={isPending}
               onEdit={() => handleEdit(activeTransaction)}
-              onDuplicate={async () => handleDuplicate(activeTransaction.id)}
-              onDelete={async () => handleDelete(activeTransaction.id)}
+              onDuplicate={async () =>
+                await handleDuplicate(activeTransaction.id)
+              }
+              onDelete={async () => await handleDelete(activeTransaction.id)}
             />
           )}
         </DialogContent>

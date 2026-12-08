@@ -57,7 +57,7 @@ export function useRecurringRecords(): UseRecurringRecordsResult {
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- pre-existing fetch-on-mount; restructuring is out of scope
-    fetchRecurringRecords();
+    void fetchRecurringRecords();
   }, [fetchRecurringRecords]);
 
   const addRecord = useCallback(

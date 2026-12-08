@@ -55,7 +55,7 @@ export async function findMerchantByNormalizedName(
 ): Promise<MerchantRecord | null> {
   if (!normalizedName) return null;
 
-  return withPool(async (pool) => {
+  return await withPool(async (pool) => {
     const result = await pool.query(
       `SELECT ${MERCHANT_COLUMNS}
          FROM merchants
@@ -80,7 +80,7 @@ export async function recordMerchantSeen(
 ): Promise<MerchantRecord> {
   const normalizedName = requireNormalizedName(comercio);
 
-  return withClient(async (client) => {
+  return await withClient(async (client) => {
     const result = await client.sql`
       INSERT INTO merchants (
         user_id, canonical_name, normalized_name, tipo,
@@ -155,7 +155,7 @@ export async function applyMerchantConfirmation(input: {
 }
 
 export async function listMerchants(userId: string): Promise<MerchantRecord[]> {
-  return withPool(async (pool) => {
+  return await withPool(async (pool) => {
     const result = await pool.query(
       `SELECT ${MERCHANT_COLUMNS}
          FROM merchants

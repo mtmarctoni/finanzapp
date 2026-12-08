@@ -36,7 +36,7 @@ function isPriceFresh(row: CachedPriceRow, now = Date.now()): boolean {
 async function readCachedPrices(
   symbols: string[],
 ): Promise<Map<string, CachedPriceRow>> {
-  return withPool(async (pool) => {
+  return await withPool(async (pool) => {
     const result = await pool.query(
       `SELECT symbol, price_eur, fetched_at FROM crypto_prices
         WHERE symbol = ANY($1::varchar[])`,

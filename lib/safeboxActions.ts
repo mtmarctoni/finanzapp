@@ -29,7 +29,7 @@ const SAFEBOX_REVALIDATE_PATH = '/safebox';
 export async function getSafeboxSummary(session: {
   user: { id: string };
 }): Promise<SafeboxSummary> {
-  return getSummary(session.user.id);
+  return await getSummary(session.user.id);
 }
 
 /**

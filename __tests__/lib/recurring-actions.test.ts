@@ -101,8 +101,10 @@ describe('generateFinanceEntries', () => {
     async (_zone, offset) => {
       givenRecords([record('Alquiler', 1), record('Luz', 15)]);
 
-      await atUtcOffset(offset, async () =>
-        generateFinanceEntries('user-1', '2026-10-01', 2026, 10),
+      await atUtcOffset(
+        offset,
+        async () =>
+          await generateFinanceEntries('user-1', '2026-10-01', 2026, 10),
       );
 
       expect(insertedDates()).toEqual(['2026-10-01', '2026-10-15']);
@@ -112,8 +114,9 @@ describe('generateFinanceEntries', () => {
   it('rolls a day past the end of the month into the next month', async () => {
     givenRecords([record('Gym', 31)]);
 
-    await atUtcOffset(0, async () =>
-      generateFinanceEntries('user-1', '2026-09-01', 2026, 9),
+    await atUtcOffset(
+      0,
+      async () => await generateFinanceEntries('user-1', '2026-09-01', 2026, 9),
     );
 
     expect(insertedDates()).toEqual(['2026-10-01']);

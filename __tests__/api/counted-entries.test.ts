@@ -41,12 +41,14 @@ describe('statistics leave out only pending captures at 0 €', () => {
   it.each([
     [
       'analytics',
-      async () => analytics(new NextRequest('http://localhost/api/analytics')),
+      async () =>
+        await analytics(new NextRequest('http://localhost/api/analytics')),
     ],
-    ['stats', async () => stats()],
+    ['stats', async () => await stats()],
     [
       'summary',
-      async () => getSummaryStats(undefined, { user: { id: 'u-1' } } as never),
+      async () =>
+        await getSummaryStats(undefined, { user: { id: 'u-1' } } as never),
     ],
   ])('%s', async (_name, run) => {
     await run();

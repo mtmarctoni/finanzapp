@@ -220,4 +220,4 @@ async function resetTestUserData() {
   }
 }
 
-resetTestUserData();
+void resetTestUserData();

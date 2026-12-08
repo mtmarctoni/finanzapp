@@ -84,10 +84,10 @@ describe('CryptoTransactionTable', () => {
       undefined;
     mockGet.mockImplementation(async ({ page: requested }: { page: number }) =>
       requested === 1
-        ? new Promise((resolve) => {
+        ? await new Promise((resolve) => {
             resolvePageOne = resolve;
           })
-        : Promise.resolve(page(['page-2'], 2)),
+        : await Promise.resolve(page(['page-2'], 2)),
     );
 
     const { rerender } = render(

@@ -219,4 +219,4 @@ const seedDatabase = async () => {
 };
 
 // Run the seed function
-seedDatabase();
+void seedDatabase();

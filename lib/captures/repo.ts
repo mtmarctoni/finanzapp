@@ -28,7 +28,7 @@ export interface CaptureEntry {
  * a screenshot can be matched to the label they already use.
  */
 export async function listPaymentPlatforms(userId: string): Promise<string[]> {
-  return withPool(async (pool) => {
+  return await withPool(async (pool) => {
     const result = await pool.query(
       `SELECT plataforma_pago AS value
          FROM finance_entries
@@ -55,7 +55,7 @@ export async function listCaptures(
   userId: string,
   recentLimit = 30,
 ): Promise<{ pending: CaptureEntry[]; recent: CaptureEntry[] }> {
-  return withPool(async (pool) => {
+  return await withPool(async (pool) => {
     const columns = `id, fecha, tipo, accion, que, plataforma_pago, cantidad,
       detalle1, detalle2, quien, origen, confianza, created_at`;
     const [pending, recent] = await Promise.all([
@@ -83,7 +83,7 @@ export async function listCaptures(
 }
 
 export async function countPendingCaptures(userId: string): Promise<number> {
-  return withPool(async (pool) => {
+  return await withPool(async (pool) => {
     const result = await pool.query(
       `SELECT COUNT(*)::int AS count
          FROM finance_entries
@@ -108,7 +108,7 @@ export async function withCaptureLock<T>(
   userId: string,
   fn: (db: Queryable) => Promise<T>,
 ): Promise<T> {
-  return withClient(async (client) => {
+  return await withClient(async (client) => {
     await client.query('BEGIN');
     try {
       await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [

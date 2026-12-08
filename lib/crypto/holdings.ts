@@ -11,7 +11,7 @@ import type { CryptoHoldingsSummary } from '@/types/finance';
 export async function aggregateHoldings(
   userId: string,
 ): Promise<CryptoHoldingsSummary[]> {
-  return withClient(async (client) => {
+  return await withClient(async (client) => {
     const result = await client.sql`
       WITH crypto_movements AS (
         SELECT
@@ -90,7 +90,7 @@ export async function aggregateHoldings(
  * destination of exchanges count.
  */
 export async function listUserSymbols(userId: string): Promise<string[]> {
-  return withClient(async (client) => {
+  return await withClient(async (client) => {
     const result = await client.sql`
       SELECT DISTINCT crypto_symbol FROM crypto_transactions
        WHERE user_id = ${userId}

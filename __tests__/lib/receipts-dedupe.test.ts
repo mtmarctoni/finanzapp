@@ -15,7 +15,7 @@ const withPoolMock = withPool as jest.MockedFunction<typeof withPool>;
 
 function mockRead(rows: unknown[]) {
   const query = jest.fn().mockResolvedValue({ rows, rowCount: rows.length });
-  withPoolMock.mockImplementation(async (fn) => fn({ query } as never));
+  withPoolMock.mockImplementation(async (fn) => await fn({ query } as never));
   return query;
 }
 
