@@ -38,9 +38,43 @@ describe('getEntryHints', () => {
     await expect(getEntryHints(session)).resolves.toEqual({
       tipoAccion: { Salario: 'Ingreso', Comida: 'Gasto' },
       byQue: {
-        mercadona: { tipo: 'Supermercado', plataforma_pago: 'BBVA' },
+        mercadona: {
+          tipo: 'Supermercado',
+          plataforma_pago: 'BBVA',
+          dato_unidad: null,
+        },
       },
     });
+  });
+
+  it('carries the unit of the last filing of each qué', async () => {
+    mockQuery.mockImplementation(async (sql: string) => {
+      if (sql.includes('DISTINCT ON (LOWER(que))')) {
+        return {
+          rows: [
+            {
+              que: 'gasolina',
+              tipo: 'Transporte',
+              plataforma_pago: 'BBVA',
+              dato_unidad: 'km',
+            },
+          ],
+        };
+      }
+      return { rows: [] };
+    });
+
+    const hints = await getEntryHints(session);
+
+    expect(hints.byQue['gasolina']).toEqual({
+      tipo: 'Transporte',
+      plataforma_pago: 'BBVA',
+      dato_unidad: 'km',
+    });
+    const queSql = (mockQuery.mock.calls as [string][])
+      .map(([sql]) => sql)
+      .find((sql) => sql.includes('DISTINCT ON'));
+    expect(queSql).toMatch(/dato_unidad/);
   });
 
   it('scopes both queries to the signed-in user', async () => {
