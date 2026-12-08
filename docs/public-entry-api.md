@@ -82,8 +82,10 @@ Expected JSON body:
 - `tags`: array of strings, at most 20 tags of up to 40 characters each.
   Blank and repeated tags are dropped. Two tags that differ only in case or
   accents are the same tag, and the spelling you already have is kept.
-- `dato_valor`: a measured number, such as kilometres or kWh. Number or
-  `null`.
+- `dato_valor`: a measured number, such as kilometres or kWh. A JSON number
+  (`1750`, `365.573`) or `null`, never a string. The app's form, unlike the
+  API, reads a comma or a dot as the decimal mark, so there "1.750" means
+  1,75; it shows its reading under the field before saving.
 - `dato_unidad`: the unit of `dato_valor`, such as `km`. String of 1 to 32
   chars, or `null`. Send `dato_valor` and `dato_unidad` together or not at
   all.
