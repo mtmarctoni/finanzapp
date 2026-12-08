@@ -1,0 +1,25 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "singleQuote": true,
+  "trailingComma": "all",
+  "printWidth": 80,
+  "tabWidth": 2,
+  "semi": true,
+  "sortPackageJson": false,
+  "ignorePatterns": [
+    "node_modules",
+    ".next",
+    "dist",
+    "coverage",
+    "pnpm-lock.yaml",
+    "playwright-report",
+    "test-results",
+    "assessment",
+    ".github/workflows/dependabot-age-retry.yml"
+  ],
+  "sortImports": {
+    "groups": ["builtin", "external", "internal", "parent", "sibling", "index"],
+    "newlinesBetween": true,
+    "ignoreCase": true
+  }
+}

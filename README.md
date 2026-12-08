@@ -110,8 +110,8 @@ values, how to write a migration and the one-time production baseline.
 | Script                               | What it does                                                            |
 | ------------------------------------ | ----------------------------------------------------------------------- |
 | `dev` / `build` / `start`            | Next.js dev server, production build, production server                 |
-| `lint` / `lint:fix`                  | ESLint                                                                  |
-| `format` / `format:check`            | Prettier write / check                                                  |
+| `lint` / `lint:fix`                  | oxlint, with type-aware rules                                           |
+| `format` / `format:check`            | oxfmt write / check, including import order                             |
 | `typecheck`                          | `tsc --noEmit`                                                          |
 | `depcruise` / `depcruise:graph`      | Check dependency rules / render `dependency-graph.svg` (needs Graphviz) |
 | `check`                              | typecheck, lint, depcruise and format:check in parallel                 |

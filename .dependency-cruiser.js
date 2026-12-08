@@ -38,7 +38,7 @@ module.exports = {
      * ------------------------------------------------------------------ */
 
     // Cyclic dependencies are the single biggest source of subtle
-    // runtime bugs and import-time deadlocks. ESLint's `import-x/no-cycle`
+    // runtime bugs and import-time deadlocks. oxlint's `import/no-cycle`
     // only catches obvious cases; this rule sees the full module graph.
     {
       name: 'no-circular',
