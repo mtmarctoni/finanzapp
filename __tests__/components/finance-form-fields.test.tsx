@@ -106,7 +106,9 @@ const unitInput = () => screen.queryByLabelText('Unidad') as HTMLInputElement;
 async function renderForm(ui: ReactElement) {
   render(ui);
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 0);
+    });
   });
 }
 

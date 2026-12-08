@@ -156,12 +156,14 @@ export function RecordDetailSheet({
           {e.tags.length > 0 && (
             <Field label="Etiquetas">
               {/* A tag lands on the list filtered by it: close the sheet. */}
-              <span
-                className="flex flex-wrap justify-end gap-1.5"
-                onClick={() => onOpenChange(false)}
-              >
+              <span className="flex flex-wrap justify-end gap-1.5">
                 {e.tags.map((tag) => (
-                  <TagChip key={tag} tag={tag} href={tagHref(tag)} />
+                  <TagChip
+                    key={tag}
+                    tag={tag}
+                    href={tagHref(tag)}
+                    onNavigate={() => onOpenChange(false)}
+                  />
                 ))}
               </span>
             </Field>
