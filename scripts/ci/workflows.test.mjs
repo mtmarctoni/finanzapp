@@ -17,7 +17,7 @@ function workflow(name) {
 const ci = workflow('ci');
 
 test('quality shares one install while retaining all validation and build commands', () => {
-  assert.deepEqual(Object.keys(ci.jobs).sort(), ['e2e-tests', 'quality']);
+  assert.deepEqual(Object.keys(ci.jobs).toSorted(), ['e2e-tests', 'quality']);
   const steps = ci.jobs.quality.steps;
   const commands = steps.map((step) => step.run).filter(Boolean);
   assert.equal(
@@ -191,7 +191,7 @@ test('E2E runs against a freshly migrated database', () => {
   assert.ok(order.every((index) => index >= 0));
   assert.deepEqual(
     order,
-    [...order].sort((x, y) => x - y),
+    [...order].toSorted((x, y) => x - y),
   );
 });
 

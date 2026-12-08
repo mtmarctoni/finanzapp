@@ -41,7 +41,7 @@ export function CategoryDeepDive({
   // Get expense categories only, sorted by total spend
   const expenseCategories = categoryData
     .filter((item) => item.action === 'Gasto' || !item.action)
-    .sort((a, b) => Math.abs(Number(b.total)) - Math.abs(Number(a.total)))
+    .toSorted((a, b) => Math.abs(Number(b.total)) - Math.abs(Number(a.total)))
     .map((item) => item.category);
 
   const uniqueCategories = Array.from(new Set(expenseCategories));

@@ -41,7 +41,7 @@ export function SeasonalExplorer({
 
   const availableQue =
     selectedTipo && tipoToQueMap.has(selectedTipo)
-      ? Array.from(tipoToQueMap.get(selectedTipo) ?? []).sort()
+      ? Array.from(tipoToQueMap.get(selectedTipo) ?? []).toSorted()
       : [];
 
   const handleTipoChange = (tipo: string) => {
@@ -103,7 +103,7 @@ export function SeasonalExplorer({
     }));
   }, [categoryTemporalData, selectedTipo, selectedQue]);
 
-  const sorted = [...seasonalData].sort((a, b) => b.total - a.total);
+  const sorted = [...seasonalData].toSorted((a, b) => b.total - a.total);
   const peakMonth = sorted[0];
   const lowMonth = sorted[sorted.length - 1];
   const max = peakMonth.total;

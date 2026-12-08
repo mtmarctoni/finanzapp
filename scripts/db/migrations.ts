@@ -56,7 +56,7 @@ export function selectMigrationFiles(fileNames: readonly string[]): string[] {
   }
   // Plain code-unit comparison, not localeCompare: the order must not depend
   // on the machine's locale.
-  return [...sqlFiles].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  return [...sqlFiles].toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
 export function planMigrations(
@@ -76,12 +76,12 @@ export function planMigrations(
   const missingFiles = applied
     .map((m) => m.name)
     .filter((name) => !fileNames.has(name))
-    .sort();
+    .toSorted();
 
   const newestApplied = applied
     .map((m) => m.name)
     .filter((name) => fileNames.has(name))
-    .sort()
+    .toSorted()
     .at(-1);
   const outOfOrder =
     newestApplied === undefined

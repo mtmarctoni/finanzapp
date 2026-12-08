@@ -150,7 +150,7 @@ export function getPresetYears(
     return [thisYear, thisYear - 1, thisYear - 2];
   }
   return Array.from(new Set(availableYears))
-    .sort((a, b) => b - a)
+    .toSorted((a, b) => b - a)
     .slice(0, MAX_PRESET_YEARS);
 }
 
@@ -160,7 +160,7 @@ export function getTemporalChartData(
 ) {
   const periods = Array.from(
     new Set(data.temporalData.map((item) => item.period)),
-  ).sort();
+  ).toSorted();
   const actions: string[] = Array.from(
     new Set(data.temporalData.map((item) => item.action)),
   );
@@ -216,7 +216,7 @@ export function getTemporalChartOptions(
 ): ChartOptions<'bar'> {
   const sortedPeriods = Array.from(
     new Set(temporalData.map((item) => item.period)),
-  ).sort();
+  ).toSorted();
 
   return {
     responsive: true,
@@ -331,7 +331,7 @@ export function getCategoryPlatformBreakdown(
       total: Math.abs(Number(item.total)),
       count: Number(item.count ?? 0),
     }))
-    .sort((a, b) => b.total - a.total);
+    .toSorted((a, b) => b.total - a.total);
 
   const colors = [
     '#FF6384',
@@ -378,7 +378,7 @@ export function getTipoQueDoughnutData(
       total: Math.abs(Number(item.total)),
       count: Number(item.count ?? 0),
     }))
-    .sort((a, b) => b.total - a.total);
+    .toSorted((a, b) => b.total - a.total);
 
   const total = sorted.reduce((sum, item) => sum + item.total, 0);
 
@@ -425,7 +425,7 @@ export function getCategoryTrendData(
 
   const periods = Array.from(
     new Set(filtered.map((item) => item.period)),
-  ).sort();
+  ).toSorted();
 
   const gastos = periods.map((period) => {
     const item = filtered.find(
@@ -537,7 +537,7 @@ export function computeSpendingVelocity(
 
   const velocities: VelocityItem[] = [];
   for (const [category, periodMap] of byCategory) {
-    const periods = Array.from(periodMap.keys()).sort();
+    const periods = Array.from(periodMap.keys()).toSorted();
     if (periods.length < 2) continue;
 
     // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- map values derive from SUM(); || coerces potential NaN to 0
@@ -558,7 +558,7 @@ export function computeSpendingVelocity(
     });
   }
 
-  return velocities.sort(
+  return velocities.toSorted(
     (a, b) => Math.abs(b.changePercent) - Math.abs(a.changePercent),
   );
 }
@@ -578,7 +578,7 @@ export function getTipoExplorerData(
       count: Number(item.count ?? 0),
       action: item.action,
     }))
-    .sort((a, b) => b.total - a.total);
+    .toSorted((a, b) => b.total - a.total);
 
   const total = sorted.reduce((sum, item) => sum + item.total, 0);
 
@@ -627,7 +627,7 @@ export function getTipoTrendData(
 
   const periods = Array.from(
     new Set(filtered.map((item) => item.period)),
-  ).sort();
+  ).toSorted();
 
   const gastos = periods.map((period) => {
     const item = filtered.find(
@@ -723,7 +723,7 @@ export function computeTipoSpendingVelocity(
 
   const velocities: VelocityItem[] = [];
   for (const [category, periodMap] of byType) {
-    const periods = Array.from(periodMap.keys()).sort();
+    const periods = Array.from(periodMap.keys()).toSorted();
     if (periods.length < 2) continue;
 
     // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- map values derive from SUM(); || coerces to 0
@@ -744,7 +744,7 @@ export function computeTipoSpendingVelocity(
     });
   }
 
-  return velocities.sort(
+  return velocities.toSorted(
     (a, b) => Math.abs(b.changePercent) - Math.abs(a.changePercent),
   );
 }
@@ -776,7 +776,7 @@ function sortActions(actions: string[]): string[] {
     ...ACTION_DISPLAY_ORDER.filter((action) => actions.includes(action)),
     ...actions
       .filter((action) => !ACTION_DISPLAY_ORDER.includes(action))
-      .sort(),
+      .toSorted(),
   ];
 }
 

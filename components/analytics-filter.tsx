@@ -226,7 +226,7 @@ export function AnalyticsFilter({
     : value.types;
   const availableQue =
     selectedTipo && tipoToQueMap?.has(selectedTipo)
-      ? Array.from(tipoToQueMap.get(selectedTipo) ?? []).sort()
+      ? Array.from(tipoToQueMap.get(selectedTipo) ?? []).toSorted()
       : categories;
 
   const handleTipoChange = (tipo: string) => {
