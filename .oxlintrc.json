@@ -161,16 +161,31 @@
     "react/unsupported-syntax": "error",
     "prefer-rest-params": "error",
     "prefer-spread": "error",
+    "typescript/no-floating-promises": "error",
+    "typescript/no-misused-promises": [
+      "error",
+      {
+        "checksVoidReturn": {
+          "attributes": false
+        }
+      }
+    ],
+    "typescript/await-thenable": "error",
     "typescript/no-unnecessary-type-assertion": "error",
+    "typescript/return-await": ["error", "always"],
     "typescript/no-redundant-type-constituents": "error",
     "typescript/prefer-includes": "error",
     "typescript/no-unnecessary-boolean-literal-compare": "error",
     "typescript/no-unnecessary-template-expression": "error",
     "typescript/no-unnecessary-type-parameters": "error",
+    "typescript/only-throw-error": "error",
+    "typescript/prefer-promise-reject-errors": "error",
     "typescript/no-useless-default-assignment": "error",
+    "no-promise-executor-return": "error",
     "no-useless-escape": "error",
     "unicorn/prefer-set-has": "error",
-    "unicorn/no-useless-spread": "error"
+    "unicorn/no-useless-spread": "error",
+    "unicorn/no-useless-promise-resolve-reject": "error"
   },
   "overrides": [
     {
@@ -192,6 +207,12 @@
       "files": ["scripts/**/*.ts", "jest.setup.js"],
       "rules": {
         "no-console": "off"
+      }
+    },
+    {
+      "files": ["scripts/ci/*.test.mjs"],
+      "rules": {
+        "typescript/no-floating-promises": "off"
       }
     }
   ]

@@ -403,7 +403,7 @@ async function dropAllTables(target: Target) {
 }
 
 async function target(policy: TargetPolicy): Promise<Target> {
-  return resolveTarget(CONNECTION_VARIABLES, policy);
+  return await resolveTarget(CONNECTION_VARIABLES, policy);
 }
 
 async function main() {

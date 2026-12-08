@@ -25,7 +25,7 @@ beforeEach(() => {
   answers.length = 0;
   fetchMock = jest.fn(
     async () =>
-      new Promise((resolve) => {
+      await new Promise((resolve) => {
         answers.push(({ ok, body }) => resolve({ ok, json: async () => body }));
       }),
   );
@@ -91,7 +91,7 @@ describe('usePendingCaptures', () => {
       forced = hook.refreshPendingCaptures();
     });
     await answer(true, { pending: 1 });
-    await act(async () => forced);
+    await act(async () => await forced);
     expect(result.current).toBe(1);
   });
 
@@ -107,7 +107,7 @@ describe('usePendingCaptures', () => {
       forced = hook.refreshPendingCaptures();
     });
     await answer(false, { error: 'x' });
-    await act(async () => forced);
+    await act(async () => await forced);
     expect(result.current).toBe(3);
   });
 });

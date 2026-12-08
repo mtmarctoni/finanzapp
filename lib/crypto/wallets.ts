@@ -6,7 +6,7 @@ import type { CryptoWallet } from '@/types/finance';
 import { mapDbRowToWallet } from './mappers';
 
 export async function listWallets(userId: string): Promise<CryptoWallet[]> {
-  return withClient(async (client) => {
+  return await withClient(async (client) => {
     const result = await client.sql`
       SELECT * FROM crypto_wallets
        WHERE user_id = ${userId} AND active = true
@@ -23,7 +23,7 @@ export async function insertWallet(
   const id = uuidv4();
   const now = new Date();
 
-  return withClient(async (client) => {
+  return await withClient(async (client) => {
     /* eslint-disable @typescript-eslint/prefer-nullish-coalescing -- tagged SQL template: empty-string address/notes are intentionally stored as SQL NULL */
     const result = await client.sql`
       INSERT INTO crypto_wallets (
@@ -52,7 +52,7 @@ export async function insertWallet(
  * or to_wallet in any of the user's transactions. Useful for autocomplete.
  */
 export async function listUsedWallets(userId: string): Promise<string[]> {
-  return withClient(async (client) => {
+  return await withClient(async (client) => {
     const result = await client.sql`
       SELECT DISTINCT wallet FROM (
         SELECT from_wallet AS wallet FROM crypto_transactions

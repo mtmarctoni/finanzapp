@@ -547,7 +547,7 @@ export default function Dashboard() {
   }, [loadStats]);
 
   useEffect(() => {
-    void Promise.resolve().then(async () => fetchRecent());
+    void Promise.resolve().then(async () => await fetchRecent());
   }, [fetchRecent]);
 
   // The quick-add sheet saves outside this tree; refresh once it closes.
@@ -556,7 +556,7 @@ export default function Dashboard() {
     if (wasOpen.current && !quickAdd.isOpen) {
       void Promise.resolve().then(() => {
         fetchStats(fullBreakdown).catch(() => undefined);
-        fetchRecent();
+        void fetchRecent();
       });
     }
     wasOpen.current = quickAdd.isOpen;

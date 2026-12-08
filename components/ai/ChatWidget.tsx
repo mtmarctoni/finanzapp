@@ -89,7 +89,7 @@ export function ChatWidget() {
     };
 
     if (session) {
-      checkConfirmation();
+      void checkConfirmation();
     }
   }, [session]);
 

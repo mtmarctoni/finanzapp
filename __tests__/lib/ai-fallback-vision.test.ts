@@ -57,7 +57,9 @@ describe('free model selection', () => {
       async (_model, config) => {
         // Everyone except the preferred model answers instantly.
         const delay = config.modelId === 'big-pickle' ? 20 : 0;
-        await new Promise((resolve) => setTimeout(resolve, delay));
+        await new Promise((resolve) => {
+          setTimeout(resolve, delay);
+        });
         return { result: config.modelId };
       },
       { endpoint: 'test' },

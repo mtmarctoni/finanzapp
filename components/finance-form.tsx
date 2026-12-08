@@ -153,7 +153,7 @@ export function FinanceForm({
       }
     };
 
-    fetchOptions();
+    void fetchOptions();
   }, []);
 
   // Build default values based on entry or parsedData

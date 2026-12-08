@@ -93,7 +93,7 @@ test.describe('Recurring Records', () => {
     cleanup,
   }, testInfo) => {
     const name = uniqueName(testInfo, 'Recurrente');
-    cleanup(async (page) => deleteRecurringByName(page, name));
+    cleanup(async (page) => await deleteRecurringByName(page, name));
 
     await page.goto('/recurring');
     await expect(
@@ -141,8 +141,8 @@ test.describe('Recurring Records', () => {
   }, testInfo) => {
     const name = uniqueName(testInfo, 'Generado');
     const { date, from, to } = generationMonth(testInfo);
-    cleanup(async (page) => deleteRecurringByName(page, name));
-    cleanup(async (page) => deleteEntriesInRange(page, from, to));
+    cleanup(async (page) => await deleteRecurringByName(page, name));
+    cleanup(async (page) => await deleteEntriesInRange(page, from, to));
 
     const created = await page.request.post('/api/recurring', {
       data: {
@@ -166,7 +166,7 @@ test.describe('Recurring Records', () => {
     ).toBeVisible();
 
     await page.getByLabel('Fecha de generación').fill(date);
-    page.once('dialog', async (dialog) => dialog.accept());
+    page.once('dialog', async (dialog) => await dialog.accept());
     await page.getByRole('button', { name: 'Generar registros' }).click();
 
     await expect(page.getByText(/^Generados \d+ registros$/)).toBeVisible({

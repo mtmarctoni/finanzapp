@@ -3,8 +3,9 @@ import { test, expect } from '@playwright/test';
 test('signed-out home visits finish the dashboard redirect before starting login', async ({
   page,
 }) => {
-  await page.route('**/api/auth/session', async (route) =>
-    route.fulfill({ json: {} }),
+  await page.route(
+    '**/api/auth/session',
+    async (route) => await route.fulfill({ json: {} }),
   );
   const providersRequest = page.waitForRequest('**/api/auth/providers');
   await page.goto('/');

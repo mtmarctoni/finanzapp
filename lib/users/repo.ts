@@ -31,7 +31,7 @@ export async function insertUser(formData: {
 export async function findUserByEmail(
   email: string,
 ): Promise<UserRecord | null> {
-  return withClient(async (client) => {
+  return await withClient(async (client) => {
     const result = await client.sql`
       SELECT id, name, email
         FROM users

@@ -2,19 +2,23 @@ import { test, expect, type Page } from '@playwright/test';
 
 async function mockProfile(page: Page) {
   // Isolate profile/PWA behavior from the database and OAuth provider.
-  await page.route('**/api/auth/session', async (route) =>
-    route.fulfill({
-      json: {
-        user: { id: 'pwa-test', name: 'PWA Test', email: 'pwa@example.com' },
-        expires: '2099-01-01T00:00:00.000Z',
-      },
-    }),
+  await page.route(
+    '**/api/auth/session',
+    async (route) =>
+      await route.fulfill({
+        json: {
+          user: { id: 'pwa-test', name: 'PWA Test', email: 'pwa@example.com' },
+          expires: '2099-01-01T00:00:00.000Z',
+        },
+      }),
   );
-  await page.route('**/api/api-keys', async (route) =>
-    route.fulfill({ json: { data: [] } }),
+  await page.route(
+    '**/api/api-keys',
+    async (route) => await route.fulfill({ json: { data: [] } }),
   );
-  await page.route('**/api/merchants', async (route) =>
-    route.fulfill({ json: { merchants: [] } }),
+  await page.route(
+    '**/api/merchants',
+    async (route) => await route.fulfill({ json: { merchants: [] } }),
   );
 }
 

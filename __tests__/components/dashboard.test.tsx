@@ -84,10 +84,10 @@ describe('Dashboard', () => {
     let resolveCurrent: (response: Response) => void = () => undefined;
     fetchMock.mockImplementation(async (url: string) =>
       monthOf(url) === currentMonth
-        ? new Promise((resolve) => {
+        ? await new Promise((resolve) => {
             resolveCurrent = resolve;
           })
-        : Promise.resolve(ok(spendingMonth)),
+        : await Promise.resolve(ok(spendingMonth)),
     );
 
     render(<Dashboard />);

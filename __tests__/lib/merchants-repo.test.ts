@@ -30,13 +30,13 @@ const RECORD: MerchantRecord = {
 
 function mockWrite(rows: unknown[] = []) {
   const sql = jest.fn().mockResolvedValue({ rows, rowCount: rows.length });
-  withClientMock.mockImplementation(async (fn) => fn({ sql } as never));
+  withClientMock.mockImplementation(async (fn) => await fn({ sql } as never));
   return sql;
 }
 
 function mockRead(rows: unknown[]) {
   const query = jest.fn().mockResolvedValue({ rows, rowCount: rows.length });
-  withPoolMock.mockImplementation(async (fn) => fn({ query } as never));
+  withPoolMock.mockImplementation(async (fn) => await fn({ query } as never));
   return query;
 }
 

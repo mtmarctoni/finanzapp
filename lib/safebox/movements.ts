@@ -73,7 +73,7 @@ async function readStats(
 export async function listMovements(
   userId: string,
 ): Promise<SafeboxMovement[]> {
-  return withClient(async (client) => {
+  return await withClient(async (client) => {
     const result = await client.sql`
       SELECT id, movement_type, amount, note, movement_date, created_at
         FROM safebox_movements
@@ -85,7 +85,7 @@ export async function listMovements(
 }
 
 export async function getSummary(userId: string): Promise<SafeboxSummary> {
-  return withClient(async (client) => {
+  return await withClient(async (client) => {
     const result = await client.sql`
       SELECT COUNT(*)::int AS movement_count,
              COALESCE(SUM(CASE WHEN movement_type IN ('opening', 'deposit') THEN amount ELSE 0 END), 0)::float AS total_in,
@@ -121,7 +121,7 @@ export async function insertMovement(
   input: SafeboxMovementInput,
   userId: string,
 ): Promise<InsertMovementResult> {
-  return withClient(async (client) => {
+  return await withClient(async (client) => {
     await client.query('BEGIN');
     try {
       const stats = await readStats(client, userId);
@@ -174,7 +174,7 @@ export async function deleteMovement(
   id: string,
   userId: string,
 ): Promise<DeleteMovementResult> {
-  return withClient(async (client) => {
+  return await withClient(async (client) => {
     await client.query('BEGIN');
     try {
       const existing = await client.sql`

@@ -139,7 +139,7 @@ export async function listTransactions(
     : 'transaction_date';
   const safeSortOrder = sortOrder === 'asc' ? 'ASC' : 'DESC';
 
-  return withClient(async (client) => {
+  return await withClient(async (client) => {
     const countResult = await client.query(
       `SELECT COUNT(*) FROM crypto_transactions WHERE ${whereClause}`,
       params,
@@ -167,7 +167,7 @@ export async function findTransactionById(
   id: string,
   userId: string,
 ): Promise<CryptoTransaction | null> {
-  return withClient(async (client) => {
+  return await withClient(async (client) => {
     const result = await client.sql`
       SELECT * FROM crypto_transactions
        WHERE id = ${id} AND user_id = ${userId}
@@ -185,7 +185,7 @@ export async function insertTransaction(
   const id = uuidv4();
   const now = new Date();
 
-  return withClient(async (client) => {
+  return await withClient(async (client) => {
     /* eslint-disable @typescript-eslint/prefer-nullish-coalescing --
      * falsy form fields must normalize to SQL NULL / 0 on insert; a
      * next-line disable is impossible inside this tagged SQL template */
@@ -227,7 +227,7 @@ export async function updateTransactionById(
   formData: Partial<CryptoTransactionFormData>,
   userId: string,
 ): Promise<CryptoTransaction | null> {
-  return withClient(async (client) => {
+  return await withClient(async (client) => {
     const existing = await client.sql`
       SELECT id FROM crypto_transactions
        WHERE id = ${id} AND user_id = ${userId}
@@ -263,7 +263,7 @@ export async function deleteTransactionById(
   id: string,
   userId: string,
 ): Promise<boolean> {
-  return withClient(async (client) => {
+  return await withClient(async (client) => {
     const result = await client.sql`
       DELETE FROM crypto_transactions
        WHERE id = ${id} AND user_id = ${userId}
@@ -277,7 +277,7 @@ export async function duplicateTransactionById(
   id: string,
   userId: string,
 ): Promise<CryptoTransaction | null> {
-  return withClient(async (client) => {
+  return await withClient(async (client) => {
     const existing = await client.sql`
       SELECT * FROM crypto_transactions
        WHERE id = ${id} AND user_id = ${userId}

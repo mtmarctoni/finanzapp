@@ -18,7 +18,7 @@ const getPoolMock = getPool as jest.MockedFunction<typeof getPool>;
 const queryMock = jest.fn();
 
 async function call(id: string) {
-  return GET(new NextRequest(`http://localhost:3000/api/entries/${id}`), {
+  return await GET(new NextRequest(`http://localhost:3000/api/entries/${id}`), {
     params: Promise.resolve({ id }),
   });
 }

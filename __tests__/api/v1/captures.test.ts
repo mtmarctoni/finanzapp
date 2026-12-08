@@ -223,7 +223,7 @@ beforeEach(() => {
     veces_corregido: 0,
   });
   insertMock.mockResolvedValue('e-new');
-  lockMock.mockImplementation(async (_userId, fn) => fn(LOCKED_DB));
+  lockMock.mockImplementation(async (_userId, fn) => await fn(LOCKED_DB));
   categoryMock.mockResolvedValue('Supermercado');
   readAs(FACTS);
 });

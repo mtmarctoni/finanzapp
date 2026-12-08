@@ -68,12 +68,12 @@ async function load(): Promise<void> {
  */
 async function refresh(force: boolean): Promise<void> {
   if (inflight) {
-    if (!force) return inflight;
+    if (!force) return await inflight;
     rerun ??= inflight.then(async () => {
       rerun = null;
-      return refresh(true);
+      return await refresh(true);
     });
-    return rerun;
+    return await rerun;
   }
   if (!force && Date.now() - lastFetch < MIN_INTERVAL_MS) return;
   inflight = load();
@@ -89,7 +89,7 @@ async function refresh(force: boolean): Promise<void> {
  * at once, even within the navigation throttle.
  */
 export async function refreshPendingCaptures(): Promise<void> {
-  return refresh(true);
+  return await refresh(true);
 }
 
 export function usePendingCaptures(enabled: boolean): number {

@@ -117,7 +117,7 @@ export function CryptoTransactionForm({
         setOptionsLoading(false);
       }
     };
-    fetchOptions();
+    void fetchOptions();
   }, []);
 
   const form = useForm<CryptoFormValues>({
@@ -194,7 +194,7 @@ export function CryptoTransactionForm({
   useEffect(() => {
     if (!showPriceField || !cryptoSymbol) return;
     let cancelled = false;
-    getCryptoMarketPrices([cryptoSymbol])
+    void getCryptoMarketPrices([cryptoSymbol])
       .catch(() => [])
       .then((prices) => {
         if (cancelled) return;

@@ -52,7 +52,7 @@ jest.mock('next-auth/react', () => ({
     status: 'authenticated',
   })),
   SessionProvider: async ({ children }: { children: React.ReactNode }) =>
-    children,
+    await children,
 }));
 
 describe('FinanceTable', () => {

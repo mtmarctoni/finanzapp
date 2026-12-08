@@ -57,14 +57,14 @@ export async function getCryptoTransactions(
   filters: CryptoTransactionFilter,
   session: { user: { id: string } },
 ): Promise<PaginatedCryptoTransactions> {
-  return listTransactions(filters, session.user.id);
+  return await listTransactions(filters, session.user.id);
 }
 
 export async function getCryptoTransactionById(
   id: string,
   session: { user: { id: string } },
 ): Promise<CryptoTransaction | null> {
-  return findTransactionById(id, session.user.id);
+  return await findTransactionById(id, session.user.id);
 }
 
 export async function createCryptoTransaction(
@@ -111,7 +111,7 @@ export async function duplicateCryptoTransaction(
 export async function getCryptoWallets(session: {
   user: { id: string };
 }): Promise<CryptoWallet[]> {
-  return listWallets(session.user.id);
+  return await listWallets(session.user.id);
 }
 
 export async function createCryptoWallet(
@@ -130,17 +130,17 @@ export async function createCryptoWallet(
 export async function getCryptoHoldings(session: {
   user: { id: string };
 }): Promise<CryptoHoldingsSummary[]> {
-  return aggregateHoldings(session.user.id);
+  return await aggregateHoldings(session.user.id);
 }
 
 export async function getCryptoSymbols(session: {
   user: { id: string };
 }): Promise<string[]> {
-  return listUserSymbols(session.user.id);
+  return await listUserSymbols(session.user.id);
 }
 
 export async function getUsedWallets(session: {
   user: { id: string };
 }): Promise<string[]> {
-  return listUsedWallets(session.user.id);
+  return await listUsedWallets(session.user.id);
 }

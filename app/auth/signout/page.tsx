@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 export default function SignOut() {
   useEffect(() => {
     // Sign out the user
-    signOut({
+    void signOut({
       callbackUrl: '/auth/signin',
       redirect: true,
     });
@@ -28,7 +28,7 @@ export default function SignOut() {
         variant="secondary"
         size="lg"
         onClick={() => {
-          signOut({ callbackUrl: '/auth/signin' });
+          void signOut({ callbackUrl: '/auth/signin' });
         }}
         className="mt-8 w-full"
       >

@@ -21,7 +21,7 @@ const duplicateMock = duplicateCryptoTransaction as jest.MockedFunction<
 >;
 
 async function call(id: string) {
-  return POST(
+  return await POST(
     new NextRequest(
       `http://localhost:3000/api/crypto/transactions/${id}/duplicate`,
       { method: 'POST' },

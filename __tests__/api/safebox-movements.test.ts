@@ -41,7 +41,7 @@ const VALID_BODY = {
 };
 
 async function postCall(body: unknown) {
-  return POST(
+  return await POST(
     new NextRequest('http://localhost:3000/api/safebox/movements', {
       method: 'POST',
       body: JSON.stringify(body),
@@ -50,7 +50,7 @@ async function postCall(body: unknown) {
 }
 
 async function deleteCall(id: string) {
-  return DELETE(
+  return await DELETE(
     new NextRequest(`http://localhost:3000/api/safebox/movements/${id}`, {
       method: 'DELETE',
     }),

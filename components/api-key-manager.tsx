@@ -329,7 +329,7 @@ export function ApiKeyManager() {
             trailing={
               <button
                 type="button"
-                onClick={async () => handleRevokeKey(item.id)}
+                onClick={async () => await handleRevokeKey(item.id)}
                 disabled={revokingId === item.id}
                 aria-label={`Revocar llave ${item.name}`}
                 className="h-9 shrink-0 rounded-full px-3 text-[13px] font-semibold text-negative transition-colors hover:bg-negative/10 disabled:opacity-50"
