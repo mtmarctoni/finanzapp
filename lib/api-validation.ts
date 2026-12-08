@@ -19,9 +19,10 @@ const AccionEnum = z.enum(['Ingreso', 'Gasto', 'Inversión']);
  */
 export const CreateEntrySchema = z
   .object({
-    fecha: z
-      .string()
-      .datetime({ message: 'fecha must be a valid ISO 8601 datetime string' })
+    fecha: z.iso
+      .datetime({
+        error: 'fecha must be a valid ISO 8601 datetime string',
+      })
       .transform((val) => applyTimezoneShift(autoCorrectFecha(val))),
     tipo: z
       .string()

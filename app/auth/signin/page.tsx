@@ -1,11 +1,12 @@
 'use client';
 
-import { Github, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { getProviders, signIn, useSession } from 'next-auth/react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
 import { AuthShell, LogoTile } from '@/components/auth/auth-shell';
+import { GithubMark } from '@/components/auth/github-mark';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
@@ -57,7 +58,9 @@ export default function SignIn() {
     }
   };
 
-  const handleCredentialsSignIn = async (e: React.FormEvent) => {
+  const handleCredentialsSignIn = async (
+    e: React.SubmitEvent<HTMLFormElement>,
+  ) => {
     e.preventDefault();
     if (!email || !password) {
       setError('Por favor ingresa tu correo y contraseña');
@@ -117,7 +120,7 @@ export default function SignIn() {
         {pending === 'github' ? (
           <Loader2 className="animate-spin" />
         ) : (
-          <Github />
+          <GithubMark />
         )}
         Continuar con GitHub
       </Button>

@@ -1,9 +1,10 @@
 'use client';
 
-import { ChevronRight, Github, Lock } from 'lucide-react';
+import { ChevronRight, Lock } from 'lucide-react';
 import Link from 'next/link';
 
 import { AuthMessage, AuthShell } from '@/components/auth/auth-shell';
+import { GithubMark } from '@/components/auth/github-mark';
 
 const LINKS = [
   {
@@ -38,7 +39,7 @@ export default function Unauthorized() {
               className="flex min-h-16 items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-2/60"
             >
               <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[9px] bg-surface-3 text-subtle">
-                <Github className="h-4 w-4" />
+                <GithubMark className="h-4 w-4" />
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block text-[15px] font-medium">

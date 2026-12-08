@@ -185,7 +185,8 @@
     "no-useless-escape": "error",
     "unicorn/prefer-set-has": "error",
     "unicorn/no-useless-spread": "error",
-    "unicorn/no-useless-promise-resolve-reject": "error"
+    "unicorn/no-useless-promise-resolve-reject": "error",
+    "typescript/no-deprecated": "error"
   },
   "overrides": [
     {

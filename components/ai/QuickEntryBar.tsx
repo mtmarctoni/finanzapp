@@ -41,7 +41,7 @@ export function QuickEntryBar() {
 
   if (!mounted || sessionStatus !== 'authenticated') return null;
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
 
     const trimmed = text.trim();

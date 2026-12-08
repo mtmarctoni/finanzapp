@@ -67,7 +67,9 @@ const similarMock = findSimilarReceiptEntry as jest.MockedFunction<
 const resolveMock = resolveMerchantClassification as jest.MockedFunction<
   typeof resolveMerchantClassification
 >;
+// oxlint-disable-next-line typescript/no-deprecated -- mocks the call the code still makes
 const generateMock = generateObject as jest.MockedFunction<
+  // oxlint-disable-next-line typescript/no-deprecated
   typeof generateObject
 >;
 

@@ -116,6 +116,7 @@ export async function POST(request: NextRequest) {
     // Try free providers first (race them)
     const freeResult = await raceFreeProviders(
       async (model) => {
+        // oxlint-disable-next-line typescript/no-deprecated -- generateText with Output.object needs testing against the free providers first
         const result = await generateObject({
           model,
           schema: parsedEntrySchema,
@@ -190,6 +191,7 @@ export async function POST(request: NextRequest) {
       if (confirmPaidFallback || userConfirmed) {
         const paidResult = await executePaidFallback(
           async (model) => {
+            // oxlint-disable-next-line typescript/no-deprecated -- generateText with Output.object needs testing against the free providers first
             const result = await generateObject({
               model,
               schema: parsedEntrySchema,
