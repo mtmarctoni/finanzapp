@@ -201,6 +201,33 @@ describe('findEntries / compileFilter', () => {
     expect(tableSql).toContain('dato_valor');
     expect(tableSql).toContain('dato_unidad');
   });
+
+  it('skips counting payments when the page is empty', async () => {
+    query
+      .mockResolvedValueOnce({ rows: [{ count: 0 }] })
+      .mockResolvedValueOnce({ rows: [] });
+
+    await findEntries({ page: 1, itemsPerPage: 10 }, 'user-1');
+
+    expect(query).toHaveBeenCalledTimes(2);
+  });
+
+  it('still returns the entries when counting payments fails', async () => {
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    query
+      .mockResolvedValueOnce({ rows: [{ count: 1 }] })
+      .mockResolvedValueOnce({ rows: [{ id: 'entry-1', que: 'Hipoteca' }] })
+      .mockRejectedValueOnce(new Error('boom'));
+
+    const result = await findEntries({ page: 1, itemsPerPage: 10 }, 'user-1');
+
+    expect(query).toHaveBeenCalledTimes(3);
+    expect(result.entries).toEqual([
+      { id: 'entry-1', que: 'Hipoteca', pago: null },
+    ]);
+    expect(errorSpy).toHaveBeenCalled();
+    errorSpy.mockRestore();
+  });
 });
 
 const BASE_INPUT = {
