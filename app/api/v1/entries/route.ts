@@ -7,8 +7,12 @@ import { authenticateAndRateLimitApiRequest } from '@/lib/api-auth';
 import {
   CreateEntrySchema,
   BatchCreateEntrySchema,
+  ENTRY_FIELD_KEYS,
 } from '@/lib/api-validation';
 import type { CreateEntryInput } from '@/lib/api-validation';
+import { parseDato } from '@/lib/entries/dato';
+import { listUserTags } from '@/lib/entries/repo';
+import { normalizeTags } from '@/lib/entries/tags';
 import { logger } from '@/lib/logger';
 
 function devLog(...args: Parameters<typeof console.log>) {
@@ -30,6 +34,13 @@ function jsonWithHeaders(body: unknown, init: ResponseInit = {}) {
   return response;
 }
 
+/** True when a validation issue is about tags or the dato. */
+function isEntryFieldIssue(path: readonly PropertyKey[]): boolean {
+  return path.some((key) =>
+    (ENTRY_FIELD_KEYS as readonly PropertyKey[]).includes(key),
+  );
+}
+
 /**
  * POST /api/v1/entries
  * Creates one or more finance entries using API key authentication.
@@ -46,7 +57,10 @@ function jsonWithHeaders(body: unknown, init: ResponseInit = {}) {
  *     "cantidad": 2500.50,
  *     "detalle1": null,
  *     "detalle2": null,
- *     "quien": "Yo"
+ *     "quien": "Yo",
+ *     "tags": ["viaje"],          (optional)
+ *     "dato_valor": 172,          (optional, with dato_unidad)
+ *     "dato_unidad": "km"         (optional, with dato_valor)
  *   }
  *
  * Body (batch):
@@ -196,6 +210,24 @@ export async function POST(request: NextRequest) {
     }
   } catch (err) {
     if (err instanceof ZodError) {
+      // A bad tag or dato is a 400 with the first such message, so a client
+      // sending the new fields learns what to fix. Other fields keep 422.
+      const entryFieldIssue = err.issues.find((issue) =>
+        isEntryFieldIssue(issue.path),
+      );
+      if (entryFieldIssue) {
+        return jsonWithHeaders(
+          {
+            error: 'Bad Request',
+            message: entryFieldIssue.message,
+            issues: err.issues.map((issue) => ({
+              path: issue.path.join('.'),
+              message: issue.message,
+            })),
+          },
+          { status: 400, headers: rateLimitHeaders },
+        );
+      }
       const issues = err.issues.map((issue) => ({
         path: issue.path.join('.'),
         message: issue.message,
@@ -236,7 +268,16 @@ export async function POST(request: NextRequest) {
       detalle1: string | null;
       detalle2: string | null;
       quien: string;
+      tags: string[];
+      dato_valor: string | null;
+      dato_unidad: string | null;
     }[] = [];
+
+    // One lookup per request, and only when some entry has a tag, so the
+    // stored spelling matches the tags the user already has.
+    const existingTags = entriesToCreate.some((entry) => entry.tags.length > 0)
+      ? await listUserTags(auth.userId, client)
+      : [];
 
     for (const [index, entry] of entriesToCreate.entries()) {
       const id = uuidv4();
@@ -249,9 +290,15 @@ export async function POST(request: NextRequest) {
         user_id: auth.userId,
       });
 
+      // The pg driver sends a JS array as a Postgres array; the template's
+      // types only list scalars.
+      const tags = normalizeTags(entry.tags, existingTags) as unknown as string;
+      const dato = parseDato(entry.dato_valor, entry.dato_unidad);
+
       const result = await client.sql`
         INSERT INTO finance_entries (
-          id, fecha, tipo, accion, que, plataforma_pago, cantidad, detalle1, detalle2, quien, user_id
+          id, fecha, tipo, accion, que, plataforma_pago, cantidad, detalle1, detalle2, quien, user_id,
+          tags, dato_valor, dato_unidad
         ) VALUES (
           ${id},
           ${entry.fecha}::timestamptz,
@@ -263,9 +310,13 @@ export async function POST(request: NextRequest) {
           ${entry.detalle1 ?? null},
           ${entry.detalle2 ?? null},
           ${entry.quien},
-          ${auth.userId}
+          ${auth.userId},
+          ${tags}::text[],
+          ${dato?.dato_valor ?? null},
+          ${dato?.dato_unidad ?? null}
         )
-        RETURNING id, fecha, tipo, accion, que, plataforma_pago, cantidad, detalle1, detalle2, quien
+        RETURNING id, fecha, tipo, accion, que, plataforma_pago, cantidad, detalle1, detalle2, quien,
+          tags, dato_valor, dato_unidad
       `;
       createdEntries.push(result.rows[0] as (typeof createdEntries)[0]);
     }

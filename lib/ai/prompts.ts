@@ -20,8 +20,8 @@ The app tracks income, expenses, and investments in a PostgreSQL database.
 | que              | VARCHAR(255) | Description of what the transaction was for         |
 | plataforma_pago  | VARCHAR(255) | Payment method (e.g., "Efectivo", "Tarjeta", "Bizum") |
 | cantidad         | NUMERIC      | Amount (always positive)                            |
-| detalle1         | VARCHAR(255) | Optional extra detail 1                             |
-| detalle2         | VARCHAR(255) | Optional extra detail 2                             |
+| detalle1         | VARCHAR(255) | Optional free note                                  |
+| detalle2         | VARCHAR(255) | Merchant or counterparty (optional)                 |
 | user_id          | VARCHAR(255) | Owner of the record                                 |
 | created_at       | TIMESTAMPTZ  | Auto-set on insert                                  |
 | updated_at       | TIMESTAMPTZ  | Auto-set on update                                  |
