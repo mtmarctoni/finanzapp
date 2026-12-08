@@ -186,7 +186,9 @@
     "unicorn/prefer-set-has": "error",
     "unicorn/no-useless-spread": "error",
     "unicorn/no-useless-promise-resolve-reject": "error",
-    "typescript/no-deprecated": "error"
+    "typescript/no-deprecated": "error",
+    "unicorn/no-array-sort": "error",
+    "unicorn/no-array-reverse": "error"
   },
   "overrides": [
     {

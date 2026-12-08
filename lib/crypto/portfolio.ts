@@ -109,7 +109,7 @@ export class Ledger {
 export function calculatePositions(transactions: CryptoTransaction[]): Ledger {
   const ledger = new Ledger();
 
-  const ordered = [...transactions].sort(
+  const ordered = [...transactions].toSorted(
     (a, b) =>
       new Date(a.transactionDate).getTime() -
       new Date(b.transactionDate).getTime(),

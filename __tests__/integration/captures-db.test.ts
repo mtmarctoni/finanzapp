@@ -231,7 +231,7 @@ describeDb('captures on a real database', () => {
       ),
     );
 
-    const statuses = outcomes.map((outcome) => outcome.status).sort();
+    const statuses = outcomes.map((outcome) => outcome.status).toSorted();
     expect(statuses).toEqual(['needs_review', 'needs_review', 'saved']);
     const stored = await rows();
     expect(stored).toHaveLength(3);
@@ -314,7 +314,7 @@ describeDb('captures on a real database', () => {
       processCapture({ userId: USER, image: same, now: NOW }),
       processCapture({ userId: USER, image: same, now: NOW }),
     ]);
-    expect(outcomes.map((outcome) => outcome.status).sort()).toEqual([
+    expect(outcomes.map((outcome) => outcome.status).toSorted()).toEqual([
       'duplicate',
       'saved',
     ]);
@@ -501,7 +501,7 @@ describeDb('captures on a real database', () => {
       expect(
         (before.analytics.categoryStats as { category: string }[])
           .map((r) => r.category)
-          .sort(),
+          .toSorted(),
       ).toEqual(['Ajuste', 'Atajo', 'Importado', 'Mercadona', 'Revisada']);
 
       // Pending captures at 0 € change nothing anywhere.

@@ -82,7 +82,7 @@ export default function TipoPageContent() {
             ...data.categoryTemporalData.map((d) => d.type),
           ].filter(Boolean),
         ),
-      ).sort(),
+      ).toSorted(),
     [
       data.typeData,
       data.tipoQueData,
@@ -105,7 +105,9 @@ export default function TipoPageContent() {
 
   const queOptions = useMemo(
     () =>
-      Array.from(tipoToQueMap.get(selectedTipo) ?? new Set<string>()).sort(),
+      Array.from(
+        tipoToQueMap.get(selectedTipo) ?? new Set<string>(),
+      ).toSorted(),
     [tipoToQueMap, selectedTipo],
   );
 
@@ -123,13 +125,13 @@ export default function TipoPageContent() {
 
   const years = useMemo(() => {
     if (data.availableYears.length > 0) {
-      return Array.from(new Set(data.availableYears)).sort((a, b) => b - a);
+      return Array.from(new Set(data.availableYears)).toSorted((a, b) => b - a);
     }
     return Array.from(
       new Set(
         data.temporalData.map((d) => new Date(d.period).getUTCFullYear()),
       ),
-    ).sort((a, b) => b - a);
+    ).toSorted((a, b) => b - a);
   }, [data.availableYears, data.temporalData]);
 
   const fromStr = searchParams.get('from') ?? '';

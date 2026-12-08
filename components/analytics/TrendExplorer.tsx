@@ -115,7 +115,7 @@ export function TrendExplorer({
 
   const availableQue =
     selectedTipo && tipoToQueMap.has(selectedTipo)
-      ? Array.from(tipoToQueMap.get(selectedTipo) ?? []).sort()
+      ? Array.from(tipoToQueMap.get(selectedTipo) ?? []).toSorted()
       : [];
 
   const handleTipoChange = (tipo: string) => {
@@ -181,7 +181,7 @@ export function TrendExplorer({
           count: d.count ?? 0,
           action: d.action,
         }))
-        .sort((a, b) => b.total - a.total)
+        .toSorted((a, b) => b.total - a.total)
     : [];
 
   const tipoTotal = queBreakdown.reduce((sum, d) => sum + d.total, 0);

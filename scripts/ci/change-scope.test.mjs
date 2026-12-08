@@ -122,7 +122,7 @@ test('the command reads real history and writes the job output', () => {
     assert.deepEqual(
       changedFiles(code, renamed, (command, args, options) =>
         execFileSync(command, args, { ...options, cwd: dir }),
-      ).sort(),
+      ).toSorted(),
       ['index.md', 'index.ts'],
     );
     assert.equal(run(dir, code, renamed), 'code=true\n');

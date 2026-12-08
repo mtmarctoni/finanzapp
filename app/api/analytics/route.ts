@@ -375,7 +375,7 @@ export async function GET(request: NextRequest) {
     }
     const netTemporal = Array.from(netByPeriod.entries())
       .map(([periodIso, net]) => ({ period: periodIso, net }))
-      .sort((a, b) => (a.period < b.period ? -1 : 1));
+      .toSorted((a, b) => (a.period < b.period ? -1 : 1));
 
     return NextResponse.json({
       temporalData: temporalData.rows,

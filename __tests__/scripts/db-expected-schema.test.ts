@@ -86,7 +86,7 @@ function created(sql: string) {
 
 describe('EXPECTED_SCHEMA', () => {
   it('has an entry for every migration and none for missing files', () => {
-    expect(Object.keys(EXPECTED_SCHEMA).sort()).toEqual(migrations);
+    expect(Object.keys(EXPECTED_SCHEMA).toSorted()).toEqual(migrations);
   });
 
   describe.each(migrations)('%s', (name) => {
@@ -94,12 +94,12 @@ describe('EXPECTED_SCHEMA', () => {
     const expected = EXPECTED_SCHEMA[name];
 
     it('lists every table it creates, with exactly its columns', () => {
-      expect(Object.keys(expected.tables ?? {}).sort()).toEqual(
-        Object.keys(sql.tables).sort(),
+      expect(Object.keys(expected.tables ?? {}).toSorted()).toEqual(
+        Object.keys(sql.tables).toSorted(),
       );
       for (const [table, cols] of Object.entries(sql.tables)) {
-        expect([...(expected.tables?.[table] ?? [])].sort()).toEqual(
-          [...cols].sort(),
+        expect([...(expected.tables?.[table] ?? [])].toSorted()).toEqual(
+          [...cols].toSorted(),
         );
       }
     });
@@ -109,8 +109,8 @@ describe('EXPECTED_SCHEMA', () => {
     });
 
     it('lists every index it creates', () => {
-      expect([...(expected.indexes ?? [])].sort()).toEqual(
-        [...sql.indexes].sort(),
+      expect([...(expected.indexes ?? [])].toSorted()).toEqual(
+        [...sql.indexes].toSorted(),
       );
     });
 

@@ -171,7 +171,7 @@ export default function RecurringRecords() {
         name: record.name,
         date: nextOccurrence(record.dia),
       }))
-      .sort((a, b) => a.date.getTime() - b.date.getTime());
+      .toSorted((a, b) => a.date.getTime() - b.date.getTime());
     return upcoming[0] ?? null;
   }, [recurringRecords]);
 
@@ -200,7 +200,7 @@ export default function RecurringRecords() {
       return content.includes(normalizedSearch);
     });
 
-    return [...bySearch].sort((left, right) => {
+    return [...bySearch].toSorted((left, right) => {
       if (sortBy === 'name') return left.name.localeCompare(right.name);
       if (sortBy === 'amount')
         return Number(right.amount) - Number(left.amount);

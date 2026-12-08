@@ -50,7 +50,7 @@ export default function AnalyticsPageContent() {
 
   const netIncomeExpenseLabels = Array.from(
     new Set(data.temporalData.map((item) => item.period)),
-  ).sort();
+  ).toSorted();
   const balance = netIncomeExpenseLabels.map((period) => {
     const ingresos = data.temporalData
       .filter((item) => item.period === period && item.action === 'Ingreso')
@@ -121,7 +121,7 @@ export default function AnalyticsPageContent() {
     const add = d.action === 'Gasto' ? Math.abs(Number(d.total)) : 0;
     spendByType.set(d.type, (spendByType.get(d.type) ?? 0) + add);
   }
-  const typesWithTemporal = Array.from(spendByType.keys()).sort(
+  const typesWithTemporal = Array.from(spendByType.keys()).toSorted(
     (a, b) =>
       (spendByType.get(b) ?? 0) - (spendByType.get(a) ?? 0) ||
       a.localeCompare(b),

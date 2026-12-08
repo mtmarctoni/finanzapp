@@ -41,7 +41,7 @@ export async function getSafeboxMovements(session: {
   user: { id: string };
 }): Promise<SafeboxMovementWithBalance[]> {
   const movements = await listMovements(session.user.id);
-  return withRunningBalance(movements).reverse();
+  return withRunningBalance(movements).toReversed();
 }
 
 export async function createSafeboxMovement(

@@ -57,7 +57,7 @@ export function IntelligenceExplorer({
 
   const availableQue =
     selectedTipo && tipoToQueMap.has(selectedTipo)
-      ? Array.from(tipoToQueMap.get(selectedTipo) ?? []).sort()
+      ? Array.from(tipoToQueMap.get(selectedTipo) ?? []).toSorted()
       : [];
 
   const handleTipoChange = (tipo: string) => {
@@ -128,11 +128,13 @@ export function IntelligenceExplorer({
     }
     platformBreakdown = Array.from(aggregated.entries())
       .map(([platform, total]) => ({ platform, category: '', total, count: 0 }))
-      .sort((a, b) => b.total - a.total);
+      .toSorted((a, b) => b.total - a.total);
   } else if (isQue) {
     platformBreakdown = categoryPlatformData
       .filter((p) => p.category === selectedQue)
-      .sort((a, b) => Math.abs(Number(b.total)) - Math.abs(Number(a.total)));
+      .toSorted(
+        (a, b) => Math.abs(Number(b.total)) - Math.abs(Number(a.total)),
+      );
   }
 
   const topPlatform = platformBreakdown.at(0);

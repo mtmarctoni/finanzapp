@@ -190,7 +190,7 @@ export function getCostBreakdown(): { free: number; paid: number } {
 }
 
 export function getRecentCosts(limit: number = 10): CostEntry[] {
-  return [...costHistory].reverse().slice(0, limit);
+  return [...costHistory].toReversed().slice(0, limit);
 }
 
 /**

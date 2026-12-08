@@ -47,7 +47,7 @@ function aggregate<T extends { total: number; count?: number }>(
     entry.count += Number(row.count ?? 0);
     map.set(name, entry);
   }
-  return Array.from(map.values()).sort((a, b) => b.total - a.total);
+  return Array.from(map.values()).toSorted((a, b) => b.total - a.total);
 }
 
 function PaymentTile({ name }: { name: string }) {
