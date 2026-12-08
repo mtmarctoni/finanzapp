@@ -1,9 +1,10 @@
 import { randomBytes } from 'node:crypto';
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { createClient } from '@vercel/postgres';
 
 import { signInAsTestUser } from './utils/auth';
+import { pick } from './utils/combobox';
 
 import { configureLocalDatabase } from '@/lib/db-local';
 
@@ -30,13 +31,6 @@ async function withDb<T>(
   } finally {
     await client.end();
   }
-}
-
-/** Opens a combobox by its placeholder, types a new value and keeps it. */
-async function pick(page: Page, placeholder: string, value: string) {
-  await page.getByText(placeholder, { exact: true }).click();
-  await page.getByPlaceholder('Buscar...').last().fill(value);
-  await page.keyboard.press('Enter');
 }
 
 test.use({ viewport: { width: 375, height: 812 }, hasTouch: true });
