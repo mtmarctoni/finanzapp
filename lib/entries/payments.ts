@@ -22,7 +22,7 @@ export { paymentLabel, paymentRemaining } from '@/lib/entries/payment-label';
  * Numbers and running sums cover all the user's entries of that record, not
  * only `entryIds`, so a page of the list shows the true payment number.
  */
-export async function findPaymentCounts(
+async function findPaymentCounts(
   entryIds: readonly string[],
   userId: string,
   db?: Queryable,
