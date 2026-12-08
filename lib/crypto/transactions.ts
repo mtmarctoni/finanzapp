@@ -119,7 +119,11 @@ export async function listTransactions(
   userId: string,
 ): Promise<PaginatedCryptoTransactions> {
   const {
+    // The filters arrive through a server action, so the client may leave
+    // these out whatever the type says.
+    // oxlint-disable-next-line typescript/no-useless-default-assignment
     page = 1,
+    // oxlint-disable-next-line typescript/no-useless-default-assignment
     itemsPerPage = 50,
     sortBy = 'transaction_date',
     sortOrder = 'desc',

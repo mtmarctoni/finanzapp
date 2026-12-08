@@ -168,8 +168,8 @@ export async function verifyApiKey(
     `;
 
     return {
-      userId: row.user_id as string,
-      keyId: row.id as string,
+      userId: row.user_id,
+      keyId: row.id,
     };
   } finally {
     await client.end();

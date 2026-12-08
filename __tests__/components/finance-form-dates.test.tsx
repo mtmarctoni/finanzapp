@@ -67,12 +67,12 @@ describe('FinanceForm keeps the stored instant unless the date or time is edited
 
   it('saves a new instant when the time is edited', async () => {
     render(<FinanceForm entry={entry('2026-02-28T23:00:00.000Z')} />);
-    const time = screen.getByLabelText('Hora') as HTMLInputElement;
+    const time = screen.getByLabelText<HTMLInputElement>('Hora');
     fireEvent.change(time, { target: { value: '10:15' } });
     const saved = await save();
     expect(saved.fecha).not.toBe('2026-02-28T23:00:00.000Z');
     // 10:15 on the day the entry showed, in the zone the form uses.
-    const shownDay = (screen.getByLabelText('Fecha') as HTMLInputElement).value;
+    const shownDay = screen.getByLabelText<HTMLInputElement>('Fecha').value;
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const wall = new Intl.DateTimeFormat('en-CA', {
       timeZone: zone,

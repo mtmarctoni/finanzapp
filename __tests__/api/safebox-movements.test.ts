@@ -60,7 +60,7 @@ async function deleteCall(id: string) {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  sessionMock.mockResolvedValue({ user: { id: 'user-1' } } as never);
+  sessionMock.mockResolvedValue({ user: { id: 'user-1' } });
 });
 
 describe('GET /api/safebox/movements', () => {

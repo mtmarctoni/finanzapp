@@ -267,7 +267,7 @@ export default function TipoPageContent() {
       label: 'Neto',
       amount: Math.abs(net),
       count: null,
-      sign: (net >= 0 ? '+' : '-') as '+' | '-',
+      sign: net >= 0 ? ('+' as const) : ('-' as const),
       tone: net >= 0 ? ('positive' as const) : undefined,
       average: netAverage,
     },

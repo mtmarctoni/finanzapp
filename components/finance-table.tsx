@@ -77,8 +77,8 @@ function toResponse(
 ): PaginatedEntriesResponse {
   return {
     data: result.data,
-    totalItems: (result.totalItems ||
-      ((result as { total?: number }).total ?? 0)) as number,
+    totalItems:
+      result.totalItems || ((result as { total?: number }).total ?? 0),
     totalPages: result.totalPages,
     currentPage: result.currentPage,
   };
@@ -163,7 +163,7 @@ export default function FinanceTable({
     );
 
   const pushParams = (mutate: (p: URLSearchParams) => void) => {
-    const params = new URLSearchParams(searchParams as Record<string, string>);
+    const params = new URLSearchParams(searchParams);
     mutate(params);
     router.push(`/records?${params.toString()}`);
   };

@@ -11,7 +11,7 @@ describe('Utils', () => {
       expect(formatCurrency(1000)).toMatch(/^1\.000,00\s*€$/);
       expect(formatCurrency(1234.56)).toMatch(/^1\.234,56\s*€$/);
       expect(formatCurrency(0)).toMatch(/^0,00\s*€$/);
-      expect(formatCurrency(-500)).toMatch(/^\-500,00\s*€$/);
+      expect(formatCurrency(-500)).toMatch(/^-500,00\s*€$/);
     });
   });
 

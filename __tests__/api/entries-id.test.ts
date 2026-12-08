@@ -26,7 +26,7 @@ async function call(id: string) {
 beforeEach(() => {
   jest.clearAllMocks();
   getPoolMock.mockReturnValue({ query: queryMock } as never);
-  sessionMock.mockResolvedValue({ user: { id: 'user-1' } } as never);
+  sessionMock.mockResolvedValue({ user: { id: 'user-1' } });
 });
 
 describe('GET /api/entries/[id]', () => {

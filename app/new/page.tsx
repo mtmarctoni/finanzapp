@@ -28,18 +28,18 @@ const contentHashSchema = z.string().regex(/^[0-9a-f]{64}$/);
 const merchantIdSchema = z.uuid();
 
 /** `''`, whitespace and an absent param all mean "not provided". */
-const REVIEW_REASONS: readonly ReceiptReviewReason[] = [
+const REVIEW_REASONS: ReadonlySet<string> = new Set<ReceiptReviewReason>([
   'confianza',
   'moneda',
   'importes',
-];
+]);
 
 /** The known reasons in `needs_review=moneda,importes`; others are dropped. */
 function reviewParam(raw: string | null): ReceiptReviewReason[] {
   return (raw ?? '')
     .split(',')
     .filter((reason): reason is ReceiptReviewReason =>
-      REVIEW_REASONS.includes(reason as ReceiptReviewReason),
+      REVIEW_REASONS.has(reason),
     );
 }
 

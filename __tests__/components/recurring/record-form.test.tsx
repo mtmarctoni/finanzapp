@@ -40,7 +40,7 @@ jest.mock('@/components/ui/combobox', () => ({
 const mockFetch = jest.fn();
 
 beforeAll(() => {
-  global.fetch = mockFetch as unknown as typeof fetch;
+  global.fetch = mockFetch;
 });
 
 const props = {

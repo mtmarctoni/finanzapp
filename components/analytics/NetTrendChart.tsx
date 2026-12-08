@@ -46,7 +46,7 @@ interface NetTrendChartProps {
 
 export function NetTrendChart({ data, options, loading }: NetTrendChartProps) {
   const theme = useChartTheme();
-  const labels = (data.labels ?? []) as string[];
+  const labels = data.labels ?? [];
   const colors = data.datasets.map((_, i) =>
     i === 0 ? theme.foreground : theme.subtle,
   );

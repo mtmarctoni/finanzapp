@@ -186,7 +186,7 @@ export function TrendExplorer({
 
   const tipoTotal = queBreakdown.reduce((sum, d) => sum + d.total, 0);
 
-  const labels = (chartData?.labels ?? []) as string[];
+  const labels = chartData?.labels ?? [];
   const seriesColor: Partial<Record<string, string>> = {
     Gasto: theme.foreground,
     Ingreso: theme.positive,
@@ -198,9 +198,7 @@ export function TrendExplorer({
     Tendencia: 'Tendencia',
   };
   const visibleDatasets = (chartData?.datasets ?? []).filter(
-    (d) =>
-      d.label === 'Tendencia' ||
-      (d.data as number[]).some((v) => Number(v) !== 0),
+    (d) => d.label === 'Tendencia' || d.data.some((v) => Number(v) !== 0),
   );
   const themedData: ChartData<'line', number[], string> = {
     labels,

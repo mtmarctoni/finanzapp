@@ -97,6 +97,8 @@ export async function resolveTarget(
     variable: resolved.variable,
     fragments: protectedFragments(),
     policy,
+    // isTTY is typed boolean but is undefined when stdin is not a terminal.
+    // oxlint-disable-next-line typescript/no-unnecessary-boolean-literal-compare
     interactive: process.stdin.isTTY === true,
   });
   if (decision.action === 'refuse') throw new Error(decision.reason);

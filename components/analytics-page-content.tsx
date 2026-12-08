@@ -138,7 +138,7 @@ export default function AnalyticsPageContent() {
         actions={
           <AnalyticsPeriodControl
             value={filters}
-            onChange={(f) => onFilters(f as Filters)}
+            onChange={(f) => onFilters(f)}
             years={years}
           />
         }
@@ -147,7 +147,7 @@ export default function AnalyticsPageContent() {
         actions={
           <AnalyticsFilter
             value={filters}
-            onChange={(f) => onFilters(f as Filters)}
+            onChange={(f) => onFilters(f)}
             actions={[...new Set(data.temporalData.map((d) => d.action))]}
             categories={[...new Set(data.categoryData.map((d) => d.category))]}
             platforms={[
@@ -172,10 +172,7 @@ export default function AnalyticsPageContent() {
         }
       />
       <div className="mt-2 empty:hidden">
-        <AnalyticsFilterChips
-          value={filters}
-          onChange={(f) => onFilters(f as Filters)}
-        />
+        <AnalyticsFilterChips value={filters} onChange={(f) => onFilters(f)} />
       </div>
 
       {error && (

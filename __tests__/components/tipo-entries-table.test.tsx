@@ -4,7 +4,7 @@ import { TipoEntriesTable } from '@/components/analytics/tipo-entries-table';
 import { type PaginatedEntriesResponse } from '@/types/api';
 
 const fetchMock = jest.fn();
-global.fetch = fetchMock as unknown as typeof fetch;
+global.fetch = fetchMock;
 
 function entry(id: string, overrides: Partial<Record<string, unknown>> = {}) {
   return {

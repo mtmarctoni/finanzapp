@@ -34,7 +34,7 @@ beforeEach(() => {
 });
 
 function entryQueries() {
-  return sql.filter((text) => /FROM finance_entries/.test(text));
+  return sql.filter((text) => text.includes('FROM finance_entries'));
 }
 
 describe('statistics leave out only pending captures at 0 €', () => {

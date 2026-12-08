@@ -27,7 +27,7 @@ function mockFetch(payload: unknown, status = 200) {
     status,
     json: async () => payload,
   });
-  global.fetch = fetchMock as unknown as typeof fetch;
+  global.fetch = fetchMock;
   return fetchMock;
 }
 

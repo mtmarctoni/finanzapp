@@ -179,7 +179,7 @@ export function getTemporalChartData(
         backgroundColor: color.background,
         borderColor: color.border,
         borderWidth: 1,
-      } as ChartDataset<'bar', number[]>;
+      };
     },
   );
 
@@ -202,7 +202,7 @@ export function getTemporalChartData(
 
   return {
     labels: periods.map((p) => {
-      const d = new Date(p as string);
+      const d = new Date(p);
       return groupBy === 'year'
         ? format(d, 'yyyy', { locale: es })
         : format(d, 'MMM yyyy', { locale: es });
@@ -301,7 +301,7 @@ export function getDoughnutChartOptions(
             const label = context.label || '';
             // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- raw derives from SUM(); || coerces potential NaN to 0
             const value = Number(context.raw || 0);
-            const chartValues = context.dataset.data as number[];
+            const chartValues = context.dataset.data;
             const total = chartValues.reduce(
               (sum, current) => sum + current,
               0,
@@ -467,7 +467,7 @@ export function getCategoryTrendData(
 
   return {
     labels: periods.map((p) => {
-      const d = new Date(p as string);
+      const d = new Date(p);
       return groupBy === 'year'
         ? format(d, 'yyyy', { locale: es })
         : format(d, 'MMM yyyy', { locale: es });
@@ -667,7 +667,7 @@ export function getTipoTrendData(
 
   return {
     labels: periods.map((p) => {
-      const d = new Date(p as string);
+      const d = new Date(p);
       return groupBy === 'year'
         ? format(d, 'yyyy', { locale: es })
         : format(d, 'MMM yyyy', { locale: es });
