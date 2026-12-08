@@ -148,7 +148,7 @@
         "react/globals": "error",
         "react/refs": "error",
         "react/error-boundaries": "error",
-        "react/purity": "warn",
+        "react/purity": "error",
         "react/set-state-in-render": "error",
         "react/unsupported-syntax": "warn"
       },
