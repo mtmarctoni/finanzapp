@@ -78,7 +78,7 @@ describe('POST /api/v1/entries', () => {
         cantidad: 1000,
       });
 
-      const response = await POST(request as unknown as NextRequest);
+      const response = await POST(request);
       const json = await response.json();
 
       expect(response.status).toBe(401);
@@ -104,7 +104,7 @@ describe('POST /api/v1/entries', () => {
         cantidad: 1000,
       });
 
-      const response = await POST(request as unknown as NextRequest);
+      const response = await POST(request);
 
       expect(response.status).toBe(429);
       expect(mockSql).not.toHaveBeenCalled();
@@ -118,7 +118,7 @@ describe('POST /api/v1/entries', () => {
         // missing fecha, accion, que, plataforma_pago, cantidad
       });
 
-      const response = await POST(request as unknown as NextRequest);
+      const response = await POST(request);
       const json = await response.json();
 
       expect(response.status).toBe(422);
@@ -136,7 +136,7 @@ describe('POST /api/v1/entries', () => {
         cantidad: 1000,
       });
 
-      const response = await POST(request as unknown as NextRequest);
+      const response = await POST(request);
       const json = await response.json();
 
       expect(response.status).toBe(422);
@@ -155,7 +155,7 @@ describe('POST /api/v1/entries', () => {
         cantidad: -100,
       });
 
-      const response = await POST(request as unknown as NextRequest);
+      const response = await POST(request);
       const json = await response.json();
 
       expect(response.status).toBe(422);
@@ -177,7 +177,7 @@ describe('POST /api/v1/entries', () => {
         cantidad: 1000,
       });
 
-      const response = await POST(request as unknown as NextRequest);
+      const response = await POST(request);
       const json = await response.json();
 
       expect(response.status).toBe(422);
@@ -229,7 +229,7 @@ describe('POST /api/v1/entries', () => {
         cantidad: 2500.5,
       });
 
-      const response = await POST(request as unknown as NextRequest);
+      const response = await POST(request);
       const json = await response.json();
 
       expect(response.status).toBe(201);
@@ -300,7 +300,7 @@ describe('POST /api/v1/entries', () => {
         ],
       });
 
-      const response = await POST(request as unknown as NextRequest);
+      const response = await POST(request);
       const json = await response.json();
 
       expect(response.status).toBe(201);
@@ -341,7 +341,7 @@ describe('POST /api/v1/entries', () => {
         cantidad: 50.06,
       });
 
-      const response = await POST(request as unknown as NextRequest);
+      const response = await POST(request);
       const json = await response.json();
 
       expect(response.status).toBe(201);
@@ -378,7 +378,7 @@ describe('POST /api/v1/entries', () => {
         cantidad: 2500.5,
       });
 
-      const response = await POST(request as unknown as NextRequest);
+      const response = await POST(request);
       const json = await response.json();
 
       expect(response.status).toBe(201);
@@ -414,7 +414,7 @@ describe('POST /api/v1/entries', () => {
         cantidad: 1000,
       });
 
-      await POST(request as unknown as NextRequest);
+      await POST(request);
 
       expect(mockSql.mock.calls[0]).toContain('Yo');
     });
@@ -447,7 +447,7 @@ describe('POST /api/v1/entries', () => {
         cantidad: 45,
       });
 
-      const response = await POST(request as unknown as NextRequest);
+      const response = await POST(request);
       const json = await response.json();
 
       expect(response.status).toBe(201);
@@ -486,7 +486,7 @@ describe('POST /api/v1/entries', () => {
         cantidad: 45,
       });
 
-      const response = await POST(request as unknown as NextRequest);
+      const response = await POST(request);
       const json = await response.json();
 
       expect(response.status).toBe(201);
@@ -523,7 +523,7 @@ describe('POST /api/v1/entries', () => {
         cantidad: 45,
       });
 
-      const response = await POST(request as unknown as NextRequest);
+      const response = await POST(request);
       const json = await response.json();
 
       expect(response.status).toBe(201);
@@ -545,7 +545,7 @@ describe('POST /api/v1/entries', () => {
         cantidad: 1000,
       });
 
-      await POST(request as unknown as NextRequest);
+      await POST(request);
 
       expect(mockSql.mock.calls[0]).toContain('user-123');
     });
@@ -576,7 +576,7 @@ describe('POST /api/v1/entries', () => {
         ],
       });
 
-      const response = await POST(request as unknown as NextRequest);
+      const response = await POST(request);
 
       expect(response.status).toBe(500);
       expect(mockQuery).toHaveBeenCalledWith('ROLLBACK');
@@ -596,7 +596,7 @@ describe('POST /api/v1/entries', () => {
         cantidad: 1000,
       });
 
-      const response = await POST(request as unknown as NextRequest);
+      const response = await POST(request);
       const json = await response.json();
 
       expect(response.status).toBe(500);

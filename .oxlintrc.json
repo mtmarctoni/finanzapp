@@ -160,7 +160,17 @@
     "react/set-state-in-render": "error",
     "react/unsupported-syntax": "error",
     "prefer-rest-params": "error",
-    "prefer-spread": "error"
+    "prefer-spread": "error",
+    "typescript/no-unnecessary-type-assertion": "error",
+    "typescript/no-redundant-type-constituents": "error",
+    "typescript/prefer-includes": "error",
+    "typescript/no-unnecessary-boolean-literal-compare": "error",
+    "typescript/no-unnecessary-template-expression": "error",
+    "typescript/no-unnecessary-type-parameters": "error",
+    "typescript/no-useless-default-assignment": "error",
+    "no-useless-escape": "error",
+    "unicorn/prefer-set-has": "error",
+    "unicorn/no-useless-spread": "error"
   },
   "overrides": [
     {

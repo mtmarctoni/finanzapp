@@ -121,7 +121,7 @@ export function parseOrigen(origen: string | null | undefined): CaptureState {
   if (origen === ORIGEN_CAPTURA) return { kind: 'reviewed' };
   if (origen === PENDING) return { kind: 'pending', reasons: [] };
   if (origen?.startsWith(`${PENDING}:`)) {
-    const reasons = [...origen.slice(PENDING.length + 1)]
+    const reasons = Array.from(origen.slice(PENDING.length + 1))
       .map((code) => BY_CODE.get(code))
       .filter((reason): reason is ReviewReason => reason !== undefined);
     return { kind: 'pending', reasons };

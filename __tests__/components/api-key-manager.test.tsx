@@ -34,7 +34,7 @@ describe('ApiKeyManager', () => {
           },
         ],
       }),
-    }) as jest.Mock;
+    });
 
     render(<ApiKeyManager />);
 
@@ -65,7 +65,7 @@ describe('ApiKeyManager', () => {
             plaintext: 'fa_secret_key',
           },
         }),
-      }) as jest.Mock;
+      });
 
     render(<ApiKeyManager />);
 
@@ -111,7 +111,7 @@ describe('ApiKeyManager', () => {
             plaintext: 'fa_secret_key',
           },
         }),
-      }) as jest.Mock;
+      });
 
     render(<ApiKeyManager />);
 
@@ -141,7 +141,7 @@ describe('ApiKeyManager', () => {
     global.fetch = jest.fn().mockResolvedValueOnce({
       ok: true,
       json: async () => ({ data: [] }),
-    }) as jest.Mock;
+    });
 
     render(<ApiKeyManager />);
 
@@ -176,7 +176,7 @@ describe('ApiKeyManager', () => {
       .mockResolvedValueOnce({
         ok: true,
         json: async () => ({ success: true }),
-      }) as jest.Mock;
+      });
 
     render(<ApiKeyManager />);
 

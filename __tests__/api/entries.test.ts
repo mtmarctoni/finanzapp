@@ -31,7 +31,7 @@ describe('GET /api/entries', () => {
     jest.clearAllMocks();
     mockedGetServerSession.mockResolvedValue({
       user: { id: 'user-123' },
-    } as never);
+    });
     mockedGetEntries.mockResolvedValue({
       entries: [],
       total: 0,

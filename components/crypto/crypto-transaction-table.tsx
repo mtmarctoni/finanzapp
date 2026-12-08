@@ -250,7 +250,7 @@ export default function CryptoTransactionTable({
     const nextOrder = sortBy === field && sortOrder === 'desc' ? 'asc' : 'desc';
     setSortBy(field);
     setSortOrder(nextOrder);
-    const params = new URLSearchParams(searchParams as Record<string, string>);
+    const params = new URLSearchParams(searchParams);
     params.set('sortBy', field);
     params.set('sortOrder', nextOrder);
     router.push(`/investment/crypto?${params.toString()}`);
@@ -330,7 +330,7 @@ export default function CryptoTransactionTable({
   const totalPages = transactions.totalPages;
 
   const createPageUrl = (page: number) => {
-    const params = new URLSearchParams(searchParams as Record<string, string>);
+    const params = new URLSearchParams(searchParams);
     params.set('page', page.toString());
     return `/investment/crypto?${params.toString()}`;
   };

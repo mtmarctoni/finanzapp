@@ -19,7 +19,7 @@ function mockFetch(sequence: unknown[]) {
         json: async () => payload,
       };
     });
-  global.fetch = fetchMock as unknown as typeof fetch;
+  global.fetch = fetchMock;
   return { fetchMock, calls };
 }
 

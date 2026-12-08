@@ -38,7 +38,7 @@ const MERCHANT = {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  sessionMock.mockResolvedValue({ user: { id: 'user-1' } } as never);
+  sessionMock.mockResolvedValue({ user: { id: 'user-1' } });
   listMock.mockResolvedValue([MERCHANT]);
   deleteMock.mockResolvedValue(undefined);
 });

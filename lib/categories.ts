@@ -71,7 +71,7 @@ export const STANDARD_CATEGORIES = [
   'Otros gastos',
 ] as const;
 
-export type StandardCategory = (typeof STANDARD_CATEGORIES)[number];
+type StandardCategory = (typeof STANDARD_CATEGORIES)[number];
 
 /**
  * Mapping from common variations (English, typos, OCR errors, AI hallucinations)
@@ -309,7 +309,7 @@ const CATEGORY_ALIASES: Record<string, StandardCategory> = {
  * - Trimming whitespace
  * - Falls back to the original if no match found
  */
-export function normalizeCategory(input: string): StandardCategory | string {
+export function normalizeCategory(input: string): string {
   if (!input || typeof input !== 'string') {
     return 'Otros gastos';
   }

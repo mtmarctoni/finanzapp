@@ -42,7 +42,7 @@ interface TemporalChartProps {
 /** Income vs. expenses per period: grey for money out, one hue for money in. */
 export function TemporalChart({ data, options, loading }: TemporalChartProps) {
   const theme = useChartTheme();
-  const labels = (data.labels ?? []) as string[];
+  const labels = data.labels ?? [];
   const colorFor: Record<string, string> = {
     Ingreso: theme.positive,
     Gasto: withAlpha(theme.subtle, 0.55),

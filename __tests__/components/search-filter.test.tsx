@@ -67,7 +67,7 @@ describe('SearchFilter', () => {
     render(<SearchFilter />);
 
     expect(
-      (screen.getByPlaceholderText(PLACEHOLDER) as HTMLInputElement).value,
+      screen.getByPlaceholderText<HTMLInputElement>(PLACEHOLDER).value,
     ).toBe('test search');
     expect(screen.getByRole('button', { name: 'Ingresos' })).toHaveAttribute(
       'aria-pressed',
@@ -149,7 +149,7 @@ describe('SearchFilter', () => {
 
     expect(mockPush).toHaveBeenLastCalledWith('/records?page=1');
     expect(
-      (screen.getByPlaceholderText(PLACEHOLDER) as HTMLInputElement).value,
+      screen.getByPlaceholderText<HTMLInputElement>(PLACEHOLDER).value,
     ).toBe('');
   });
 });

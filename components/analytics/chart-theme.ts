@@ -105,7 +105,7 @@ export function withAlpha(color: string, alpha: number): string {
   return color;
 }
 
-const MONTHS_ES = [
+const MONTHS_ES = new Set([
   'ene',
   'feb',
   'mar',
@@ -118,7 +118,7 @@ const MONTHS_ES = [
   'oct',
   'nov',
   'dic',
-];
+]);
 
 /**
  * "sep 2025" -> "sep"; January (and the first tick) also carry a short year
@@ -127,7 +127,7 @@ const MONTHS_ES = [
 function shortPeriodLabel(label: string, index: number): string {
   const [rawMonth, year] = label.toLowerCase().replace('.', '').split(' ');
   const month = rawMonth === 'sept' ? 'sep' : rawMonth;
-  if (!year || !MONTHS_ES.includes(month)) return label;
+  if (!year || !MONTHS_ES.has(month)) return label;
   return index === 0 || month === 'ene' ? `${month} ${year.slice(-2)}` : month;
 }
 

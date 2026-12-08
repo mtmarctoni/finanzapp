@@ -32,7 +32,7 @@ async function call(id: string) {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  sessionMock.mockResolvedValue({ user: { id: 'user-1' } } as never);
+  sessionMock.mockResolvedValue({ user: { id: 'user-1' } });
 });
 
 describe('POST /api/crypto/transactions/[id]/duplicate', () => {

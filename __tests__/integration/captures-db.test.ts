@@ -339,7 +339,7 @@ describeDb('captures on a real database', () => {
     expect(await countPendingCaptures(USER)).toBe(1);
 
     // Sums are untouched and it stays out of the per-merchant statistics.
-    sessionMock.mockResolvedValue({ user: { id: USER } } as never);
+    sessionMock.mockResolvedValue({ user: { id: USER } });
     const response = await analytics(
       new NextRequest('http://localhost/api/analytics'),
     );
@@ -388,7 +388,7 @@ describeDb('captures on a real database', () => {
       '2026-12-01T00:00:00.000Z',
     );
 
-    sessionMock.mockResolvedValue({ user: { id: USER } } as never);
+    sessionMock.mockResolvedValue({ user: { id: USER } });
     const response = await analytics(
       new NextRequest('http://localhost/api/analytics?groupBy=month'),
     );
@@ -409,7 +409,7 @@ describeDb('captures on a real database', () => {
     expect(outcome.status).toBe('needs_review');
     const [row] = await rows();
 
-    sessionMock.mockResolvedValue({ user: { id: USER } } as never);
+    sessionMock.mockResolvedValue({ user: { id: USER } });
     const edit = {
       fecha: '2026-12-06T13:32:00.000Z',
       tipo: 'Supermercado',
@@ -456,7 +456,7 @@ describeDb('captures on a real database', () => {
 
     /** Everything the statistics views read for this user. */
     async function everything() {
-      sessionMock.mockResolvedValue({ user: { id: USER } } as never);
+      sessionMock.mockResolvedValue({ user: { id: USER } });
       const session = { user: { id: USER } } as never;
       const request = new NextRequest(
         'http://localhost/api/analytics?from=2026-01-01&to=2026-12-31',

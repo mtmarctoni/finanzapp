@@ -183,7 +183,7 @@ export const authOptions: AuthOptions = {
       return token;
     },
     async session({ session, token }: { session: Session; token: JWT }) {
-      session.user.id = token.id as string;
+      session.user.id = token.id;
       return session;
     },
     async signIn({

@@ -159,7 +159,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   sessionMock.mockResolvedValue({
     user: { id: 'user-1' },
-  } as never);
+  });
   rateLimitMock.mockResolvedValue({
     allowed: true,
     remaining: 2,

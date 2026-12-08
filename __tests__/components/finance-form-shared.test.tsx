@@ -83,7 +83,7 @@ function capture(c: (typeof CASES)[keyof typeof CASES]): Entry {
 }
 
 const amountInput = () =>
-  screen.getByLabelText(/Importe total|Cantidad/) as HTMLInputElement;
+  screen.getByLabelText<HTMLInputElement>(/Importe total|Cantidad/);
 
 async function save() {
   fireEvent.click(screen.getByRole('button', { name: 'Actualizar' }));

@@ -109,7 +109,7 @@ describe('Dashboard', () => {
   });
 
   it('shows an error with a retry instead of loading forever', async () => {
-    fetchMock.mockResolvedValueOnce({ ok: false } as Response);
+    fetchMock.mockResolvedValueOnce({ ok: false });
 
     render(<Dashboard />);
 

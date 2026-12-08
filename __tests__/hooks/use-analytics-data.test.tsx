@@ -28,7 +28,7 @@ jest.mock('next/navigation', () => ({
 }));
 
 const fetchMock = jest.fn();
-global.fetch = fetchMock as unknown as typeof fetch;
+global.fetch = fetchMock;
 
 describe('useAnalyticsData', () => {
   beforeEach(() => {
