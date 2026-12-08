@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 
 import { signInAsTestUser } from './utils/auth';
+import { pick } from './utils/combobox';
 import { openQuickAdd } from './utils/quick-add';
 
 test.describe('Create and Edit Finance Entries', () => {
@@ -55,21 +56,13 @@ test.describe('Create and Edit Finance Entries', () => {
     await page.getByLabel('Cantidad').fill('1500');
     await page.getByRole('radio', { name: 'Ingreso' }).click();
 
-    await page.getByText('Seleccionar categoría...').click();
-    await page.getByPlaceholder('Buscar...').last().fill('Tipo E2E');
-    await page.keyboard.press('Enter');
-
-    await page.getByText('Seleccionar qué...').click();
-    await page.getByPlaceholder('Buscar...').last().fill('Que E2E');
-    await page.keyboard.press('Enter');
-
-    await page.getByText('Seleccionar plataforma...').click();
-    await page.getByPlaceholder('Buscar...').last().fill('Plataforma E2E');
-    await page.keyboard.press('Enter');
+    await pick(page, 'Seleccionar categoría...', 'Tipo E2E');
+    await pick(page, 'Seleccionar qué...', 'Que E2E');
+    await pick(page, 'Seleccionar plataforma...', 'Plataforma E2E');
 
     await page.getByLabel('Hora').fill('10:30');
     await page.getByLabel('Nota', { exact: true }).fill('Test detalle 1');
-    await page.getByLabel('Nota 2').fill('Test detalle 2');
+    await pick(page, 'Seleccionar comercio...', 'Comercio E2E');
 
     await page.getByRole('button', { name: 'Guardar' }).click();
 
