@@ -36,7 +36,10 @@ Qué, Categoría, Plataforma, Quién, the amount and the date are unchanged.
 - **Dato** is a number with its unit, such as "172 km" or "365,573 kWh". It
   is hidden until the owner taps "Añadir dato". The value and the unit are
   both set or both empty; the database enforces it. When the chosen Qué had a
-  dato on its last entry, the field opens by itself with that unit.
+  dato on its last entry, the field opens by itself with that unit. The form
+  reads a comma or a dot as the decimal mark, so thousands are typed without
+  a separator: "1750", not "1.750", which is read as 1,75. Under the field
+  the form shows how it read the value, such as "= 1,75 kWh", before saving.
 - **Recurring records** have tags too, copied to each entry they generate.
 
 The schema change is one migration,
