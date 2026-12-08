@@ -17,7 +17,7 @@ export function tagKey(tag: string): string {
     .replace(/\s+/g, ' ')
     .toLowerCase()
     .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '');
+    .replace(/[\u0300-\u036f]/g, '');
 }
 
 /**
