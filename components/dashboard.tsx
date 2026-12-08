@@ -23,6 +23,7 @@ import { PageHeader } from '@/components/page-header';
 import { CategoryTile } from '@/components/quick-add/category-icon';
 import { useQuickAdd } from '@/components/quick-add/quick-add-context';
 import { Button } from '@/components/ui/button';
+import { useNow } from '@/hooks/use-now';
 import { getFinanceEntries } from '@/lib/data';
 import { cn } from '@/lib/utils';
 
@@ -465,6 +466,7 @@ function RecurringLink({ className }: { className?: string }) {
 export default function Dashboard() {
   const { data: session } = useSession();
   const quickAdd = useQuickAdd();
+  const now = useNow();
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [recent, setRecent] = useState<RecentEntry[] | null>(null);
   const [selectedMonth, setSelectedMonth] = useState(() =>
@@ -479,7 +481,6 @@ export default function Dashboard() {
   const latestStatsRequest = useRef(0);
 
   const monthOptions = useMemo(() => {
-    const now = new Date();
     return Array.from({ length: 12 }, (_, index) => {
       const date = new Date(now.getFullYear(), now.getMonth() - index, 1);
       const sameYear = date.getFullYear() === now.getFullYear();
@@ -490,7 +491,7 @@ export default function Dashboard() {
         ),
       };
     });
-  }, []);
+  }, [now]);
 
   const fetchStats = useCallback(
     // The full breakdown is small; fetch it up front so the desktop rail can
@@ -580,7 +581,7 @@ export default function Dashboard() {
   };
 
   const firstName = session?.user.name?.trim().split(/\s+/)[0];
-  const today = format(new Date(), "EEEE, d 'de' MMMM", { locale: es });
+  const today = format(now, "EEEE, d 'de' MMMM", { locale: es });
   const monthName = format(parseISO(selectedMonth), 'MMMM', { locale: es });
 
   const header = (

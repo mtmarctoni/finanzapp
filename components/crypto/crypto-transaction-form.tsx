@@ -28,6 +28,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { useNow } from '@/hooks/use-now';
 import {
   createCryptoTransaction,
   updateCryptoTransaction,
@@ -91,6 +92,7 @@ export function CryptoTransactionForm({
   variant = 'page',
   onDone,
 }: CryptoTransactionFormProps) {
+  const now = useNow();
   const router = useRouter();
   const { data: session } = useSession();
   const [cryptoSymbols, setCryptoSymbols] = useState<string[]>([]);
@@ -140,7 +142,7 @@ export function CryptoTransactionForm({
           externalTxId: transaction.externalTxId,
         }
       : {
-          transactionDate: new Date().toISOString().split('T')[0],
+          transactionDate: now.toISOString().split('T')[0],
           transactionType: 'deposit' as CryptoTransactionType,
           cryptoSymbol: '',
           amount: 0,

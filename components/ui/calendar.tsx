@@ -32,6 +32,8 @@ function Calendar({
   onSelect,
   ...props
 }: CalendarProps) {
+  // Read once per mount: calling new Date() during render is impure.
+  const [today] = React.useState(() => new Date());
   // Spanish day names - these are now handled via CSS
   const [time, setTime] = React.useState(selectedTime);
   const [selectedDate, setSelectedDate] = React.useState(
@@ -122,7 +124,7 @@ function Calendar({
       onSelect={dayPickerOnSelect}
       modifiers={{
         selected: selectedDate,
-        today: new Date(),
+        today,
       }}
       footer={
         showTimePicker ? (

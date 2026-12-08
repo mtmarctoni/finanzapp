@@ -25,6 +25,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { QuickEntryBar } from '@/components/ai/QuickEntryBar';
 import { ReceiptUpload } from '@/components/ai/ReceiptUpload';
+import { useNow } from '@/hooks/use-now';
 import { toast } from '@/hooks/use-toast';
 import { createEntry } from '@/lib/actions';
 import { cn, formatCurrency, shouldSplitTransaction } from '@/lib/utils';
@@ -114,6 +115,7 @@ export function QuickAddSheet({
   open: boolean;
   onClose: () => void;
 }) {
+  const now = useNow();
   const router = useRouter();
   const { data: session } = useSession();
 
@@ -455,7 +457,7 @@ export function QuickAddSheet({
                     <input
                       type="datetime-local"
                       aria-label="Fecha y hora"
-                      value={toLocalInput(when ?? new Date())}
+                      value={toLocalInput(when ?? now)}
                       onChange={(e) => {
                         const d = new Date(e.target.value);
                         setWhen(Number.isNaN(d.getTime()) ? null : d);

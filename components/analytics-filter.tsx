@@ -37,6 +37,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { useNow } from '@/hooks/use-now';
 import { cn } from '@/lib/utils';
 
 interface AnalyticsFilterValue {
@@ -498,7 +499,7 @@ export function AnalyticsPeriodControl({
 }: PeriodControlProps) {
   const [open, setOpen] = useState(false);
   const [custom, setCustom] = useState(false);
-  const now = new Date();
+  const now = useNow();
 
   const presets = [
     ...MONTH_PRESETS.map((p) => ({

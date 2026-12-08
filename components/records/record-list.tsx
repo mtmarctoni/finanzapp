@@ -1,6 +1,7 @@
 'use client';
 
 import { CategoryTile } from '@/components/quick-add/category-icon';
+import { useNow } from '@/hooks/use-now';
 import type { Entry } from '@/types/finance';
 
 import { RecordAmount } from './record-amount';
@@ -71,6 +72,8 @@ export function RecordList({
   grouped: boolean;
   onOpen: (entry: Entry) => void;
 }) {
+  const now = useNow();
+
   if (!grouped) {
     return (
       <ul className="rounded-[20px] border border-hairline bg-surface px-4">
@@ -86,7 +89,6 @@ export function RecordList({
     );
   }
 
-  const now = new Date();
   return (
     <div className="space-y-6">
       {groupByDay(entries).map((group) => {
