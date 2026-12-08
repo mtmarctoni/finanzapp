@@ -120,7 +120,7 @@ test.describe('Recurring Records', () => {
     ]);
     const dialog = page.getByRole('dialog', { name: 'Nuevo recurrente' });
 
-    await dialog.getByLabel('Nombre').fill(name);
+    await dialog.getByLabel('Nombre', { exact: true }).fill(name);
     await dialog.getByLabel('Importe').fill('12.34');
     const category = dialog
       .getByRole('combobox')
