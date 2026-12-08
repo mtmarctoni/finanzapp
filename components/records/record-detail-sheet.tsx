@@ -8,6 +8,7 @@ import {
   CategoryTile,
   paymentIcon,
 } from '@/components/quick-add/category-icon';
+import { TagChip, tagHref } from '@/components/tag-chip';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -15,6 +16,8 @@ import {
   DialogDescription,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { formatDato } from '@/lib/entries/dato';
+import { paymentLabel, paymentRemaining } from '@/lib/entries/payment-label';
 import { cn, formatCurrency, shouldSplitTransaction } from '@/lib/utils';
 import type { Entry } from '@/types/finance';
 
@@ -72,6 +75,8 @@ export function RecordDetailSheet({
   const amount = amountOf(e);
   const time = timeOf(e.fecha);
   const split = shouldSplitTransaction(e.plataforma_pago, e.detalle1, e.accion);
+  const dato = formatDato(e.dato_valor, e.dato_unidad);
+  const remaining = e.pago ? paymentRemaining(e.pago) : null;
 
   return (
     <Dialog
@@ -131,8 +136,36 @@ export function RecordDetailSheet({
             </span>
           </Field>
           <Field label="Quién">{e.quien || 'Yo'}</Field>
-          <Field label="Detalle 1">{e.detalle1 ?? empty}</Field>
-          <Field label="Detalle 2">{e.detalle2 ?? empty}</Field>
+          <Field label="Nota">{e.detalle1 ?? empty}</Field>
+          <Field label="Comercio">{e.detalle2 ?? empty}</Field>
+          {dato && (
+            <Field label="Dato">
+              <span className="num">{dato}</span>
+            </Field>
+          )}
+          {e.pago && (
+            <Field label="Pagos">
+              <span className="num block">{paymentLabel(e.pago)}</span>
+              {remaining !== null && (
+                <span className="num mt-0.5 block text-[13px] font-normal text-subtle">
+                  Quedan {formatCurrency(remaining)}
+                </span>
+              )}
+            </Field>
+          )}
+          {e.tags.length > 0 && (
+            <Field label="Etiquetas">
+              {/* A tag lands on the list filtered by it: close the sheet. */}
+              <span
+                className="flex flex-wrap justify-end gap-1.5"
+                onClick={() => onOpenChange(false)}
+              >
+                {e.tags.map((tag) => (
+                  <TagChip key={tag} tag={tag} href={tagHref(tag)} />
+                ))}
+              </span>
+            </Field>
+          )}
           {split && (
             <Field label="Total compartido">
               <span className="num">{formatCurrency(amount * 2)}</span>

@@ -153,3 +153,80 @@ describe('SearchFilter', () => {
     ).toBe('');
   });
 });
+
+describe('SearchFilter tag filter', () => {
+  const mockPush = jest.fn();
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (useRouter as jest.Mock).mockReturnValue({ push: mockPush });
+    (usePathname as jest.Mock).mockReturnValue('/records');
+  });
+
+  it('shows no tag chip without a tag in the URL', () => {
+    (useSearchParams as jest.Mock).mockReturnValue(new URLSearchParams());
+    render(<SearchFilter />);
+
+    expect(
+      screen.queryByRole('button', { name: 'Quitar filtro de etiqueta' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('shows the active tag and removes only it, back on page 1', () => {
+    (useSearchParams as jest.Mock).mockReturnValue(
+      new URLSearchParams({
+        tag: 'GSX',
+        search: 'gas',
+        accion: 'Gasto',
+        from: '2026-01-01',
+        page: '3',
+      }),
+    );
+    render(<SearchFilter />);
+
+    expect(screen.getByText('GSX')).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Quitar filtro de etiqueta' }),
+    );
+
+    const url = mockPush.mock.calls.at(-1)?.[0] as string;
+    const [path, query] = url.split('?');
+    const params = new URLSearchParams(query);
+    expect(path).toBe('/records');
+    expect(params.get('tag')).toBeNull();
+    expect(params.get('search')).toBe('gas');
+    expect(params.get('accion')).toBe('Gasto');
+    expect(params.get('from')).toBe('2026-01-01');
+    expect(params.get('page')).toBe('1');
+  });
+
+  it('keeps the tag when another filter changes', () => {
+    (useSearchParams as jest.Mock).mockReturnValue(
+      new URLSearchParams({ tag: 'Viaje & co' }),
+    );
+    render(<SearchFilter />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Gastos' }));
+
+    const url = mockPush.mock.calls.at(-1)?.[0] as string;
+    expect(new URLSearchParams(url.split('?')[1]).get('tag')).toBe(
+      'Viaje & co',
+    );
+  });
+
+  it('picks up a new URL, such as a tag tapped in the detail sheet', () => {
+    const search = useSearchParams as jest.Mock;
+    search.mockReturnValue(new URLSearchParams({ search: 'gas' }));
+    const { rerender } = render(<SearchFilter />);
+
+    search.mockReturnValue(new URLSearchParams({ tag: 'GSX' }));
+    rerender(<SearchFilter />);
+
+    expect(
+      (screen.getByPlaceholderText(PLACEHOLDER) as HTMLInputElement).value,
+    ).toBe('');
+    expect(
+      screen.getByRole('button', { name: 'Quitar filtro de etiqueta' }),
+    ).toBeInTheDocument();
+  });
+});

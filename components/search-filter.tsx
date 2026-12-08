@@ -1,7 +1,7 @@
 'use client';
 
 import { endOfMonth, startOfMonth, subMonths } from 'date-fns';
-import { CalendarDays, ChevronDown, SearchIcon, X } from 'lucide-react';
+import { CalendarDays, ChevronDown, SearchIcon, Tag, X } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 
@@ -132,6 +132,8 @@ function Chip({
  * Records search + filters. A search field and a rail of chips that apply
  * immediately (type, period presets, custom dates in a sheet). Filters live
  * in the URL: search, accion, from, to, and page resets to 1 on every change.
+ * A `tag` in the URL (set by tapping a tag on a record) shows as a chip that
+ * removes it.
  */
 export function SearchFilter({
   defaultValues,
@@ -143,7 +145,7 @@ export function SearchFilter({
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
-  const [filters, setFilters] = useState<Filters>(() => ({
+  const initialFilters = (): Filters => ({
     // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty-string prop/URL values must fall through to the next source
     search: defaultValues?.search || searchParams.get('search') || '',
     accion:
@@ -152,7 +154,18 @@ export function SearchFilter({
       (searchParams.get('accion') || 'todos'),
     fromDate: defaultValues?.fromDate ?? fromYMD(searchParams.get('from')),
     toDate: defaultValues?.toDate ?? fromYMD(searchParams.get('to')),
-  }));
+  });
+  const [filters, setFilters] = useState<Filters>(initialFilters);
+  const tag = searchParams.get('tag') ?? '';
+
+  // The URL can change from outside the bar, such as a tag tapped in a
+  // record's sheet: show the filters it now holds.
+  const url = searchParams.toString();
+  const [shownUrl, setShownUrl] = useState(url);
+  if (url !== shownUrl) {
+    setShownUrl(url);
+    setFilters(initialFilters());
+  }
   const [datesOpen, setDatesOpen] = useState(false);
   const [draft, setDraft] = useState({ from: '', to: '' });
 
@@ -188,6 +201,14 @@ export function SearchFilter({
     params.delete('accion');
     params.delete('from');
     params.delete('to');
+    params.delete('tag');
+    params.set('page', '1');
+    router.push(`${pathname}?${params.toString()}`);
+  };
+
+  const removeTag = () => {
+    const params = new URLSearchParams(Array.from(searchParams.entries()));
+    params.delete('tag');
     params.set('page', '1');
     router.push(`${pathname}?${params.toString()}`);
   };
@@ -201,6 +222,7 @@ export function SearchFilter({
   const customRange =
     !activePreset && Boolean(filters.fromDate ?? filters.toDate);
   const hasFilters =
+    Boolean(tag) ||
     Boolean(filters.search) ||
     filters.accion !== 'todos' ||
     Boolean(filters.fromDate ?? filters.toDate);
@@ -290,6 +312,20 @@ export function SearchFilter({
             role="toolbar"
             aria-label="Filtros"
           >
+            {tag && (
+              <span className="inline-flex h-9 min-w-0 max-w-[14rem] shrink-0 items-center gap-1.5 rounded-full bg-surface-3 pl-3 pr-1 text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                <Tag className="h-3.5 w-3.5 shrink-0 text-subtle" aria-hidden />
+                <span className="truncate">{tag}</span>
+                <button
+                  type="button"
+                  aria-label="Quitar filtro de etiqueta"
+                  onClick={removeTag}
+                  className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-subtle transition-colors hover:bg-surface-4 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </span>
+            )}
             {showActionFilter && (
               <>
                 {ACCIONES.map((a) => (

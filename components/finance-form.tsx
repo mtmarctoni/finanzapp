@@ -744,12 +744,15 @@ export function FinanceForm({
 
           <div className="col-span-2 md:order-10">
             {datoShownBy ? (
-              <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-x-3">
+              <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-x-3 gap-y-1.5">
                 <FormField
                   control={form.control}
                   name="dato_valor"
                   render={({ field }) => (
-                    <FormItem className={cn(FIELD, 'contents')}>
+                    // `contents` puts the label, input and note on the
+                    // grid. Spacing comes from the grid's row gap: a
+                    // `space-y` margin would lift the input off the row.
+                    <FormItem className="contents space-y-0">
                       <FormLabel
                         className={cn(LABEL, 'col-start-1 row-start-1')}
                       >
