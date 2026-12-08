@@ -8,6 +8,8 @@ export interface GetEntriesOptions {
   accion?: string;
   from?: string;
   to?: string;
+  /** Only entries carrying this exact tag. */
+  tag?: string;
   page?: number;
   itemsPerPage?: number;
   sortBy?:

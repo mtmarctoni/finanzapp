@@ -13,6 +13,7 @@ export async function GET(request: NextRequest) {
   const que = searchParams.get('que') ?? '';
   const from = searchParams.get('from') ?? '';
   const to = searchParams.get('to') ?? '';
+  const tag = searchParams.get('tag') ?? '';
   const minAmountParam = searchParams.get('minAmount');
   const maxAmountParam = searchParams.get('maxAmount');
   const minAmount = minAmountParam ? Number(minAmountParam) : undefined;
@@ -43,6 +44,7 @@ export async function GET(request: NextRequest) {
       maxAmount,
       from,
       to,
+      tag,
       page,
       itemsPerPage,
       sortBy,

@@ -53,6 +53,9 @@ export async function POST(
           detalle1, 
           detalle2, 
           quien,
+          tags,
+          dato_valor,
+          dato_unidad,
           user_id,
           created_at,
           updated_at
@@ -68,6 +71,9 @@ export async function POST(
           ${entry.detalle1 || null},
           ${entry.detalle2 || null},
           ${entry.quien || 'Yo'},
+          ${entry.tags ?? []}::text[],
+          ${entry.dato_valor ?? null}::numeric,
+          ${entry.dato_unidad ?? null},
           ${userId},
           NOW(),
           NOW()

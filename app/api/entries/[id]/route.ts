@@ -25,7 +25,8 @@ export async function GET(
   try {
     const { rows } = await pool.query(
       `SELECT id, fecha, tipo, accion, que, plataforma_pago, cantidad,
-              detalle1, detalle2, quien, created_at, updated_at, user_id
+              detalle1, detalle2, quien, tags, dato_valor, dato_unidad,
+              created_at, updated_at, user_id
          FROM finance_entries
         WHERE id = $1 AND user_id = $2
         LIMIT 1`,
