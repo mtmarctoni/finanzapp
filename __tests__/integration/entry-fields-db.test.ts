@@ -17,7 +17,7 @@ import { randomUUID } from 'node:crypto';
 
 import { neonConfig } from '@neondatabase/serverless';
 import { NextRequest } from 'next/server';
-import { getServerSession } from 'next-auth';
+import { getServerSession, type Session } from 'next-auth';
 
 import { POST as duplicate } from '@/app/api/entries/[id]/duplicate/route';
 import { GET as getEntry } from '@/app/api/entries/[id]/route';
@@ -30,6 +30,7 @@ import {
   updateEntryById,
   type EntryInput,
 } from '@/lib/entries/repo';
+import { getFormOptions } from '@/lib/server-data';
 
 jest.mock('next-auth');
 
@@ -234,6 +235,23 @@ describeDb('entry tags and dato on a real database', () => {
     });
   });
 
+  it('leaves merchants that are only a number out of the Comercio suggestions', async () => {
+    for (const detalle2 of [
+      'Mercadona',
+      '7-Eleven',
+      '365,573',
+      '172',
+      '-3.5',
+      ' 12 ',
+    ]) {
+      await insertEntry({ ...BASE, detalle2 }, USER);
+    }
+
+    const options = await getFormOptions({ user: { id: USER } } as Session);
+
+    expect([...options.comercio].sort()).toEqual(['7-Eleven', 'Mercadona']);
+  });
+
   describe('counted payments', () => {
     const ROBOT: EntryInput = {
       ...BASE,
@@ -292,6 +310,76 @@ describeDb('entry tags and dato on a real database', () => {
         1, 2,
       ]);
       expect(entries.map((entry) => entry.pago?.total)).toEqual([null, null]);
+      // Each same-day payment has its own running total. They would both get
+      // the 70.8 of the whole day if the window were ordered by date alone.
+      const byNumber = [...entries].sort(
+        (a, b) => (a.pago?.numero ?? 0) - (b.pago?.numero ?? 0),
+      );
+      expect(byNumber.map((entry) => entry.pago?.pagado)).toEqual([35.4, 70.8]);
+    });
+
+    it('adds the whole payment when the note names Joyntlanda', async () => {
+      const que = 'Lavadora';
+      await insertRecord(que);
+      await insertEntry(
+        {
+          ...ROBOT,
+          que,
+          plataforma_pago: 'Revolut',
+          detalle1: 'Mitad pagada por JOYNTLANDA',
+          fecha: monthly(1),
+        },
+        USER,
+      );
+
+      const entries = await countedEntries(que);
+
+      expect(entries[0].pago).toEqual({ numero: 1, pagado: 35.4, total: null });
+    });
+
+    it('adds a plain payment with no note once', async () => {
+      const que = 'Movil';
+      await insertRecord(que);
+      const id = await insertEntry(
+        { ...ROBOT, que, plataforma_pago: 'Revolut', fecha: monthly(1) },
+        USER,
+      );
+      const note = await withClient(async (client) => {
+        const result = await client.query(
+          'SELECT detalle1 FROM finance_entries WHERE id = $1',
+          [id],
+        );
+        return result.rows[0].detalle1 as string | null;
+      });
+
+      const entries = await countedEntries(que);
+
+      expect(note).toBeNull();
+      expect(entries[0].pago).toEqual({ numero: 1, pagado: 17.7, total: null });
+    });
+
+    it('does not double an Ingreso on Joyntlanda nor count it for the Gasto', async () => {
+      const que = 'Alquiler';
+      await insertRecord(que, { accion: 'Gasto' });
+      await insertRecord(que, { accion: 'Ingreso' });
+      const gasto = await insertEntry(
+        { ...ROBOT, que, fecha: monthly(1) },
+        USER,
+      );
+      const ingreso = await insertEntry(
+        { ...ROBOT, que, accion: 'Ingreso', fecha: monthly(2) },
+        USER,
+      );
+
+      const entries = await countedEntries(que);
+      const byId = new Map(entries.map((entry) => [entry.id, entry.pago]));
+
+      expect(byId.get(gasto)).toEqual({ numero: 1, pagado: 35.4, total: null });
+      expect(byId.get(ingreso)).toEqual({
+        numero: 1,
+        pagado: 17.7,
+        total: null,
+      });
     });
 
     it('keeps one counter when two counting records share a name', async () => {
