@@ -22,7 +22,7 @@ describe('CreateSafeboxMovementSchema', () => {
       (movementType) => {
         const result = parse({ movementType, amount: 19.99 });
         expect(result.success).toBe(true);
-        if (result.success) expect(result.data.amount).toBe(19.99);
+        expect(result.data?.amount).toBe(19.99);
       },
     );
 
@@ -39,7 +39,7 @@ describe('CreateSafeboxMovementSchema', () => {
       // 19.99 * 100 is 1998.9999999999998 in IEEE 754; it is still 19,99 €.
       const result = parse({ amount: 19.99 });
       expect(result.success).toBe(true);
-      if (result.success) expect(result.data.amount).toBe(19.99);
+      expect(result.data?.amount).toBe(19.99);
     });
   });
 
@@ -51,7 +51,7 @@ describe('CreateSafeboxMovementSchema', () => {
         note: 'Faltan 5 €',
       });
       expect(result.success).toBe(true);
-      if (result.success) expect(result.data.amount).toBe(-5);
+      expect(result.data?.amount).toBe(-5);
     });
 
     it('requires a note explaining the difference', () => {
@@ -82,11 +82,11 @@ describe('CreateSafeboxMovementSchema', () => {
     it('trims the note and allows omitting it', () => {
       const withNote = parse({ note: '  del cajero  ' });
       expect(withNote.success).toBe(true);
-      if (withNote.success) expect(withNote.data.note).toBe('del cajero');
+      expect(withNote.data?.note).toBe('del cajero');
 
       const without = parse();
       expect(without.success).toBe(true);
-      if (without.success) expect(without.data.note).toBeUndefined();
+      expect(without.data?.note).toBeUndefined();
     });
   });
 });

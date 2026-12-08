@@ -584,6 +584,7 @@ export function AnalyticsPeriodControl({
                 });
               }
             }}
+            // oxlint-disable-next-line jsx-a11y/no-autofocus -- the calendar opens on request and takes the focus
             autoFocus
           />
         ) : (

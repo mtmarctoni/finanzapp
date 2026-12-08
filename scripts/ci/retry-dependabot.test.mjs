@@ -132,7 +132,7 @@ test('no open Dependabot PRs exits without inspecting runs or creating labels', 
   assert.equal(result.calls.length, 1);
 });
 
-for (const [description, changedRun] of [
+for (const [description, changedRun] of /** @type {[string, object][]} */ ([
   ['successful latest run', { conclusion: 'success' }],
   ['running latest attempt', { status: 'in_progress', conclusion: null }],
   ['queued latest attempt', { status: 'queued', conclusion: null }],
@@ -142,7 +142,7 @@ for (const [description, changedRun] of [
     'recent failure',
     { updatedAt: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z') },
   ],
-]) {
+])) {
   test(`${description} never downloads job logs or reruns old failures`, () => {
     const result = execute({ runs: [[{ ...run, ...changedRun }]] });
     assertSuccess(result);

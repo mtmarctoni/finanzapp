@@ -50,8 +50,8 @@ export default function SignIn() {
       await signIn('github', {
         callbackUrl,
       });
-    } catch (error) {
-      console.error('GitHub sign in error:', error);
+    } catch (caught) {
+      console.error('GitHub sign in error:', caught);
       setError('Error al iniciar sesión con GitHub');
     } finally {
       setPending(null);
@@ -81,8 +81,8 @@ export default function SignIn() {
       if (result?.error) {
         setError('Credenciales inválidas');
       }
-    } catch (error) {
-      console.error('Sign in error:', error);
+    } catch (caught) {
+      console.error('Sign in error:', caught);
       setError('Error al iniciar sesión');
     } finally {
       setPending(null);

@@ -17,10 +17,11 @@ export async function GET(request: NextRequest) {
   const from = searchParams.get('from') ?? '';
   const to = searchParams.get('to') ?? '';
   // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty search params must fall through to parseInt defaults
-  const page = parseInt(searchParams.get('page') || '1');
+  const page = parseInt(searchParams.get('page') || '1', 10);
   const itemsPerPage = parseInt(
     // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty search params must fall through to ITEMS_PER_PAGE
     searchParams.get('itemsPerPage') || ITEMS_PER_PAGE.toString(),
+    10,
   );
   const sortBy = searchParams.get('sortBy') ?? 'transaction_date';
   const sortOrder = searchParams.get('sortOrder') ?? 'desc';

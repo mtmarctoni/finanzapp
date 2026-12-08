@@ -18,10 +18,11 @@ export async function GET(request: NextRequest) {
   const minAmount = minAmountParam ? Number(minAmountParam) : undefined;
   const maxAmount = maxAmountParam ? Number(maxAmountParam) : undefined;
   // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty param must fall back to '1'; '' would make parseInt yield NaN
-  const page = parseInt(searchParams.get('page') || '1');
+  const page = parseInt(searchParams.get('page') || '1', 10);
   const itemsPerPage = parseInt(
     // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty param must fall back to default; '' would make parseInt yield NaN
     searchParams.get('itemsPerPage') || ITEMS_PER_PAGE.toString(),
+    10,
   );
   const sortBy = searchParams.get('sortBy') ?? '';
   const sortOrder = searchParams.get('sortOrder') ?? '';

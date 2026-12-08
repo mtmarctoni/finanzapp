@@ -500,7 +500,6 @@ function SortHead({
           onSort(field);
         }
       }}
-      role="columnheader"
       tabIndex={0}
       aria-label={`Ordenar por ${aria}`}
       aria-sort={

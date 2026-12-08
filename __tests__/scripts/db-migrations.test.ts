@@ -40,8 +40,12 @@ describe('selectMigrationFiles', () => {
     expect(() =>
       selectMigrationFiles(['20250420_ok.sql', 'add-thing.sql']),
     ).toThrow(/add-thing\.sql/);
-    expect(() => selectMigrationFiles(['2025042_short_date.sql'])).toThrow();
-    expect(() => selectMigrationFiles(['20250420_Upper.sql'])).toThrow();
+    expect(() => selectMigrationFiles(['2025042_short_date.sql'])).toThrow(
+      /2025042_short_date\.sql/,
+    );
+    expect(() => selectMigrationFiles(['20250420_Upper.sql'])).toThrow(
+      /20250420_Upper\.sql/,
+    );
   });
 });
 

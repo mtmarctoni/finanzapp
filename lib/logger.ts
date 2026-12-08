@@ -8,6 +8,7 @@ function sanitizeLogString(value: string): string {
     .replace(/\u2028/g, '\\u2028')
     .replace(/\u2029/g, '\\u2029')
     .replace(
+      // oxlint-disable-next-line no-control-regex -- stripping control characters is the point
       /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g,
       (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`,
     )
@@ -42,7 +43,8 @@ function toSafeLogString(arg: unknown): string {
     try {
       return sanitizeLogString(JSON.stringify(arg));
     } catch {
-      return sanitizeLogString(String(arg));
+      // JSON.stringify throws on cycles and BigInt values.
+      return '[unserializable object]';
     }
   }
 

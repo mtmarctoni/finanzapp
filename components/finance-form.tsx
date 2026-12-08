@@ -250,12 +250,12 @@ export function FinanceForm({
   async function onSubmit(values: z.infer<typeof formSchema>) {
     // Combine date and time into a single ISO string. An edit that left the
     // date and time alone keeps the stored instant (see entry-date.ts).
-    const { hora, minuto, ...otherValues } = values;
+    const { hora, minuto: submittedMinuto, ...otherValues } = values;
     const formattedValues = {
       ...otherValues,
       fecha: savedInstant(
         entry?.fecha,
-        { fecha: values.fecha, hora, minuto },
+        { fecha: values.fecha, hora, minuto: submittedMinuto },
         timeZone,
       ),
     };

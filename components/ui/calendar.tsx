@@ -136,7 +136,10 @@ function Calendar({
                   max={23}
                   value={time.hour}
                   onChange={(e) =>
-                    setTime({ ...time, hour: parseInt(e.target.value) || 0 })
+                    setTime({
+                      ...time,
+                      hour: parseInt(e.target.value, 10) || 0,
+                    })
                   }
                   className="w-full"
                   placeholder="Hora"
@@ -150,7 +153,10 @@ function Calendar({
                   max={59}
                   value={time.minute}
                   onChange={(e) =>
-                    setTime({ ...time, minute: parseInt(e.target.value) || 0 })
+                    setTime({
+                      ...time,
+                      minute: parseInt(e.target.value, 10) || 0,
+                    })
                   }
                   className="w-full"
                   placeholder="Minuto"

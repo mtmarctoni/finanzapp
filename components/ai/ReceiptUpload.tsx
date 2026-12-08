@@ -83,7 +83,14 @@ export function ReceiptUpload() {
 
       const query = new URLSearchParams();
       for (const [key, value] of Object.entries(data.parsedData)) {
-        if (value !== undefined && value !== null && value !== '') {
+        // Only scalar fields go in the URL; an object would print as
+        // [object Object].
+        if (
+          (typeof value === 'string' ||
+            typeof value === 'number' ||
+            typeof value === 'boolean') &&
+          value !== ''
+        ) {
           query.set(key, String(value));
         }
       }

@@ -294,6 +294,7 @@ async function migrate(target: Target) {
             `${file.name} failed and was rolled back; later files were not run. ${
               err instanceof Error ? err.message : String(err)
             }`,
+            { cause: err },
           );
         }
         console.log('done');
@@ -402,7 +403,7 @@ async function dropAllTables(target: Target) {
   }
 }
 
-async function target(policy: TargetPolicy): Promise<Target> {
+async function resolveCliTarget(policy: TargetPolicy): Promise<Target> {
   return await resolveTarget(CONNECTION_VARIABLES, policy);
 }
 
@@ -415,12 +416,14 @@ async function main() {
           `status is read-only and takes no ${ALLOW_REMOTE_FLAG} or ${PRODUCTION_FLAG}.`,
         );
       }
-      await status(await target({ readOnly: true, allowRemote: false }));
+      await status(
+        await resolveCliTarget({ readOnly: true, allowRemote: false }),
+      );
       return;
     }
     case 'migrate': {
       await migrate(
-        await target({
+        await resolveCliTarget({
           allowRemote: options.allowRemote,
           production: options.production,
           rejectPooler: true,
@@ -430,7 +433,7 @@ async function main() {
     }
     case 'baseline': {
       await baseline(
-        await target({
+        await resolveCliTarget({
           allowRemote: options.allowRemote,
           production: options.production,
           rejectPooler: true,
@@ -447,7 +450,7 @@ async function main() {
           `reset only runs against a local database and takes no ${ALLOW_REMOTE_FLAG} or ${PRODUCTION_FLAG}.`,
         );
       }
-      const local = await target({
+      const local = await resolveCliTarget({
         allowRemote: false,
         localOnly: true,
         neverProtected: true,
