@@ -266,6 +266,15 @@ describe('getFormOptions', () => {
       if (sql.includes('quien AS value')) {
         return { rows: [{ value: 'Yo' }] };
       }
+      if (sql.includes('TRIM(detalle2) AS value')) {
+        return { rows: [{ value: 'Mercadona' }] };
+      }
+      if (sql.includes('unnest(tags)')) {
+        return { rows: [{ tag: 'casa' }] };
+      }
+      if (sql.includes('dato_unidad AS value')) {
+        return { rows: [{ value: 'km' }] };
+      }
       throw new Error(`Unexpected query: ${sql}`);
     });
   }
@@ -282,6 +291,9 @@ describe('getFormOptions', () => {
       que: ['Cena'],
       plataforma_pago: ['Tarjeta'],
       quien: ['Yo'],
+      comercio: ['Mercadona'],
+      tags: ['casa'],
+      dato_unidad: ['km'],
     });
   });
 
@@ -290,8 +302,9 @@ describe('getFormOptions', () => {
 
     await getFormOptions(session);
 
-    // getCategories (1) + que + plataforma_pago + quien
-    expect(mockQuery).toHaveBeenCalledTimes(4);
+    // getCategories (1) + que + plataforma_pago + quien + comercio + tags
+    // + dato_unidad
+    expect(mockQuery).toHaveBeenCalledTimes(7);
   });
 
   it('sources tipo from the categories table, not DISTINCT over finance_entries', async () => {
@@ -308,7 +321,7 @@ describe('getFormOptions', () => {
 
   it('still returns the other fields when the categories table is missing', async () => {
     // The options endpoint shares one try/catch across every dropdown source,
-    // so if this threw, que, plataforma_pago and quien would blank out too.
+    // so if this threw, every other field would blank out too.
     mockQuery.mockImplementation(async (sql: string) => {
       if (sql.includes('FROM categories c')) {
         throw Object.assign(new Error('relation "categories" does not exist'), {
@@ -324,6 +337,15 @@ describe('getFormOptions', () => {
       if (sql.includes('quien AS value')) {
         return { rows: [{ value: 'Yo' }] };
       }
+      if (sql.includes('TRIM(detalle2) AS value')) {
+        return { rows: [{ value: 'Mercadona' }] };
+      }
+      if (sql.includes('unnest(tags)')) {
+        return { rows: [{ tag: 'casa' }] };
+      }
+      if (sql.includes('dato_unidad AS value')) {
+        return { rows: [{ value: 'km' }] };
+      }
       throw new Error(`Unexpected query: ${sql}`);
     });
 
@@ -332,6 +354,9 @@ describe('getFormOptions', () => {
       que: ['Cena'],
       plataforma_pago: ['Tarjeta'],
       quien: ['Yo'],
+      comercio: ['Mercadona'],
+      tags: ['casa'],
+      dato_unidad: ['km'],
     });
   });
 });

@@ -3,6 +3,7 @@ import { type Session } from 'next-auth';
 import { COUNTED_ENTRY_SQL } from '@/lib/captures/origen';
 import { mergeCategoryOptions } from '@/lib/categories';
 import { getPool } from '@/lib/db';
+import { listUserTags } from '@/lib/entries/repo';
 
 import type { Entry } from './definitions';
 
@@ -393,6 +394,10 @@ export async function ensureCategory(
  * `tipo` is sourced from the `categories` table rather than DISTINCT over
  * finance_entries, so /records and /recurring offer the same list and a
  * category used only by a recurring record is still selectable.
+ *
+ * `comercio` is the merchant column, `detalle2`. Values that are only a number
+ * (an old habit of typing an amount there) are left out, since they are not a
+ * merchant anyone would pick again.
  */
 export async function getFormOptions(session: Session | null = null) {
   if (!session?.user.id) {
@@ -402,42 +407,74 @@ export async function getFormOptions(session: Session | null = null) {
   const pool = getPool();
 
   try {
-    const [tipoOptions, queResult, plataformaResult, quienResult] =
-      await Promise.all([
-        getCategories(session),
-        pool.query(
-          `SELECT que AS value, COUNT(*) AS count
+    const [
+      tipoOptions,
+      queResult,
+      plataformaResult,
+      quienResult,
+      comercioResult,
+      tagOptions,
+      unidadResult,
+    ] = await Promise.all([
+      getCategories(session),
+      pool.query(
+        `SELECT que AS value, COUNT(*) AS count
              FROM finance_entries
             WHERE user_id = $1 AND que IS NOT NULL AND que != ''
             GROUP BY que
             ORDER BY count DESC, que ASC`,
-          [session.user.id],
-        ),
-        pool.query(
-          `SELECT plataforma_pago AS value, COUNT(*) AS count
+        [session.user.id],
+      ),
+      pool.query(
+        `SELECT plataforma_pago AS value, COUNT(*) AS count
              FROM finance_entries
             WHERE user_id = $1
               AND plataforma_pago IS NOT NULL
               AND plataforma_pago != ''
             GROUP BY plataforma_pago
             ORDER BY count DESC, plataforma_pago ASC`,
-          [session.user.id],
-        ),
-        pool.query(
-          `SELECT quien AS value, COUNT(*) AS count
+        [session.user.id],
+      ),
+      pool.query(
+        `SELECT quien AS value, COUNT(*) AS count
              FROM finance_entries
             WHERE user_id = $1 AND quien IS NOT NULL AND quien != ''
             GROUP BY quien
             ORDER BY count DESC, quien ASC`,
-          [session.user.id],
-        ),
-      ]);
+        [session.user.id],
+      ),
+      pool.query(
+        `SELECT TRIM(detalle2) AS value, COUNT(*) AS count
+             FROM finance_entries
+            WHERE user_id = $1
+              AND detalle2 IS NOT NULL
+              AND TRIM(detalle2) != ''
+              AND TRIM(detalle2) !~ '^-?[0-9]+([.,][0-9]+)?$'
+            GROUP BY TRIM(detalle2)
+            ORDER BY count DESC, value ASC`,
+        [session.user.id],
+      ),
+      listUserTags(session.user.id, pool),
+      pool.query(
+        `SELECT dato_unidad AS value, COUNT(*) AS count
+             FROM finance_entries
+            WHERE user_id = $1
+              AND dato_unidad IS NOT NULL
+              AND dato_unidad != ''
+            GROUP BY dato_unidad
+            ORDER BY count DESC, dato_unidad ASC`,
+        [session.user.id],
+      ),
+    ]);
 
     return {
       tipo: mergeCategoryOptions(tipoOptions),
       que: queResult.rows.map((row) => row.value as string),
       plataforma_pago: plataformaResult.rows.map((row) => row.value as string),
       quien: quienResult.rows.map((row) => row.value as string),
+      comercio: comercioResult.rows.map((row) => row.value as string),
+      tags: tagOptions,
+      dato_unidad: unidadResult.rows.map((row) => row.value as string),
     };
   } catch (error) {
     console.error('Database Error:', error);
@@ -449,7 +486,10 @@ export type EntryHints = {
   /** Category -> the action it is usually filed under. */
   tipoAccion: Record<string, string>;
   /** Lower-cased `que` -> how it was filed the last time it was saved. */
-  byQue: Record<string, { tipo: string; plataforma_pago: string }>;
+  byQue: Record<
+    string,
+    { tipo: string; plataforma_pago: string; dato_unidad: string | null }
+  >;
 };
 
 /**
@@ -472,7 +512,8 @@ export async function getEntryHints(session: Session): Promise<EntryHints> {
       [session.user.id],
     ),
     pool.query(
-      `SELECT DISTINCT ON (LOWER(que)) LOWER(que) AS que, tipo, plataforma_pago
+      `SELECT DISTINCT ON (LOWER(que)) LOWER(que) AS que, tipo, plataforma_pago,
+              dato_unidad
          FROM finance_entries
         WHERE user_id = $1
           AND que IS NOT NULL AND que != ''
@@ -494,6 +535,7 @@ export async function getEntryHints(session: Session): Promise<EntryHints> {
         {
           tipo: row.tipo as string,
           plataforma_pago: row.plataforma_pago as string,
+          dato_unidad: (row.dato_unidad as string | null) ?? null,
         },
       ]),
     ),
