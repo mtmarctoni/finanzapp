@@ -19,6 +19,12 @@ export interface RecurringRecord {
   dia: number;
   plataforma_pago: string;
   user_id: string;
+  /** Copied onto every entry the record generates. */
+  tags: string[];
+  /** Whether the entries it generates are counted as numbered payments. */
+  cuenta_pagos: boolean;
+  /** Total of the plan, null when it has no known end. */
+  plan_total: number | null;
 }
 
 // Get all recurring records for a user
@@ -43,14 +49,33 @@ export async function createRecurringRecord(
   await client.connect();
   const id = uuidv4();
   try {
-    await client.sql`
-      INSERT INTO recurring_records (
-        id, name, accion, tipo, detalle1, detalle2, quien, amount, frequency, active, dia, plataforma_pago, user_id
+    await client.query(
+      `INSERT INTO recurring_records (
+        id, name, accion, tipo, detalle1, detalle2, quien, amount, frequency, active, dia, plataforma_pago, user_id,
+        tags, cuenta_pagos, plan_total
       ) VALUES (
-        ${id}, ${data.name}, ${data.accion}, ${data.tipo}, ${data.detalle1}, ${data.detalle2}, ${data.quien},
-        ${data.amount}, ${data.frequency}, ${data.active}, ${data.dia}, ${data.plataforma_pago}, ${data.user_id}
-      )
-    `;
+        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
+        $14::text[], $15, $16::numeric
+      )`,
+      [
+        id,
+        data.name,
+        data.accion,
+        data.tipo,
+        data.detalle1,
+        data.detalle2,
+        data.quien,
+        data.amount,
+        data.frequency,
+        data.active,
+        data.dia,
+        data.plataforma_pago,
+        data.user_id,
+        data.tags,
+        data.cuenta_pagos,
+        data.plan_total,
+      ],
+    );
     return { id, ...data };
   } finally {
     await client.end();
@@ -156,16 +181,19 @@ export async function generateFinanceEntries(
         record.detalle2,
         record.quien || 'Yo',
         user_id,
+        record.tags,
       ];
       const placeholders = values.map((value) => {
         params.push(value);
-        return `$${params.length}`;
+        return Array.isArray(value)
+          ? `$${params.length}::text[]`
+          : `$${params.length}`;
       });
       return `(gen_random_uuid(), ${placeholders.join(', ')}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`;
     });
     await client.query(
       `INSERT INTO finance_entries (
-          id, fecha, tipo, accion, que, cantidad, plataforma_pago, detalle1, detalle2, quien, user_id, created_at, updated_at
+          id, fecha, tipo, accion, que, cantidad, plataforma_pago, detalle1, detalle2, quien, user_id, tags, created_at, updated_at
         ) VALUES ${rows.join(', ')}`,
       params,
     );

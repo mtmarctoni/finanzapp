@@ -3,6 +3,7 @@
 import { useEffect, useId, useState } from 'react';
 
 import { type RecurringFormData } from '@/components/recurring/types';
+import { TagInput } from '@/components/tag-input';
 import { Button } from '@/components/ui/button';
 import { Combobox } from '@/components/ui/combobox';
 import { Input } from '@/components/ui/input';
@@ -55,6 +56,30 @@ function Field({
   );
 }
 
+/** On/off switch for use inside a `<label>` that names it. */
+function Switch({
+  checked,
+  onChange,
+}: {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <span className="relative inline-flex">
+      <input
+        type="checkbox"
+        role="switch"
+        checked={checked}
+        aria-checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        className="peer sr-only"
+      />
+      <span className="h-[31px] w-[51px] rounded-full bg-surface-4 transition-colors peer-checked:bg-positive peer-focus-visible:ring-2 peer-focus-visible:ring-ring" />
+      <span className="absolute left-[2px] top-[2px] h-[27px] w-[27px] rounded-full bg-white shadow transition-transform peer-checked:translate-x-5" />
+    </span>
+  );
+}
+
 export function RecordForm({
   formData,
   loading,
@@ -68,6 +93,7 @@ export function RecordForm({
   // /records form uses, so a category is never missing from one screen but
   // present on the other.
   const [categoryOptions, setCategoryOptions] = useState<string[]>([]);
+  const [tagOptions, setTagOptions] = useState<string[]>([]);
   const [optionsLoading, setOptionsLoading] = useState(true);
 
   useEffect(() => {
@@ -77,6 +103,7 @@ export function RecordForm({
         if (response.ok) {
           const data = await response.json();
           setCategoryOptions(data.tipo ?? []);
+          setTagOptions(data.tags ?? []);
         }
       } catch (error) {
         console.error('Failed to fetch category options:', error);
@@ -235,27 +262,76 @@ export function RecordForm({
           />
         </Field>
 
-        <Field label="Detalle" htmlFor={`${id}-d1`} className="col-span-2">
-          <Input
-            id={`${id}-d1`}
-            value={formData.detalle1}
-            onChange={(e) =>
-              onChange({ ...formData, detalle1: e.target.value })
-            }
-            placeholder="Ej: Empresa S.A."
-          />
-        </Field>
-
-        <Field label="Nota" htmlFor={`${id}-d2`} className="col-span-2">
+        <Field label="Comercio" htmlFor={`${id}-d2`} className="col-span-2">
           <Input
             id={`${id}-d2`}
             value={formData.detalle2}
             onChange={(e) =>
               onChange({ ...formData, detalle2: e.target.value })
             }
+            placeholder="Ej: Empresa S.A."
+          />
+        </Field>
+
+        <Field label="Nota" htmlFor={`${id}-d1`} className="col-span-2">
+          <Input
+            id={`${id}-d1`}
+            value={formData.detalle1}
+            onChange={(e) =>
+              onChange({ ...formData, detalle1: e.target.value })
+            }
             placeholder="Opcional"
           />
         </Field>
+
+        <Field label="Etiquetas" htmlFor={`${id}-tags`} className="col-span-2">
+          <TagInput
+            id={`${id}-tags`}
+            value={formData.tags}
+            suggestions={tagOptions}
+            onChange={(tags) => onChange({ ...formData, tags })}
+          />
+        </Field>
+      </div>
+
+      <div className="space-y-3">
+        <label className="flex min-h-12 cursor-pointer items-center justify-between gap-4 rounded-[14px] bg-surface-2 px-4">
+          <span>
+            <span className="block text-[15px] font-medium">Contar pagos</span>
+            <span className="block text-[12px] text-faint">
+              Numera cada pago que genera
+            </span>
+          </span>
+          <Switch
+            checked={formData.cuenta_pagos}
+            onChange={(checked) =>
+              onChange({ ...formData, cuenta_pagos: checked })
+            }
+          />
+        </label>
+
+        {formData.cuenta_pagos && (
+          <Field label="Total del plan" htmlFor={`${id}-plan-total`}>
+            <div className="relative">
+              <Input
+                id={`${id}-plan-total`}
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="0.01"
+                value={formData.plan_total}
+                onChange={(e) =>
+                  onChange({ ...formData, plan_total: e.target.value })
+                }
+                placeholder="Opcional"
+                className="num pr-8"
+              />
+              <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-[15px] text-faint">
+                €
+              </span>
+            </div>
+          </Field>
+        )}
       </div>
 
       <label className="flex min-h-12 cursor-pointer items-center justify-between gap-4 rounded-[14px] bg-surface-2 px-4">
@@ -265,20 +341,10 @@ export function RecordForm({
             Los pausados no generan movimientos
           </span>
         </span>
-        <span className="relative inline-flex">
-          <input
-            type="checkbox"
-            role="switch"
-            checked={formData.active}
-            aria-checked={formData.active}
-            onChange={(e) =>
-              onChange({ ...formData, active: e.target.checked })
-            }
-            className="peer sr-only"
-          />
-          <span className="h-[31px] w-[51px] rounded-full bg-surface-4 transition-colors peer-checked:bg-positive peer-focus-visible:ring-2 peer-focus-visible:ring-ring" />
-          <span className="absolute left-[2px] top-[2px] h-[27px] w-[27px] rounded-full bg-white shadow transition-transform peer-checked:translate-x-5" />
-        </span>
+        <Switch
+          checked={formData.active}
+          onChange={(checked) => onChange({ ...formData, active: checked })}
+        />
       </label>
 
       <div className="grid grid-cols-2 gap-2 pt-1">

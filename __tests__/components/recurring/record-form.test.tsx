@@ -171,3 +171,69 @@ describe('RecordForm categoría dropdown', () => {
     );
   });
 });
+
+describe('RecordForm entry fields', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: async () => ({ tipo: [], tags: ['Viaje Japón'] }),
+    });
+  });
+
+  it('labels the detail fields Nota and Comercio', async () => {
+    render(
+      <RecordForm
+        {...props}
+        formData={{ ...INITIAL_RECURRING_FORM, detalle1: 'n', detalle2: 'c' }}
+      />,
+    );
+    await waitFor(() => expect(mockFetch).toHaveBeenCalled());
+
+    expect(screen.getByLabelText('Nota')).toHaveValue('n');
+    expect(screen.getByLabelText('Comercio')).toHaveValue('c');
+    expect(screen.queryByText('Detalle')).not.toBeInTheDocument();
+  });
+
+  it('adds a tag with the spelling the user already has', async () => {
+    const onChange = jest.fn();
+    render(<RecordForm {...props} onChange={onChange} />);
+    await waitFor(() =>
+      expect(screen.getByTestId('combobox-loading')).toHaveTextContent('false'),
+    );
+
+    const tagsInput = screen.getByLabelText('Etiquetas');
+    fireEvent.change(tagsInput, { target: { value: 'viaje japon' } });
+    fireEvent.keyDown(tagsInput, { key: 'Enter' });
+
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ tags: ['Viaje Japón'] }),
+    );
+  });
+
+  it('shows the plan total only while counting payments', async () => {
+    const onChange = jest.fn();
+    const { rerender } = render(<RecordForm {...props} onChange={onChange} />);
+    await waitFor(() => expect(mockFetch).toHaveBeenCalled());
+
+    expect(screen.queryByLabelText(/Total del plan/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('switch', { name: /Contar pagos/ }));
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ cuenta_pagos: true }),
+    );
+
+    rerender(
+      <RecordForm
+        {...props}
+        onChange={onChange}
+        formData={{ ...INITIAL_RECURRING_FORM, cuenta_pagos: true }}
+      />,
+    );
+    const total = screen.getByLabelText(/Total del plan/);
+    fireEvent.change(total, { target: { value: '1299' } });
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ cuenta_pagos: true, plan_total: '1299' }),
+    );
+  });
+});

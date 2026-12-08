@@ -20,6 +20,10 @@ export type RecurringFormData = {
   active: boolean;
   dia: number;
   plataforma_pago: string;
+  tags: string[];
+  cuenta_pagos: boolean;
+  /** Euros as typed; blank when the plan has no known end. */
+  plan_total: string;
 };
 
 export const INITIAL_RECURRING_FORM: RecurringFormData = {
@@ -34,4 +38,7 @@ export const INITIAL_RECURRING_FORM: RecurringFormData = {
   active: true,
   dia: 1,
   plataforma_pago: 'any',
+  tags: [],
+  cuenta_pagos: false,
+  plan_total: '',
 };

@@ -30,6 +30,9 @@ const buildPayload = (record: RecurringFormData) => ({
   active: record.active,
   dia: record.dia,
   plataforma_pago: record.plataforma_pago,
+  tags: record.tags,
+  cuenta_pagos: record.cuenta_pagos,
+  plan_total: record.plan_total,
 });
 
 export function useRecurringRecords(): UseRecurringRecordsResult {
