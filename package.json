@@ -107,7 +107,7 @@
     "dependency-cruiser": "^18.9.0",
     "jest": "^29.7.0",
     "jest-environment-jsdom": "^29.7.0",
-    "knip": "^6.50.0",
+    "knip": "^6.51.1",
     "lint-staged": "^17.6.3",
     "npm-run-all2": "^7.0.2",
     "oxfmt": "^0.81.0",
