@@ -81,7 +81,9 @@ export function CryptoSearchFilter() {
           : [...types, { value: 'genesis', label: 'Génesis' }],
       );
     };
-    fetchOptions();
+    fetchOptions().catch((error: unknown) => {
+      console.error('Failed to load crypto filter options:', error);
+    });
   }, []);
 
   const applyFilters = (next: Filters = filters) => {
