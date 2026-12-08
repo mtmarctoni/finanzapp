@@ -78,7 +78,7 @@ of modules from `lib/`.
 
 ## Running it locally
 
-Requirements: Node.js 24+ and pnpm 11 (pinned through `packageManager` in
+Requirements: Node.js 26 and pnpm 11 (pinned through `packageManager` in
 `package.json`), and a PostgreSQL database.
 
 ```bash
