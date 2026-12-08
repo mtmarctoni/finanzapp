@@ -270,6 +270,7 @@ export function RecordForm({
             type="checkbox"
             role="switch"
             checked={formData.active}
+            aria-checked={formData.active}
             onChange={(e) =>
               onChange({ ...formData, active: e.target.checked })
             }
