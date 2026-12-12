@@ -32,3 +32,8 @@ updates:
       - dependency-name: '*'
         update-types:
           - version-update:semver-major
+      # Must match the copy @vercel/postgres depends on (0.9.5 for
+      # @vercel/postgres 0.10). lib/db-local.ts configures our copy's
+      # neonConfig; with two versions installed, @vercel/postgres keeps its own
+      # unconfigured copy and cannot reach the local database proxy.
+      - dependency-name: '@neondatabase/serverless'
