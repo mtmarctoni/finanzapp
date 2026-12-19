@@ -206,6 +206,49 @@ describeDb('entry tags and dato on a real database', () => {
     expect(result.entries[0]).toMatchObject({ id: tagged, tags: ['GSX'] });
   });
 
+  it('matches all tags by default and any tag on request', async () => {
+    const both = await insertEntry(
+      { ...BASE, tags: ['Viaje', 'Japón'], detalle1: 'ÉXITO café' },
+      USER,
+    );
+    const one = await insertEntry({ ...BASE, tags: ['Viaje'] }, USER);
+    await insertEntry(BASE, USER);
+
+    const all = await findEntries(
+      { tags: ['Viaje', 'Japón'], page: 1, itemsPerPage: 10 },
+      USER,
+    );
+    expect(all.entries.map((entry) => entry.id)).toEqual([both]);
+
+    const any = await findEntries(
+      { tags: ['Viaje', 'Japón'], tagMatch: 'any', page: 1, itemsPerPage: 10 },
+      USER,
+    );
+    expect(any.entries.map((entry) => entry.id).toSorted()).toEqual(
+      [both, one].toSorted(),
+    );
+  });
+
+  it('searches several words, tag text and upper-case accents', async () => {
+    const both = await insertEntry(
+      { ...BASE, tags: ['Viaje', 'Japón'], detalle1: 'ÉXITO café' },
+      USER,
+    );
+    await insertEntry({ ...BASE, tags: ['Viaje'] }, USER);
+
+    const words = await findEntries(
+      { search: 'exito cafe', page: 1, itemsPerPage: 10 },
+      USER,
+    );
+    expect(words.entries.map((entry) => entry.id)).toEqual([both]);
+
+    const tagText = await findEntries(
+      { search: 'japon', page: 1, itemsPerPage: 10 },
+      USER,
+    );
+    expect(tagText.entries.map((entry) => entry.id)).toEqual([both]);
+  });
+
   it('copies tags and dato when duplicating an entry', async () => {
     sessionMock.mockResolvedValue({ user: { id: USER } });
     const id = await insertEntry(
