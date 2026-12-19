@@ -68,14 +68,21 @@ The owner picked 1, and asked for the iPhone-style glass look.
    "Cantidad" on the right. On narrow screens, only the middle columns scroll
    sideways.
 4. **Action bar.** On row hover, or on keyboard focus inside the row, the bar
-   shows the edit, duplicate and delete buttons over the right end of the row,
-   covering "Cantidad". It is pinned to the visible right edge of the scroll
-   area. It uses the existing `.glass` utility (translucent + blur), with a
+   shows the edit, duplicate and delete buttons just left of "Cantidad", so
+   the amount stays readable and a click on it still opens the detail sheet.
+   It moves with the pinned "Cantidad" column, so it is always in view. A
+   mouse click on the row checkbox does not keep it open. It uses the existing `.glass` utility (translucent + blur), with a
    hairline border and a rounded pill shape. Touch devices with no hover open
    the row's detail sheet, which already has the three actions.
 5. **Widths.** Free-text columns (Qué, Nota, Comercio) get more room and still
    truncate with "…" and a `title` tooltip, so the full text shows on hover.
    The table fits with no scrolling from about 1700 px wide.
+6. **Scrolling.** The table scrolls inside its own box, sized to the window,
+   so the sideways scrollbar is always on screen and the header row stays at
+   the top. A soft fade on a pinned column shows that columns are hidden on
+   that side.
+7. **Tags in the row.** On desktop the Etiquetas column replaces the small
+   tags under the title, so no tag shows twice. The mobile list keeps them.
 
 ## Left to the builder
 
