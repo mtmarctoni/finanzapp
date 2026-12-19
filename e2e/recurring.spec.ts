@@ -62,35 +62,23 @@ async function countEntries(page: Page, params: Record<string, string>) {
 }
 
 /**
- * Removes every entry in the range through the records table, one row at a
- * time (the same path delete.spec.ts drives).
+ * Removes every entry in the range. It calls the delete route directly: the
+ * records table waits out an undo window before it deletes, which would not
+ * fit the cleanup budget for several rows. delete.spec.ts covers the table.
  */
 async function deleteEntriesInRange(page: Page, from: string, to: string) {
-  const range = { from, to, accion: 'todos' };
-  let remaining = await countEntries(page, range);
-  if (remaining === 0) return;
+  const response = await page.request.get(
+    `/api/entries?${new URLSearchParams({ from, to, accion: 'todos', itemsPerPage: '100' }).toString()}`,
+  );
+  expect(response.ok()).toBe(true);
+  const { data } = (await response.json()) as { data: { id: string }[] };
+  if (data.length === 0) return;
 
-  await page.goto(`/records?from=${from}&to=${to}&accion=todos`);
-  const deleteButtons = page.getByRole('button', { name: /Eliminar entrada / });
-
-  while (remaining > 0) {
-    await deleteButtons.first().click();
-    remaining = await waitForCountBelow(page, range, remaining);
-  }
-}
-
-/** Polls until the range holds fewer entries than `before`; returns the count. */
-async function waitForCountBelow(
-  page: Page,
-  range: Parameters<typeof countEntries>[1],
-  before: number,
-) {
-  let count = before;
-  await expect(async () => {
-    count = await countEntries(page, range);
-    expect(count).toBeLessThan(before);
-  }).toPass({ timeout: 15000 });
-  return count;
+  const deleted = await page.request.delete('/api/entries', {
+    data: { ids: data.map((entry) => entry.id) },
+  });
+  expect(deleted.ok()).toBe(true);
+  expect(await countEntries(page, { from, to, accion: 'todos' })).toBe(0);
 }
 
 test.describe('Recurring Records', () => {
