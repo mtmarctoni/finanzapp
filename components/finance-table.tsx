@@ -58,15 +58,9 @@ import {
 } from '@/config';
 import { usePendingDelete } from '@/hooks/use-pending-delete';
 import { useToast } from '@/hooks/use-toast';
-import { deleteEntry, deleteManyEntries } from '@/lib/actions';
-import { duplicateEntry, getFinanceEntries } from '@/lib/data';
+import { deleteEntries, duplicateEntry, getFinanceEntries } from '@/lib/data';
 import { parseTagMatch, parseTagParams } from '@/lib/search-text';
-import {
-  cn,
-  formatCurrency,
-  formatDate,
-  shouldSplitTransaction,
-} from '@/lib/utils';
+import { cn, formatCurrency, shouldSplitTransaction } from '@/lib/utils';
 import { type PaginatedEntriesResponse } from '@/types/api';
 import type { Entry } from '@/types/finance';
 
@@ -204,14 +198,7 @@ export default function FinanceTable({
       if (!session?.user.id) {
         throw new Error('User session not available');
       }
-      const formData = new FormData();
-      if (ids.length === 1) {
-        formData.set('entryId', ids[0]);
-        await deleteEntry(formData);
-      } else {
-        formData.set('ids', ids.join(','));
-        await deleteManyEntries(formData);
-      }
+      await deleteEntries(ids);
     },
     onCommitted: (ids) => {
       setEntries((prev) => ({
@@ -322,11 +309,16 @@ export default function FinanceTable({
       p.set('itemsPerPage', String(itemsPerPage));
     });
 
+  // Same sign rules as the list: expenses "-", income "+", investments none.
   const describeEntry = (id: string) => {
     const entry = entries.data.find((e) => e.id === id);
-    return entry
-      ? `${entry.que} · ${formatCurrency(entry.cantidad)} · ${formatDate(entry.fecha)}`
-      : undefined;
+    if (!entry) return undefined;
+    const flow = flowOf(entry.accion);
+    const sign = flow === 'expense' ? '-' : flow === 'income' ? '+' : '';
+    const amount = formatCurrency(Math.abs(amountOf(entry)));
+    // Non-breaking spaces keep the amount and the date each on one line.
+    const date = shortDate(entry.fecha).replaceAll(' ', '\u00a0');
+    return `${entry.que} · ${sign}${amount} · ${date}`;
   };
 
   const handleDelete = (id: string) => {

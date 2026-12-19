@@ -98,6 +98,20 @@ export async function duplicateEntry(id: string): Promise<Entry | null> {
 }
 
 /**
+ * Deletes entries by id. Works from any page, unlike the server actions.
+ */
+export async function deleteEntries(ids: string[]): Promise<void> {
+  const response = await fetch('/api/entries', {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ids }),
+  });
+  if (!response.ok) {
+    throw new Error(`API error: ${response.status}`);
+  }
+}
+
+/**
  * Fetches summary statistics from the API
  */
 export async function getSummaryStats() {
