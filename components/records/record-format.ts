@@ -1,3 +1,4 @@
+import { formatDato } from '@/lib/entries/dato';
 import { formatCurrency } from '@/lib/utils';
 import type { Entry } from '@/types/finance';
 
@@ -98,6 +99,18 @@ export function longDate(fecha: string): string {
     month: 'long',
     year: 'numeric',
   }).format(new Date(p.y, p.m, p.day));
+}
+
+/**
+ * The measured value and the payment number of a record, such as
+ * "42 km · Pago 3". Null when the record has neither.
+ */
+export function rowDato(entry: Entry): string | null {
+  const parts = [
+    formatDato(entry.dato_valor, entry.dato_unidad),
+    entry.pago && `Pago ${entry.pago.numero}`,
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(' · ') : null;
 }
 
 export type Flow = 'income' | 'expense' | 'invest';
