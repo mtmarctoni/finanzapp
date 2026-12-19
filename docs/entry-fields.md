@@ -76,11 +76,25 @@ The design is in
   any order: "mercadona enero" finds a Mercadona entry with "enero" in its
   note. Case and accents do not matter: "cafe" finds "Café", "exito" finds
   "ÉXITO". Up to 8 words count; more are ignored.
+- **Tag suggestions.** While a person types in the search box on Registros,
+  the tags whose name holds the word being typed show under the box, from 2
+  letters on: names that start with it first, at most 5, without the tags
+  already picked and none once 20 are picked. Picking one (click, tap, or
+  the arrow keys and Enter) adds it as a tag filter and takes the typed word
+  out of the search: "repsol but" and "Etiqueta: butano" give the search
+  "repsol" and the tag "butano". Enter with nothing highlighted searches as
+  before. The suggestions come from the tags the page already has; there is
+  no extra request.
+- **The list rows** show up to 3 tags of each record, then "+N" for the
+  rest, on the phone and in the desktop table. They are plain text: tapping
+  the row still opens the record.
 - **The "Etiquetas" chip** on Registros opens a sheet with every tag the
   owner's entries use, most used first. With two or more tags ticked, a
   switch picks **Todas** (an entry needs every tag, the default) or
   **Cualquiera** (one tag is enough). Tags match by their exact stored
   spelling.
+- **The filter chips** stay on one line from 1024 px wide. When they do not
+  all fit, they scroll sideways and "Limpiar" stays at the end of the row.
 - **The page address** carries one `tag` parameter per tag and
   `tagMatch=any` for Cualquiera: `/records?tag=Viaje&tag=Jap%C3%B3n&tagMatch=any`.
   Without `tagMatch`, or with any other value, every tag must match. At most
