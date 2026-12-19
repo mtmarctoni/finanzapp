@@ -3,6 +3,7 @@ import {
   exportEntries,
   findEntries,
   insertEntry,
+  listEntryTags,
   listUserTags,
   updateEntryById,
 } from '@/lib/entries/repo';
@@ -85,7 +86,7 @@ describe('findEntries / compileFilter', () => {
     );
     capture();
 
-    expect(countSql).toContain('accion ILIKE $1');
+    expect(countSql).toContain('LIKE $1');
     expect(countSql).toContain('accion = $2');
     expect(countSql).toContain('tipo = $3');
     expect(countSql).toContain('que = $4');
@@ -147,9 +148,10 @@ describe('findEntries / compileFilter', () => {
     // Raw values must never appear inside the SQL string.
     expect(countSql).not.toContain('Vivienda & 50%');
     expect(countSql).not.toContain('100% Hipoteca');
-    // The tipo is bound verbatim; the search term is escaped for LIKE.
-    expect(countParams[1]).toBe('Vivienda & 50%');
-    expect(countParams[0]).toBe('%100\\% Hipoteca%');
+    // The tipo is bound verbatim; each search word is folded and escaped.
+    expect(countParams[2]).toBe('Vivienda & 50%');
+    expect(countParams[0]).toBe('%100\\%%');
+    expect(countParams[1]).toBe('%hipoteca%');
   });
 
   it('sorts via the whitelisted column and paginates with bound params', async () => {
@@ -181,17 +183,76 @@ describe('findEntries / compileFilter', () => {
     expect(tableSql).toContain('ORDER BY fecha DESC');
   });
 
-  it('filters by a tag bound as a parameter, never spliced into the SQL', async () => {
+  it('requires every tag with @> when matching all', async () => {
     await findEntries(
-      { page: 1, itemsPerPage: 10, tipo: 'Viaje', tag: "GSX'; DROP" },
+      { page: 1, itemsPerPage: 10, tags: ['Viaje', 'Japón'] },
       'user-1',
     );
     capture();
 
-    expect(countSql).toContain('tags @> ARRAY[$2]::text[]');
+    expect(countSql).toContain('tags @> $1::text[]');
+    expect(countParams).toEqual([['Viaje', 'Japón'], 'user-1']);
+    expect(tableSql).toContain('tags @> $1::text[]');
+  });
+
+  it('accepts any tag with && when matching any', async () => {
+    await findEntries(
+      { page: 1, itemsPerPage: 10, tags: ['Viaje', 'Japón'], tagMatch: 'any' },
+      'user-1',
+    );
+    capture();
+
+    expect(countSql).toContain('tags && $1::text[]');
+    expect(countSql).not.toContain('tags @>');
+  });
+
+  it('binds the tags as a parameter, never spliced into the SQL', async () => {
+    await findEntries(
+      { page: 1, itemsPerPage: 10, tipo: 'Viaje', tags: ["GSX'; DROP"] },
+      'user-1',
+    );
+    capture();
+
     expect(countSql).not.toContain('GSX');
-    expect(countParams).toEqual(['Viaje', "GSX'; DROP", 'user-1']);
-    expect(tableSql).toContain('tags @> ARRAY[$2]::text[]');
+    expect(countParams).toEqual(['Viaje', ["GSX'; DROP"], 'user-1']);
+  });
+
+  it('adds no tag clause for an empty tag list', async () => {
+    await findEntries({ page: 1, itemsPerPage: 10, tags: [] }, 'user-1');
+    capture();
+
+    expect(countSql).not.toContain('tags @>');
+    expect(countSql).not.toContain('tags &&');
+    expect(countParams).toEqual(['user-1']);
+  });
+
+  it('adds one folded condition per search word, tags included', async () => {
+    await findEntries(
+      { page: 1, itemsPerPage: 10, search: 'Café  enero' },
+      'user-1',
+    );
+    capture();
+
+    expect(countParams).toEqual(['%cafe%', '%enero%', 'user-1']);
+    expect(countSql).toContain("translate(lower(array_to_string(tags, ' '))");
+    expect(countSql).toContain('translate(lower(detalle1)');
+    expect(countSql).toMatch(/LIKE \$1[^]*\) AND \([^]*LIKE \$2/);
+    expect(countSql).not.toContain('ILIKE');
+  });
+
+  it('escapes LIKE wildcards in a search word', async () => {
+    await findEntries({ page: 1, itemsPerPage: 10, search: '50%' }, 'user-1');
+    capture();
+
+    expect(countParams[0]).toBe('%50\\%%');
+  });
+
+  it('adds no search clause for a blank search', async () => {
+    await findEntries({ page: 1, itemsPerPage: 10, search: '   ' }, 'user-1');
+    capture();
+
+    expect(countSql).not.toContain('LIKE');
+    expect(countParams).toEqual(['user-1']);
   });
 
   it('selects the tags and the dato of each entry', async () => {
@@ -304,6 +365,25 @@ describe('listUserTags', () => {
   });
 });
 
+describe('listEntryTags', () => {
+  it('reads tags of entries only, most used first, then alphabetical', async () => {
+    const query = jest
+      .fn()
+      .mockResolvedValue({ rows: [{ tag: 'Viaje' }, { tag: 'GSX' }] });
+    mockWithPool.mockImplementation(
+      async (callback: (client: { query: typeof query }) => unknown) =>
+        callback({ query }),
+    );
+
+    await expect(listEntryTags('user-1')).resolves.toEqual(['Viaje', 'GSX']);
+    const [sql, params] = query.mock.calls[0] as [string, unknown[]];
+    expect(sql).toContain('finance_entries');
+    expect(sql).not.toContain('recurring_records');
+    expect(sql).toMatch(/ORDER BY COUNT\(\*\) DESC, tag ASC/);
+    expect(params).toEqual(['user-1']);
+  });
+});
+
 describe('updateEntryById', () => {
   let query: jest.Mock;
 
@@ -354,12 +434,20 @@ describe('exportEntries', () => {
   });
 
   it('exports only the entries carrying the tag, bound as a parameter', async () => {
-    await exportEntries({ tag: 'Prueba & co' }, 'user-1');
+    await exportEntries({ tags: ['Prueba & co'] }, 'user-1');
 
     const [sql, params] = query.mock.calls[0] as [string, unknown[]];
-    expect(sql).toContain('tags @> ARRAY[$1]::text[]');
+    expect(sql).toContain('tags @> $1::text[]');
     expect(sql).not.toContain('Prueba');
-    expect(params).toEqual(['Prueba & co', 'user-1']);
+    expect(params).toEqual([['Prueba & co'], 'user-1']);
+  });
+
+  it('exports with the tag list and match', async () => {
+    await exportEntries({ tags: ['A', 'B'], tagMatch: 'any' }, 'user-1');
+
+    const [sql, params] = query.mock.calls[0] as [string, unknown[]];
+    expect(sql).toContain('tags && $1::text[]');
+    expect(params).toEqual([['A', 'B'], 'user-1']);
   });
 
   it('exports only the entries of the chosen type (accion)', async () => {

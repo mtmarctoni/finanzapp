@@ -197,7 +197,7 @@ describeDb('entry tags and dato on a real database', () => {
     await insertEntry(BASE, USER);
 
     const result = await findEntries(
-      { tag: 'GSX', page: 1, itemsPerPage: 10 },
+      { tags: ['GSX'], page: 1, itemsPerPage: 10 },
       USER,
     );
 
