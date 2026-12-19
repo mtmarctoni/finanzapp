@@ -32,6 +32,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
+import { matchesSearch, searchWords } from '@/lib/search-text';
 import { type RecurringRecord } from '@/types/finance';
 
 export default function RecurringRecords() {
@@ -179,7 +180,7 @@ export default function RecurringRecords() {
   }, [recurringRecords]);
 
   const filteredRecords = useMemo(() => {
-    const normalizedSearch = search.trim().toLowerCase();
+    const words = searchWords(search);
 
     const byFilter = recurringRecords.filter((record) => {
       if (filter === 'active') return record.active;
@@ -187,21 +188,21 @@ export default function RecurringRecords() {
       return true;
     });
 
-    const bySearch = byFilter.filter((record) => {
-      if (!normalizedSearch) return true;
-      const content = [
-        record.name,
-        record.accion,
-        record.tipo,
-        record.plataforma_pago,
-        record.detalle1,
-        record.detalle2,
-        record.quien,
-      ]
-        .join(' ')
-        .toLowerCase();
-      return content.includes(normalizedSearch);
-    });
+    const bySearch = byFilter.filter((record) =>
+      matchesSearch(
+        [
+          record.name,
+          record.accion,
+          record.tipo,
+          record.plataforma_pago,
+          record.detalle1,
+          record.detalle2,
+          record.quien,
+          ...record.tags,
+        ],
+        words,
+      ),
+    );
 
     return [...bySearch].toSorted((left, right) => {
       if (sortBy === 'name') return left.name.localeCompare(right.name);
