@@ -1,9 +1,17 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import {
+  act,
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+} from '@testing-library/react';
 
 import FinanceTable from '@/components/finance-table';
+import { UNDO_WINDOW_MS } from '@/hooks/use-pending-delete';
 import { useToast } from '@/hooks/use-toast';
 import { deleteEntry, deleteManyEntries } from '@/lib/actions';
 import { getFinanceEntries } from '@/lib/data';
+import { formatCurrency, formatDate } from '@/lib/utils';
 
 // Mock the modules
 jest.mock('@/lib/data', () => ({
@@ -15,7 +23,7 @@ jest.mock('@/lib/actions', () => ({
   deleteManyEntries: jest.fn(),
 }));
 
-const mockToast = jest.fn();
+const mockToast = jest.fn(() => ({ dismiss: jest.fn() }));
 jest.mock('@/hooks/use-toast', () => ({
   useToast: jest.fn(),
 }));
@@ -106,6 +114,31 @@ describe('FinanceTable', () => {
     // Mock the getFinanceEntries function to return test data
     (getFinanceEntries as jest.Mock).mockResolvedValue(mockEntries);
   });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  /** Calls the Deshacer action of the last toast shown. */
+  function undoLastToast() {
+    const calls = mockToast.mock.calls as unknown as [
+      { action: { props: { onClick: () => void } } },
+    ][];
+    const last = calls.at(-1);
+    if (!last) throw new Error('No toast was shown');
+    act(() => {
+      last[0].action.props.onClick();
+    });
+  }
+
+  async function passUndoWindow() {
+    await act(async () => {
+      jest.advanceTimersByTime(UNDO_WINDOW_MS);
+    });
+  }
+
+  const first = mockEntries.data[0];
+  const expectedDescription = `${first.que} · ${formatCurrency(first.cantidad)} · ${formatDate(first.fecha)}`;
 
   it('renders the table with entries', async () => {
     render(<FinanceTable />);
@@ -294,28 +327,67 @@ describe('FinanceTable', () => {
     });
   });
 
-  it('deletes an entry with optimistic UI update', async () => {
-    // Mock the deleteEntry function
+  it('hides the row, names it in an undo toast, and deletes after the window', async () => {
+    jest.useFakeTimers();
     (deleteEntry as jest.Mock).mockResolvedValue({ success: true });
 
     render(<FinanceTable />);
 
-    // Wait for the entries to be loaded
-    await waitFor(() => {
-      expect(getFinanceEntries).toHaveBeenCalled();
+    fireEvent.click(await screen.findByLabelText('Eliminar entrada 1'));
+
+    expect(screen.queryByText('Salario')).not.toBeInTheDocument();
+    expect(deleteEntry).not.toHaveBeenCalled();
+    expect(mockToast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Registro eliminado',
+        description: expectedDescription,
+      }),
+    );
+
+    await passUndoWindow();
+
+    expect(deleteEntry).toHaveBeenCalledTimes(1);
+    const form = (deleteEntry as jest.Mock).mock.calls[0][0] as FormData;
+    expect(form.get('entryId')).toBe('1');
+    expect(screen.queryByText('Salario')).not.toBeInTheDocument();
+    expect(screen.getByText('Compra')).toBeInTheDocument();
+  });
+
+  it('brings the row back in place when Deshacer is clicked', async () => {
+    jest.useFakeTimers();
+
+    render(<FinanceTable />);
+
+    fireEvent.click(await screen.findByLabelText('Eliminar entrada 1'));
+    expect(screen.queryByText('Salario')).not.toBeInTheDocument();
+
+    undoLastToast();
+    await passUndoWindow();
+
+    expect(screen.getByText('Salario')).toBeInTheDocument();
+    expect(deleteEntry).not.toHaveBeenCalled();
+  });
+
+  it('keeps a pending row hidden when the table reloads', async () => {
+    jest.useFakeTimers();
+
+    render(<FinanceTable />);
+
+    fireEvent.click(await screen.findByLabelText('Eliminar entrada 1'));
+    expect(screen.queryByText('Salario')).not.toBeInTheDocument();
+
+    // The reload returns entry 1 again; entry 2 is renamed to see it landed.
+    (getFinanceEntries as jest.Mock).mockResolvedValueOnce({
+      ...mockEntries,
+      data: [
+        mockEntries.data[0],
+        { ...mockEntries.data[1], accion: 'Compra recargada' },
+      ],
     });
+    fireEvent.click(screen.getByLabelText('Ordenar por cantidad'));
 
-    // Find the delete button by aria-label for the first entry
-    const deleteButton = await screen.findByLabelText('Eliminar entrada 1');
-    fireEvent.click(deleteButton);
-
-    // Check that deleteEntry was called
-    await waitFor(() => {
-      expect(deleteEntry).toHaveBeenCalled();
-    });
-
-    // In a real test, you would also check that the entry was removed from the UI
-    // This is challenging in this test because we're mocking useTransition
+    expect(await screen.findByText('Compra recargada')).toBeInTheDocument();
+    expect(screen.queryByText('Salario')).not.toBeInTheDocument();
   });
 
   it('opens the detail sheet from the keyboard-reachable description', async () => {
@@ -329,21 +401,18 @@ describe('FinanceTable', () => {
   });
 
   it('restores the row and reports it when the server delete fails', async () => {
+    jest.useFakeTimers();
     jest.spyOn(console, 'error').mockImplementation(() => undefined);
     (deleteEntry as jest.Mock).mockRejectedValue(new Error('db down'));
 
     render(<FinanceTable />);
 
     fireEvent.click(await screen.findByLabelText('Eliminar entrada 1'));
+    await passUndoWindow();
 
-    await waitFor(() => {
-      expect(mockToast).toHaveBeenCalledWith({
-        title: 'Error al eliminar la entrada',
-        variant: 'destructive',
-      });
-    });
-    expect(mockToast).not.toHaveBeenCalledWith({
-      title: 'Registro eliminado',
+    expect(mockToast).toHaveBeenCalledWith({
+      title: 'Error al eliminar la entrada',
+      variant: 'destructive',
     });
     expect(await screen.findByText('Salario')).toBeInTheDocument();
   });
@@ -396,6 +465,7 @@ describe('FinanceTable', () => {
     });
 
     it('opens the detail sheet and deletes only after confirming', async () => {
+      jest.useFakeTimers();
       (deleteEntry as jest.Mock).mockResolvedValue({ success: true });
       render(<FinanceTable />);
 
@@ -409,7 +479,9 @@ describe('FinanceTable', () => {
       fireEvent.click(
         screen.getByRole('button', { name: 'Eliminar entrada 1' }),
       );
-      await waitFor(() => expect(deleteEntry).toHaveBeenCalled());
+      expect(deleteEntry).not.toHaveBeenCalled();
+      await passUndoWindow();
+      expect(deleteEntry).toHaveBeenCalledTimes(1);
     });
   });
 });
