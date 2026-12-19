@@ -70,7 +70,8 @@ describe('GET /api/entries', () => {
         maxAmount: 500,
         from: '',
         to: '',
-        tag: '',
+        tags: [],
+        tagMatch: 'all',
         page: 3,
         itemsPerPage: 10,
         sortBy: 'cantidad',
@@ -109,7 +110,17 @@ describe('GET /api/entries', () => {
     await response.json();
 
     expect(mockedGetEntries).toHaveBeenCalledWith(
-      expect.objectContaining({ tag: 'Viaje Amsterdam' }),
+      expect.objectContaining({ tags: ['Viaje Amsterdam'], tagMatch: 'all' }),
+      'user-123',
+    );
+  });
+
+  it('passes several tags and the match mode through to findEntries', async () => {
+    const response = await GET(mockRequest('tag=A&tag=B&tag=&tagMatch=any'));
+    await response.json();
+
+    expect(mockedGetEntries).toHaveBeenCalledWith(
+      expect.objectContaining({ tags: ['A', 'B'], tagMatch: 'any' }),
       'user-123',
     );
   });

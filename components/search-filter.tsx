@@ -30,6 +30,8 @@ interface SearchFilterProps {
   }) => void;
   showActionFilter?: boolean;
   className?: string;
+  /** The tags the tag sheet offers, most used first. */
+  tagOptions?: string[];
 }
 
 type Filters = {

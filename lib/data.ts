@@ -13,7 +13,8 @@ export async function getFinanceEntries(options: GetEntriesOptions = {}) {
     accion = 'todos',
     from = '',
     to = '',
-    tag = '',
+    tags = [],
+    tagMatch = 'all',
     page = 1,
     itemsPerPage,
     sortBy,
@@ -27,7 +28,8 @@ export async function getFinanceEntries(options: GetEntriesOptions = {}) {
     if (accion && accion !== 'todos') params.set('accion', accion);
     if (from) params.set('from', from);
     if (to) params.set('to', to);
-    if (tag) params.set('tag', tag);
+    for (const tag of tags) params.append('tag', tag);
+    if (tagMatch === 'any') params.set('tagMatch', 'any');
     params.set('page', page.toString());
     params.set('itemsPerPage', (itemsPerPage ?? ITEMS_PER_PAGE).toString());
     if (sortBy) params.set('sortBy', String(sortBy));

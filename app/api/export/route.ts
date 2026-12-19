@@ -4,6 +4,7 @@ import * as XLSX from 'xlsx';
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';
 import { APP_NAME } from '@/config';
 import { exportEntries } from '@/lib/entries/repo';
+import { parseTagMatch, parseTagParams } from '@/lib/search-text';
 import { formatDate } from '@/lib/utils';
 
 export async function GET(request: Request) {
@@ -20,10 +21,11 @@ export async function GET(request: Request) {
     const accion = searchParams.get('accion') ?? '';
     const from = searchParams.get('from') ?? '';
     const to = searchParams.get('to') ?? '';
-    const tag = searchParams.get('tag') ?? '';
+    const tags = parseTagParams(searchParams.getAll('tag'));
+    const tagMatch = parseTagMatch(searchParams.get('tagMatch'));
 
     const entries = await exportEntries(
-      { search, accion, from, to, tag },
+      { search, accion, from, to, tags, tagMatch },
       userId,
     );
 
