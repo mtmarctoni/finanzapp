@@ -11,7 +11,8 @@ import { pick } from './utils/combobox';
 /**
  * The merchant, a tag and a measured number, from the full form to Registros
  * at iPhone width: the detail sheet shows them, and tapping the tag lands on
- * the list filtered by it. The entry is removed from the database afterwards.
+ * the list filtered by it. The tag sheet and the search box find the entry by
+ * its tag too. The entry is removed from the database afterwards.
  */
 
 const DB_URL =
@@ -98,7 +99,7 @@ test.describe('Entry fields in Registros', () => {
     await expect(page).toHaveURL(`/records?tag=${encodeURIComponent(TAG)}`);
     await expect(sheet).toBeHidden();
     const removeTag = page.getByRole('button', {
-      name: 'Quitar filtro de etiqueta',
+      name: `Quitar etiqueta ${TAG}`,
     });
     await expect(removeTag).toBeVisible();
     await expect(
@@ -115,5 +116,30 @@ test.describe('Entry fields in Registros', () => {
     await expect(page).not.toHaveURL(/[?&]tag=/);
     await expect(page).toHaveURL(/[?&]page=1/);
     await expect(removeTag).toBeHidden();
+    const record = page.getByRole('button', { name: new RegExp(que) });
+
+    // The tag sheet: tick the tag and apply.
+    await page.getByRole('button', { name: 'Etiquetas', exact: true }).click();
+    const tagSheet = page.getByRole('dialog', { name: 'Etiquetas' });
+    await tagSheet.getByLabel('Filtrar etiquetas').fill(TAG);
+    await tagSheet.getByRole('checkbox', { name: TAG }).click();
+    await tagSheet.getByRole('button', { name: 'Aplicar' }).click();
+    await expect(tagSheet).toBeHidden();
+    await expect
+      .poll(() => new URL(page.url()).searchParams.getAll('tag'))
+      .toEqual([TAG]);
+    await expect(removeTag).toBeVisible();
+    await expect(record).toBeVisible();
+
+    // The search box finds the record by the tag text alone.
+    await removeTag.click();
+    await expect(page).not.toHaveURL(/[?&]tag=/);
+    const search = page.getByRole('searchbox', { name: 'Buscar registros' });
+    await search.fill(TAG.toUpperCase());
+    await search.press('Enter');
+    await expect
+      .poll(() => new URL(page.url()).searchParams.get('search'))
+      .toBe(TAG.toUpperCase());
+    await expect(record).toBeVisible();
   });
 });
