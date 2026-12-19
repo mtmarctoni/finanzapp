@@ -1,7 +1,6 @@
 import { createClient } from '@vercel/postgres';
 import { getServerSession } from 'next-auth';
 import { type NextRequest, NextResponse } from 'next/server';
-import { v4 as uuidv4 } from 'uuid';
 
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';
 
@@ -37,7 +36,7 @@ export async function POST(
       }
 
       const entry = rows[0];
-      const newId = uuidv4();
+      const newId = crypto.randomUUID();
 
       // Create a new entry with the same data but a new ID
       /* eslint-disable @typescript-eslint/prefer-nullish-coalescing -- tagged SQL template: empty-string entry fields are intentionally normalized to NULL/'Yo' */

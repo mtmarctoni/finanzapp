@@ -1,6 +1,5 @@
 import { createClient } from '@vercel/postgres';
 import { tool } from 'ai';
-import { v4 as uuidv4 } from 'uuid';
 import { z } from 'zod';
 
 import { PENDING_ORIGEN_PATTERN } from '@/lib/captures/origen';
@@ -73,7 +72,7 @@ export function createFinanceEntryTool(userId: string) {
       detalle2: z.string().optional().describe('Optional extra detail 2'),
     }),
     execute: async (input) => {
-      const entryId = uuidv4();
+      const entryId = crypto.randomUUID();
 
       try {
         // Validate date format before database operation

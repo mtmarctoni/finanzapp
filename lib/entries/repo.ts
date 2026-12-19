@@ -1,5 +1,3 @@
-import { v4 as uuidv4 } from 'uuid';
-
 import { PENDING_ORIGEN_PATTERN } from '@/lib/captures/origen';
 import { withClient, withPool, type Queryable } from '@/lib/db';
 import { parseDato } from '@/lib/entries/dato';
@@ -402,7 +400,7 @@ export async function insertEntry(
   userId: string,
   db?: Queryable,
 ): Promise<string> {
-  const entryId = uuidv4();
+  const entryId = crypto.randomUUID();
   const [datoValor, datoUnidad] = resolveDato(data);
   const run = async (executor: Queryable) => {
     const tags = await resolveTags(data.tags, userId, executor);

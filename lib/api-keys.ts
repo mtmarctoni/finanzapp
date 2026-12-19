@@ -1,7 +1,12 @@
-import { randomBytes, createHash, createHmac, timingSafeEqual } from 'crypto';
+import {
+  randomBytes,
+  randomUUID,
+  createHash,
+  createHmac,
+  timingSafeEqual,
+} from 'crypto';
 
 import { createClient } from '@vercel/postgres';
-import { v4 as uuidv4 } from 'uuid';
 
 const PREFIX = 'fa_';
 const KEY_RANDOM_BYTES = 32; // 256 bits of entropy
@@ -97,7 +102,7 @@ export async function createApiKey(
   name: string,
 ): Promise<ApiKeyWithPlaintext> {
   const { plaintext, hash } = generateApiKey();
-  const id = uuidv4();
+  const id = randomUUID();
 
   const client = createClient();
   await client.connect();

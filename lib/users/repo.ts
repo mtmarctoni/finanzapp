@@ -1,5 +1,3 @@
-import { v4 as uuidv4 } from 'uuid';
-
 import { withClient } from '@/lib/db';
 
 export interface UserRecord {
@@ -18,7 +16,7 @@ export async function insertUser(formData: {
   name: string;
   email: string;
 }): Promise<string> {
-  const id = uuidv4();
+  const id = crypto.randomUUID();
   await withClient(async (client) => {
     await client.sql`
       INSERT INTO users (id, name, email)

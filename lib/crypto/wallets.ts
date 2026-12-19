@@ -1,5 +1,3 @@
-import { v4 as uuidv4 } from 'uuid';
-
 import { withClient } from '@/lib/db';
 import type { CryptoWallet } from '@/types/finance';
 
@@ -20,7 +18,7 @@ export async function insertWallet(
   data: { name: string; walletType: string; address?: string; notes?: string },
   userId: string,
 ): Promise<CryptoWallet> {
-  const id = uuidv4();
+  const id = crypto.randomUUID();
   const now = new Date();
 
   return await withClient(async (client) => {

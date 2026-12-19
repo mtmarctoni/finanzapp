@@ -1,5 +1,3 @@
-import { v4 as uuidv4 } from 'uuid';
-
 import { withClient } from '@/lib/db';
 import { escapeLikePattern } from '@/lib/utils';
 import type {
@@ -182,7 +180,7 @@ export async function insertTransaction(
   formData: CryptoTransactionFormData,
   userId: string,
 ): Promise<CryptoTransaction> {
-  const id = uuidv4();
+  const id = crypto.randomUUID();
   const now = new Date();
 
   return await withClient(async (client) => {
@@ -286,7 +284,7 @@ export async function duplicateTransactionById(
     if (existing.rows.length === 0) return null;
 
     const transaction = existing.rows[0];
-    const newId = uuidv4();
+    const newId = crypto.randomUUID();
     const now = new Date();
 
     const result = await client.sql`

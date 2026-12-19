@@ -1,6 +1,5 @@
 import { createClient } from '@vercel/postgres';
 import { type NextRequest, NextResponse } from 'next/server';
-import { v4 as uuidv4 } from 'uuid';
 import { ZodError } from 'zod';
 
 import { authenticateAndRateLimitApiRequest } from '@/lib/api-auth';
@@ -280,7 +279,7 @@ export async function POST(request: NextRequest) {
       : [];
 
     for (const [index, entry] of entriesToCreate.entries()) {
-      const id = uuidv4();
+      const id = crypto.randomUUID();
       devLog(`[${timestamp}] 📝 Insert #${requestId} [${index}]:`, {
         id,
         tipo: entry.tipo,
