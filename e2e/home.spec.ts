@@ -48,12 +48,34 @@ test.describe('Home Page', () => {
     await row.hover();
     const edit = row.getByRole('button', { name: /Editar entrada/ });
     await expect(edit).toBeVisible();
-    const scroller = page.locator('table').locator('..');
+    const scroller = page.getByRole('table').locator('..');
     const btn = await edit.boundingBox();
     const box = await scroller.boundingBox();
     if (!btn || !box) throw new Error('missing bounding box');
     expect(btn.x + btn.width).toBeLessThanOrEqual(box.x + box.width);
     expect(await scroller.evaluate((el) => el.scrollLeft)).toBe(0);
+  });
+
+  test('records table uses the full width on a wide screen', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await page.goto('/records');
+    const scroller = page.getByRole('table').locator('..');
+    const box = await scroller.boundingBox();
+    if (!box) throw new Error('missing bounding box');
+    expect(box.width).toBeGreaterThan(1500);
+    expect(
+      await scroller.evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).toBe(true);
+  });
+
+  test('other pages keep the narrow layout', async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await page.goto('/dashboard');
+    const main = await page.locator('main').boundingBox();
+    if (!main) throw new Error('missing bounding box');
+    expect(main.width).toBeLessThanOrEqual(1152);
   });
 
   test('should filter entries by search term', async ({ page }) => {

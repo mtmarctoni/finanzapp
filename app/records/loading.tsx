@@ -3,7 +3,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 
 export default function Loading() {
   return (
-    <div aria-busy="true" aria-label="Cargando registros">
+    <div data-wide-page aria-busy="true" aria-label="Cargando registros">
       <div className="flex min-h-14 items-end justify-between pb-4 pt-4 md:pt-8">
         <Skeleton className="h-9 w-44 rounded-xl" />
         <Skeleton className="h-11 w-11 rounded-full" />

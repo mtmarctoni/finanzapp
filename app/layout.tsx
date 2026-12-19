@@ -53,7 +53,7 @@ export default function RootLayout({
               <div className="flex min-h-dvh">
                 <Sidebar />
                 <div className="flex min-w-0 flex-1 flex-col">
-                  <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-safe pb-tabbar md:px-8 md:pb-12">
+                  <main className="mx-auto w-full max-w-6xl flex-1 has-[[data-wide-page]]:max-w-none px-4 pt-safe pb-tabbar md:px-8 md:pb-12">
                     {children}
                   </main>
                 </div>
