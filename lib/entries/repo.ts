@@ -278,7 +278,7 @@ export async function findEntries(
 export async function exportEntries(
   filter: {
     search?: string;
-    tipo?: string;
+    accion?: string;
     from?: string;
     to?: string;
     tag?: string;
@@ -288,7 +288,7 @@ export async function exportEntries(
   const { whereStatement, params } = compileFilter(
     {
       search: filter.search ?? '',
-      tipo: filter.tipo ?? '',
+      accion: filter.accion ?? '',
       from: filter.from ?? '',
       to: filter.to ?? '',
       tag: filter.tag ?? '',

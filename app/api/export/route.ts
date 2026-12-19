@@ -17,13 +17,13 @@ export async function GET(request: Request) {
     const userId = session.user.id;
     const { searchParams } = new URL(request.url);
     const search = searchParams.get('search') ?? '';
-    const tipo = searchParams.get('tipo') ?? '';
+    const accion = searchParams.get('accion') ?? '';
     const from = searchParams.get('from') ?? '';
     const to = searchParams.get('to') ?? '';
     const tag = searchParams.get('tag') ?? '';
 
     const entries = await exportEntries(
-      { search, tipo, from, to, tag },
+      { search, accion, from, to, tag },
       userId,
     );
 

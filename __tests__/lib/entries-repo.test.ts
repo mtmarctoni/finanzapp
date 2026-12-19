@@ -361,4 +361,13 @@ describe('exportEntries', () => {
     expect(sql).not.toContain('Prueba');
     expect(params).toEqual(['Prueba & co', 'user-1']);
   });
+
+  it('exports only the entries of the chosen type (accion)', async () => {
+    await exportEntries({ accion: 'Gasto' }, 'user-1');
+
+    const [sql, params] = query.mock.calls[0] as [string, unknown[]];
+    expect(sql).toContain('accion = $1');
+    expect(sql).not.toContain('tipo =');
+    expect(params).toEqual(['Gasto', 'user-1']);
+  });
 });

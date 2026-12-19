@@ -56,7 +56,7 @@ export default async function RecordsPage({
   if (from) exportParams.set('from', from);
   if (to) exportParams.set('to', to);
   if (tag) exportParams.set('tag', tag);
-  if (accion && accion !== 'todos') exportParams.set('tipo', accion);
+  if (accion && accion !== 'todos') exportParams.set('accion', accion);
 
   return (
     <>
