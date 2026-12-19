@@ -48,11 +48,17 @@ import {
   DEFAULT_SORT_ORDER,
   ITEMS_PER_PAGE,
 } from '@/config';
+import { usePendingDelete } from '@/hooks/use-pending-delete';
 import { useToast } from '@/hooks/use-toast';
 import { deleteEntry, deleteManyEntries } from '@/lib/actions';
 import { duplicateEntry, getFinanceEntries } from '@/lib/data';
 import { parseTagMatch, parseTagParams } from '@/lib/search-text';
-import { cn, formatCurrency, shouldSplitTransaction } from '@/lib/utils';
+import {
+  cn,
+  formatCurrency,
+  formatDate,
+  shouldSplitTransaction,
+} from '@/lib/utils';
 import { type PaginatedEntriesResponse } from '@/types/api';
 import type { Entry } from '@/types/finance';
 
@@ -182,6 +188,43 @@ export default function FinanceTable({
     };
   }, [fetchEntries]);
 
+  const { pendingIds, schedule } = usePendingDelete({
+    commit: async (ids) => {
+      if (!session?.user.id) {
+        throw new Error('User session not available');
+      }
+      const formData = new FormData();
+      if (ids.length === 1) {
+        formData.set('entryId', ids[0]);
+        await deleteEntry(formData);
+      } else {
+        formData.set('ids', ids.join(','));
+        await deleteManyEntries(formData);
+      }
+    },
+    onCommitted: (ids) => {
+      setEntries((prev) => ({
+        ...prev,
+        data: prev.data.filter((item) => !ids.includes(item.id)),
+        totalItems: Math.max(0, prev.totalItems - ids.length),
+      }));
+    },
+    onFailed: (ids, error) => {
+      console.error('Error eliminando entradas:', error);
+      toast({
+        title:
+          ids.length === 1
+            ? 'Error al eliminar la entrada'
+            : 'Error al eliminar las entradas',
+        variant: 'destructive',
+      });
+    },
+  });
+
+  // Rows waiting to be deleted stay in state, so undo puts them back in place.
+  const visibleEntries = entries.data.filter((e) => !pendingIds.has(e.id));
+  const visibleTotal = Math.max(0, entries.totalItems - pendingIds.size);
+
   /*
    * The table scrolls inside its own box. Its height is capped to what is left
    * of the window, so the sideways scrollbar is always on screen. The two flags
@@ -192,7 +235,7 @@ export default function FinanceTable({
   const [hiddenLeft, setHiddenLeft] = useState(false);
   const [hiddenRight, setHiddenRight] = useState(false);
   const [maxHeight, setMaxHeight] = useState<number>();
-  const hasRows = entries.data.length > 0;
+  const hasRows = visibleEntries.length > 0;
   const hasSelection = selectedIds.length > 0;
   const hasPagination = entries.totalPages > 1;
 
@@ -231,10 +274,10 @@ export default function FinanceTable({
   }, [isDesktop, loaded, hasRows, hasSelection, hasPagination]);
 
   const allSelected =
-    entries.data.length > 0 && selectedIds.length === entries.data.length;
+    visibleEntries.length > 0 && selectedIds.length === visibleEntries.length;
 
   const toggleAll = () =>
-    setSelectedIds(allSelected ? [] : entries.data.map((e) => e.id));
+    setSelectedIds(allSelected ? [] : visibleEntries.map((e) => e.id));
 
   const toggleOne = (id: string) =>
     setSelectedIds((prev) =>
@@ -268,34 +311,19 @@ export default function FinanceTable({
       p.set('itemsPerPage', String(itemsPerPage));
     });
 
+  const describeEntry = (id: string) => {
+    const entry = entries.data.find((e) => e.id === id);
+    return entry
+      ? `${entry.que} · ${formatCurrency(entry.cantidad)} · ${formatDate(entry.fecha)}`
+      : undefined;
+  };
+
   const handleDelete = (id: string) => {
-    const formData = new FormData();
-    formData.set('entryId', id);
-    const snapshot = entries;
-    startTransition(async () => {
-      // Optimistic: drop the row first, then delete on the server.
-      setEntries((prev) => ({
-        ...prev,
-        data: prev.data.filter((item) => item.id !== id),
-        totalItems: Math.max(0, prev.totalItems - 1),
-      }));
-      setSelectedIds((prev) => prev.filter((i) => i !== id));
-      setDetail(null);
-      try {
-        if (!session?.user.id) {
-          throw new Error('User session not available');
-        }
-        await deleteEntry(formData);
-        toast({ title: 'Registro eliminado' });
-      } catch (error) {
-        console.error('Error eliminando entrada:', error);
-        // Roll back the optimistic removal with the server's current rows.
-        setEntries(await fetchEntries().catch(() => snapshot));
-        toast({
-          title: 'Error al eliminar la entrada',
-          variant: 'destructive',
-        });
-      }
+    setSelectedIds((prev) => prev.filter((i) => i !== id));
+    setDetail(null);
+    schedule([id], {
+      title: 'Registro eliminado',
+      description: describeEntry(id),
     });
   };
 
@@ -373,7 +401,7 @@ export default function FinanceTable({
       <Pagination
         page={currentPage}
         totalPages={entries.totalPages}
-        totalItems={entries.totalItems}
+        totalItems={visibleTotal}
         perPage={itemsPerPage}
         onPage={goToPage}
       />
@@ -383,11 +411,11 @@ export default function FinanceTable({
     if (!loaded) return <RecordListSkeleton />;
     return (
       <>
-        {entries.data.length === 0 ? (
+        {visibleEntries.length === 0 ? (
           <RecordsEmpty filtered={filtered} />
         ) : (
           <RecordList
-            entries={entries.data}
+            entries={visibleEntries}
             grouped={sortBy === 'fecha'}
             onOpen={setDetail}
           />
@@ -402,7 +430,7 @@ export default function FinanceTable({
 
   return (
     <>
-      {loaded && entries.data.length === 0 ? (
+      {loaded && visibleEntries.length === 0 ? (
         <RecordsEmpty filtered={filtered} />
       ) : (
         <div className="overflow-hidden rounded-[20px] border border-hairline bg-surface">
@@ -519,7 +547,7 @@ export default function FinanceTable({
                 {!loaded ? (
                   <TableRowsSkeleton columns={12} />
                 ) : (
-                  entries.data.map((entry) => (
+                  visibleEntries.map((entry) => (
                     <DesktopRow
                       key={entry.id}
                       entry={entry}
