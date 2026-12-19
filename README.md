@@ -165,10 +165,8 @@ Vercel dashboard; there is no `vercel.json`).
   from the conventional commit messages. See [AGENTS.md](AGENTS.md) for the
   commit and merge rules.
 
-`docker-compose.yml` provides the local database (`db` and `neon-proxy`
-services, see above). Its `app` service and the `Dockerfile` are not how the
-app is deployed and are not kept working: the Dockerfile expects Next.js
-standalone output, which `next.config.mjs` does not enable.
+`docker-compose.yml` provides only the local database (`db` and `neon-proxy`
+services, see above).
 
 ## Docs
 
