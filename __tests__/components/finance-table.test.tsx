@@ -4,6 +4,7 @@ import {
   screen,
   fireEvent,
   waitFor,
+  within,
 } from '@testing-library/react';
 
 import FinanceTable from '@/components/finance-table';
@@ -417,26 +418,88 @@ describe('FinanceTable', () => {
     expect(await screen.findByText('Salario')).toBeInTheDocument();
   });
 
-  it('keeps the selected rows and reports it when a bulk delete fails', async () => {
-    jest.spyOn(console, 'error').mockImplementation(() => undefined);
-    (deleteManyEntries as jest.Mock).mockRejectedValue(new Error('db down'));
-
-    render(<FinanceTable />);
-
+  async function openBulkDelete() {
     await screen.findByText('Salario');
     fireEvent.click(screen.getByLabelText('Seleccionar todas las filas'));
     fireEvent.click(
       await screen.findByLabelText('Eliminar entradas seleccionadas'),
     );
+    return await screen.findByRole('dialog');
+  }
+
+  it('asks before deleting the selected rows and cancels safely', async () => {
+    render(<FinanceTable />);
+
+    const dialog = await openBulkDelete();
+
+    expect(
+      within(dialog).getByText('¿Eliminar 2 registros?'),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole('button', { name: 'Cancelar' }),
+    ).toHaveFocus();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
 
     await waitFor(() => {
-      expect(mockToast).toHaveBeenCalledWith({
-        title: 'Error al eliminar las entradas',
-        variant: 'destructive',
-      });
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
     expect(screen.getByText('Salario')).toBeInTheDocument();
+    expect(deleteManyEntries).not.toHaveBeenCalled();
+    expect(mockToast).not.toHaveBeenCalled();
+  });
+
+  it('deletes the selected rows after confirming, with one undo for all', async () => {
+    jest.useFakeTimers();
+    (deleteManyEntries as jest.Mock).mockResolvedValue({ success: true });
+
+    render(<FinanceTable />);
+
+    const dialog = await openBulkDelete();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Eliminar' }));
+
+    expect(screen.queryByText('Salario')).not.toBeInTheDocument();
+    expect(screen.queryByText('Compra')).not.toBeInTheDocument();
+    expect(mockToast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: '2 registros eliminados' }),
+    );
+    expect(deleteManyEntries).not.toHaveBeenCalled();
+
+    await passUndoWindow();
+
+    expect(deleteManyEntries).toHaveBeenCalledTimes(1);
+    const form = (deleteManyEntries as jest.Mock).mock.calls[0][0] as FormData;
+    expect(form.get('ids')).toBe('1,2');
+  });
+
+  it('brings the rows back and reports it when a bulk delete fails', async () => {
+    jest.useFakeTimers();
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    (deleteManyEntries as jest.Mock).mockRejectedValue(new Error('db down'));
+
+    render(<FinanceTable />);
+
+    const dialog = await openBulkDelete();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Eliminar' }));
+    await passUndoWindow();
+
+    expect(mockToast).toHaveBeenCalledWith({
+      title: 'Error al eliminar las entradas',
+      variant: 'destructive',
+    });
+    expect(await screen.findByText('Salario')).toBeInTheDocument();
     expect(screen.getByText('Compra')).toBeInTheDocument();
+  });
+
+  it('does not select a row that is waiting to be deleted', async () => {
+    jest.useFakeTimers();
+
+    render(<FinanceTable />);
+
+    fireEvent.click(await screen.findByLabelText('Eliminar entrada 1'));
+    fireEvent.click(screen.getByLabelText('Seleccionar todas las filas'));
+
+    expect(screen.getByText('1 seleccionados')).toBeInTheDocument();
   });
 
   describe('on mobile', () => {

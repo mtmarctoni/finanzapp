@@ -43,6 +43,14 @@ import { TagChip, tagHref } from '@/components/tag-chip';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import {
   DEFAULT_ACCION_FILTER,
   DEFAULT_SORT_BY,
   DEFAULT_SORT_ORDER,
@@ -122,6 +130,9 @@ export default function FinanceTable({
   const [loaded, setLoaded] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [detail, setDetail] = useState<Entry | null>(null);
+  const [confirmingBulk, setConfirmingBulk] = useState(false);
+  // Kept after the dialog closes, so its title does not change while it fades out.
+  const [bulkIds, setBulkIds] = useState<string[]>([]);
 
   const search = searchParams?.search ?? '';
   const accion =
@@ -351,37 +362,16 @@ export default function FinanceTable({
     });
   };
 
-  const handleBulkDelete = (formData: FormData) => {
-    startTransition(async () => {
-      if (!session?.user.id) {
-        toast({
-          title: 'Debes iniciar sesión para eliminar entradas',
-          variant: 'destructive',
-        });
-        return;
-      }
-      try {
-        await deleteManyEntries(formData);
-      } catch (error) {
-        console.error('Error eliminando entradas:', error);
-        toast({
-          title: 'Error al eliminar las entradas',
-          variant: 'destructive',
-        });
-        return;
-      }
-      const count = selectedIds.length;
-      setEntries((prev) => ({
-        ...prev,
-        data: prev.data.filter((e) => !selectedIds.includes(e.id)),
-        totalItems: Math.max(0, prev.totalItems - count),
-      }));
-      setSelectedIds([]);
-      toast({
-        title:
-          count === 1 ? 'Registro eliminado' : `${count} registros eliminados`,
-      });
-    });
+  const handleBulkDelete = () => {
+    const ids = bulkIds;
+    setConfirmingBulk(false);
+    setSelectedIds([]);
+    schedule(
+      ids,
+      ids.length === 1
+        ? { title: 'Registro eliminado', description: describeEntry(ids[0]) }
+        : { title: `${ids.length} registros eliminados` },
+    );
   };
 
   if (isDesktop === null) return <TableSkeleton />;
@@ -449,19 +439,20 @@ export default function FinanceTable({
                   {selectedIds.length} seleccionados
                 </span>
               </div>
-              <form action={handleBulkDelete}>
-                <input type="hidden" name="ids" value={selectedIds.join(',')} />
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  type="submit"
-                  disabled={isPending || selectedIds.length === 0}
-                  aria-label="Eliminar entradas seleccionadas"
-                >
-                  <Trash2 />
-                  Eliminar seleccionados
-                </Button>
-              </form>
+              <Button
+                variant="destructive"
+                size="sm"
+                type="button"
+                disabled={isPending || selectedIds.length === 0}
+                aria-label="Eliminar entradas seleccionadas"
+                onClick={() => {
+                  setBulkIds(selectedIds);
+                  setConfirmingBulk(true);
+                }}
+              >
+                <Trash2 />
+                Eliminar seleccionados
+              </Button>
             </div>
           )}
           <div
@@ -572,6 +563,33 @@ export default function FinanceTable({
         </div>
       )}
       {sheet}
+      <Dialog open={confirmingBulk} onOpenChange={setConfirmingBulk}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {bulkIds.length === 1
+                ? '¿Eliminar 1 registro?'
+                : `¿Eliminar ${bulkIds.length} registros?`}
+            </DialogTitle>
+            <DialogDescription>
+              Podrás deshacerlo durante unos segundos.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button
+              variant="secondary"
+              onClick={() => setConfirmingBulk(false)}
+              // oxlint-disable-next-line jsx-a11y/no-autofocus -- focus the safe choice in the delete confirmation
+              autoFocus
+            >
+              Cancelar
+            </Button>
+            <Button variant="destructive" onClick={handleBulkDelete}>
+              Eliminar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }
