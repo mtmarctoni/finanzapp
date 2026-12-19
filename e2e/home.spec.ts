@@ -26,7 +26,7 @@ test.describe('Home Page', () => {
       page.getByRole('columnheader', { name: 'Fecha' }),
     ).toBeVisible();
     await expect(
-      page.getByRole('columnheader', { name: 'Accion' }),
+      page.getByRole('columnheader', { name: 'Acción' }),
     ).toBeVisible();
     await expect(page.getByRole('columnheader', { name: 'Qué' })).toBeVisible();
     await expect(
@@ -36,8 +36,24 @@ test.describe('Home Page', () => {
       page.getByRole('columnheader', { name: 'Cantidad' }),
     ).toBeVisible();
     await expect(
-      page.getByRole('columnheader', { name: 'Acciones' }),
+      page.getByRole('columnheader', { name: 'Etiquetas' }),
     ).toBeVisible();
+  });
+
+  test('row actions are reachable without scrolling sideways', async ({
+    page,
+  }) => {
+    await page.goto('/records');
+    const row = page.getByRole('row').nth(1);
+    await row.hover();
+    const edit = row.getByRole('button', { name: /Editar entrada/ });
+    await expect(edit).toBeVisible();
+    const scroller = page.locator('table').locator('..');
+    const btn = await edit.boundingBox();
+    const box = await scroller.boundingBox();
+    if (!btn || !box) throw new Error('missing bounding box');
+    expect(btn.x + btn.width).toBeLessThanOrEqual(box.x + box.width);
+    expect(await scroller.evaluate((el) => el.scrollLeft)).toBe(0);
   });
 
   test('should filter entries by search term', async ({ page }) => {
