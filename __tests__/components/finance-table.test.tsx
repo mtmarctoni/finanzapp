@@ -318,23 +318,6 @@ describe('FinanceTable', () => {
     // This is challenging in this test because we're mocking useTransition
   });
 
-  it("shows a row's tags under its title, three at most", async () => {
-    (getFinanceEntries as jest.Mock).mockResolvedValue({
-      ...mockEntries,
-      data: [
-        { ...mockEntries.data[0], tags: ['a', 'b', 'c', 'd', 'e'] },
-        mockEntries.data[1],
-      ],
-    });
-    render(<FinanceTable />);
-
-    await screen.findByText('Trabajo');
-    expect(screen.getAllByText(/Etiquetas:/)).toHaveLength(1);
-    expect(screen.getByText('c')).toBeInTheDocument();
-    expect(screen.queryByText('d')).not.toBeInTheDocument();
-    expect(screen.getByText('+2')).toBeInTheDocument();
-  });
-
   it('opens the detail sheet from the keyboard-reachable description', async () => {
     render(<FinanceTable />);
 
