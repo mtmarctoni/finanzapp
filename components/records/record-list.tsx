@@ -3,6 +3,7 @@
 import { CategoryTile } from '@/components/quick-add/category-icon';
 import { useNow } from '@/hooks/use-now';
 import { formatDato } from '@/lib/entries/dato';
+import { cn } from '@/lib/utils';
 import type { Entry } from '@/types/finance';
 
 import { RecordAmount } from './record-amount';
@@ -14,6 +15,7 @@ import {
   shortDate,
   timeOf,
 } from './record-format';
+import { RowTags } from './row-tags';
 
 function RecordRow({
   entry,
@@ -37,7 +39,10 @@ function RecordRow({
       <button
         type="button"
         onClick={() => onOpen(entry)}
-        className="-mx-4 flex h-16 w-[calc(100%+2rem)] items-center gap-3 px-4 text-left transition-colors active:bg-surface-2"
+        className={cn(
+          '-mx-4 flex w-[calc(100%+2rem)] items-center gap-3 px-4 text-left transition-colors active:bg-surface-2',
+          entry.tags.length > 0 ? 'min-h-16 py-2' : 'h-16',
+        )}
       >
         <CategoryTile name={entry.tipo} />
         <span className="min-w-0 flex-1">
@@ -47,6 +52,7 @@ function RecordRow({
           <span className="mt-0.5 block truncate text-[13px] leading-[18px] text-subtle">
             {subtitle}
           </span>
+          <RowTags tags={entry.tags} className="mt-1" />
         </span>
         <span className="shrink-0 text-right">
           <RecordAmount

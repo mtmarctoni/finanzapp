@@ -14,7 +14,7 @@ const base: Entry = {
   detalle1: null,
   detalle2: null,
   quien: 'Yo',
-  tags: ['GSX'],
+  tags: [],
   dato_valor: null,
   dato_unidad: null,
   pago: null,
@@ -44,5 +44,25 @@ describe('RecordList row', () => {
         dato_unidad: 'km',
       }),
     ).toHaveTextContent(/^Coche · Tarjeta · Pago 12 · 172 km$/);
+  });
+
+  it('shows the tags under the row text, three at most', () => {
+    render(
+      <RecordList
+        entries={[{ ...base, tags: ['a', 'b', 'c', 'd', 'e'] }]}
+        grouped
+        onOpen={jest.fn()}
+      />,
+    );
+    expect(screen.getByText(/Etiquetas:/)).toBeInTheDocument();
+    expect(screen.getByText('c')).toBeInTheDocument();
+    expect(screen.queryByText('d')).not.toBeInTheDocument();
+    expect(screen.getByText('+2')).toBeInTheDocument();
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+  });
+
+  it('adds nothing to a row without tags', () => {
+    render(<RecordList entries={[base]} grouped onOpen={jest.fn()} />);
+    expect(screen.queryByText(/Etiquetas:/)).not.toBeInTheDocument();
   });
 });
