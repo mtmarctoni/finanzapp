@@ -138,6 +138,8 @@ module.exports = {
           '^lib/entries/tags\\.ts$',
           '^lib/entries/dato\\.ts$',
           '^lib/entries/payment-label\\.ts$',
+          // Pure search helpers (word split, accent fold, tag parameters).
+          '^lib/search-text\\.ts$',
           // Typedefs re-exported from types/.
           '^lib/definitions\\.ts$',
           // Client-side fetch wrappers (talk to /api/*).
