@@ -176,3 +176,18 @@ on, the Excel has no rows. Fix it in its own `fix(records)` commit: send it as
 - Commit split, following `AGENTS.md` (for example `feat(records)` for the
   tag filter, `feat(records)` for the search box, `fix(records)` for the
   export).
+
+## Follow-ups shipped
+
+A manual test of the deployed branch found four things. All four are done:
+
+- The list rows show up to 3 tags per record and "+N" for the rest, as
+  plain text (`components/records/row-tags.tsx`).
+- The filter chips stay on one line from 1024 px wide: they scroll sideways
+  and "Limpiar" stays at the end. At 1024 px the content is only 720 px wide,
+  so no spacing change alone could fit all of them.
+- The close button of every sheet is named "Cerrar" for screen readers.
+- The search box suggests tags while typing (`suggestTags` and
+  `dropTypedWord` in `lib/search-text.ts`). It follows the ARIA combobox
+  pattern, so tests find it as a `combobox`, not a `searchbox`. Picked tags
+  are compared by their exact spelling, like the tag filter itself.
