@@ -83,7 +83,7 @@ export default async function RecordsPage({
   if (accion && accion !== 'todos') exportParams.set('accion', accion);
 
   return (
-    <>
+    <div data-wide-page>
       <PageHeader
         title="Registros"
         actions={
@@ -120,6 +120,6 @@ export default async function RecordsPage({
           <FinanceTable searchParams={filterParams} />
         </Suspense>
       </div>
-    </>
+    </div>
   );
 }
