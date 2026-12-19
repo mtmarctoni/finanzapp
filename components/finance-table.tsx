@@ -27,17 +27,18 @@ import { RecordDetailSheet } from '@/components/records/record-detail-sheet';
 import {
   amountOf,
   flowOf,
+  rowDato,
   shortDate,
 } from '@/components/records/record-format';
 import { RecordList } from '@/components/records/record-list';
 import { RecordsEmpty } from '@/components/records/records-empty';
-import { RowTags } from '@/components/records/row-tags';
 import { useIsDesktop } from '@/components/records/use-is-desktop';
 import {
   RecordListSkeleton,
   TableRowsSkeleton,
   TableSkeleton,
 } from '@/components/table-skeleton';
+import { TagChip, tagHref } from '@/components/tag-chip';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -49,7 +50,6 @@ import {
 import { useToast } from '@/hooks/use-toast';
 import { deleteEntry, deleteManyEntries } from '@/lib/actions';
 import { duplicateEntry, getFinanceEntries } from '@/lib/data';
-import { formatDato } from '@/lib/entries/dato';
 import { parseTagMatch, parseTagParams } from '@/lib/search-text';
 import { cn, formatCurrency, shouldSplitTransaction } from '@/lib/utils';
 import { type PaginatedEntriesResponse } from '@/types/api';
@@ -422,13 +422,12 @@ export default function FinanceTable({
                     field="quien"
                     label="Quién"
                     aria="quién pagó"
-                    className="hidden xl:table-cell"
                     {...sortProps}
                   />
-                  <PlainHead className="hidden 2xl:table-cell">Nota</PlainHead>
-                  <PlainHead className="hidden 2xl:table-cell">
-                    Comercio
-                  </PlainHead>
+                  <PlainHead>Nota</PlainHead>
+                  <PlainHead>Comercio</PlainHead>
+                  <PlainHead>Etiquetas</PlainHead>
+                  <PlainHead>Dato</PlainHead>
                   <SortHead
                     field="fecha"
                     label="Fecha"
@@ -449,7 +448,7 @@ export default function FinanceTable({
               </thead>
               <tbody>
                 {!loaded ? (
-                  <TableRowsSkeleton columns={9} />
+                  <TableRowsSkeleton columns={13} />
                 ) : (
                   entries.data.map((entry) => (
                     <DesktopRow
@@ -564,6 +563,9 @@ function SortHead({
   );
 }
 
+/** Tags shown as chips in a row; the rest collapse into one "+N" chip. */
+const MAX_TAG_CHIPS = 2;
+
 function DesktopRow({
   entry,
   selected,
@@ -589,12 +591,9 @@ function DesktopRow({
     entry.detalle1,
     entry.accion,
   );
-  const noteExtras = [
-    formatDato(entry.dato_valor, entry.dato_unidad),
-    entry.pago && `Pago ${entry.pago.numero}`,
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  const dato = rowDato(entry);
+  const shownTags = entry.tags.slice(0, MAX_TAG_CHIPS);
+  const hiddenTags = entry.tags.slice(MAX_TAG_CHIPS);
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   return (
     <tr
@@ -610,22 +609,20 @@ function DesktopRow({
           className="border-hairline-strong"
         />
       </td>
-      <td className="max-w-[260px] px-3 py-2.5">
+      <td className="max-w-[220px] px-3 py-2.5">
         <div className="flex items-center gap-3">
           <CategoryTile name={entry.tipo} size="sm" />
-          <div className="min-w-0">
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onOpen();
-              }}
-              className="block max-w-full truncate rounded-sm text-left font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
-            >
-              {entry.que}
-            </button>
-            <RowTags tags={entry.tags} className="mt-1" />
-          </div>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpen();
+            }}
+            title={entry.que}
+            className="truncate rounded-sm text-left font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+          >
+            {entry.que}
+          </button>
         </div>
       </td>
       <td className="whitespace-nowrap px-3 text-subtle">{entry.tipo}</td>
@@ -641,24 +638,45 @@ function DesktopRow({
           {entry.accion}
         </span>
       </td>
-      <td className="max-w-[160px] truncate whitespace-nowrap px-3 text-subtle">
+      <td
+        className="max-w-[160px] truncate whitespace-nowrap px-3 text-subtle"
+        title={entry.plataforma_pago}
+      >
         {entry.plataforma_pago}
       </td>
-      <td className="hidden whitespace-nowrap px-3 text-subtle xl:table-cell">
+      <td className="whitespace-nowrap px-3 text-subtle">
         {entry.quien || 'Yo'}
       </td>
-      <td className="hidden max-w-[160px] truncate px-3 text-faint 2xl:table-cell">
+      <td
+        className="max-w-[240px] truncate px-3 text-faint"
+        title={entry.detalle1 ?? undefined}
+      >
         {entry.detalle1}
-        {noteExtras && (
-          <span className="num text-subtle">
-            {entry.detalle1 && ' · '}
-            {noteExtras}
-          </span>
-        )}
       </td>
-      <td className="hidden max-w-[160px] truncate px-3 text-faint 2xl:table-cell">
+      <td
+        className="max-w-[180px] truncate px-3 text-faint"
+        title={entry.detalle2 ?? undefined}
+      >
         {entry.detalle2}
       </td>
+      <td className="px-3" onClick={stop}>
+        <div className="flex gap-1">
+          {shownTags.map((tag) => (
+            <span key={tag} className="flex min-w-0 max-w-[120px]">
+              <TagChip tag={tag} href={tagHref(tag)} />
+            </span>
+          ))}
+          {hiddenTags.length > 0 && (
+            <span
+              title={hiddenTags.join(', ')}
+              className="inline-flex h-7 shrink-0 items-center rounded-full bg-surface-3 px-2.5 text-[13px] font-medium text-subtle"
+            >
+              +{hiddenTags.length}
+            </span>
+          )}
+        </div>
+      </td>
+      <td className="num whitespace-nowrap px-3 text-subtle">{dato}</td>
       <td className="num whitespace-nowrap px-3 text-subtle">
         {shortDate(entry.fecha)}
       </td>

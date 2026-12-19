@@ -134,11 +134,62 @@ describe('FinanceTable', () => {
     });
   });
 
-  it('shows the dato and the payment number in the Nota cell', async () => {
+  it('renders the Etiquetas and Dato headers', async () => {
     render(<FinanceTable />);
 
-    expect(await screen.findByText('Nómina de enero')).toBeInTheDocument();
-    expect(screen.getByText('3 kg · Pago 12')).toBeInTheDocument();
+    expect(await screen.findByText('Etiquetas')).toBeInTheDocument();
+    expect(screen.getByText('Dato')).toBeInTheDocument();
+  });
+
+  it('shows the dato and payment number in their own cell, not in Nota', async () => {
+    render(<FinanceTable />);
+
+    const dato = await screen.findByText('3 kg · Pago 12');
+    const columns = screen
+      .getAllByRole('columnheader')
+      .map((th) => th.textContent);
+    const cell = dato.closest('td');
+    expect(columns[cell?.cellIndex ?? -1]).toBe('Dato');
+    expect(screen.getByText('Nómina de enero').closest('td')?.textContent).toBe(
+      'Nómina de enero',
+    );
+  });
+
+  it('shows two tag chips as links, then +N', async () => {
+    (getFinanceEntries as jest.Mock).mockResolvedValue({
+      ...mockEntries,
+      data: [
+        {
+          ...mockEntries.data[0],
+          tags: ['piso', 'compartido', 'bcn', 'regalo'],
+        },
+      ],
+    });
+
+    render(<FinanceTable />);
+
+    expect(await screen.findByRole('link', { name: 'piso' })).toHaveAttribute(
+      'href',
+      '/records?tag=piso',
+    );
+    expect(
+      screen.getByRole('link', { name: 'compartido' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'bcn' })).not.toBeInTheDocument();
+    expect(screen.getByText('+2')).toHaveAttribute('title', 'bcn, regalo');
+  });
+
+  it('does not open the detail sheet when a tag chip is clicked', async () => {
+    (getFinanceEntries as jest.Mock).mockResolvedValue({
+      ...mockEntries,
+      data: [{ ...mockEntries.data[0], tags: ['piso'] }],
+    });
+
+    render(<FinanceTable />);
+
+    fireEvent.click(await screen.findByRole('link', { name: 'piso' }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('counts a tag as a filter when the list is empty', async () => {
