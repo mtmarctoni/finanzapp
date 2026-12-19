@@ -12,7 +12,8 @@ import { pick } from './utils/combobox';
  * The merchant, a tag and a measured number, from the full form to Registros
  * at iPhone width: the detail sheet shows them, and tapping the tag lands on
  * the list filtered by it. The tag sheet and the search box find the entry by
- * its tag too. The entry is removed from the database afterwards.
+ * its tag too, the list row shows the tag, and a tag suggested while typing
+ * in the search box becomes a tag filter. The entry is removed afterwards.
  */
 
 const DB_URL =
@@ -134,12 +135,31 @@ test.describe('Entry fields in Registros', () => {
     // The search box finds the record by the tag text alone.
     await removeTag.click();
     await expect(page).not.toHaveURL(/[?&]tag=/);
-    const search = page.getByRole('searchbox', { name: 'Buscar registros' });
+    const search = page.getByRole('combobox', { name: 'Buscar registros' });
     await search.fill(TAG.toUpperCase());
     await search.press('Enter');
     await expect
       .poll(() => new URL(page.url()).searchParams.get('search'))
       .toBe(TAG.toUpperCase());
+    await expect(record).toBeVisible();
+    // The row shows the record's tags without opening it.
+    await expect(record.getByText(TAG, { exact: true })).toBeVisible();
+
+    // Typing part of the tag suggests it; picking it keeps the other words
+    // as search text and turns the typed word into a tag filter.
+    await search.fill('Campos prueb');
+    await page
+      .getByRole('listbox', { name: 'Etiquetas sugeridas' })
+      .getByRole('option', { name: `Etiqueta: ${TAG}` })
+      .click();
+    await expect
+      .poll(() => {
+        const params = new URL(page.url()).searchParams;
+        return [params.get('search'), params.getAll('tag'), params.get('page')];
+      })
+      .toEqual(['Campos', [TAG], '1']);
+    await expect(search).toHaveValue('Campos');
+    await expect(removeTag).toBeVisible();
     await expect(record).toBeVisible();
   });
 });
