@@ -19,7 +19,6 @@ This document provides an overview of the agents or automated processes used in 
     - `DEV_CREDENTIALS`: the first entry decides which user owns the data.
 - **Dependencies**:
   - `tsx` for executing TypeScript scripts.
-  - `uuid` for generating unique identifiers.
 - **Logs/Monitoring**: Outputs logs to the terminal during execution.
 
 ### 2. **Test Data Reset**

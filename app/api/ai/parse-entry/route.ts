@@ -2,7 +2,6 @@ import { createClient } from '@vercel/postgres';
 import { generateObject } from 'ai';
 import { getServerSession } from 'next-auth';
 import { type NextRequest, NextResponse } from 'next/server';
-import { v4 as uuidv4 } from 'uuid';
 import { z } from 'zod';
 
 import { hasUserConfirmedPaidFallback } from '@/app/api/ai/confirm-paid/route';
@@ -295,7 +294,7 @@ export async function POST(request: NextRequest) {
     validateIsoDate(entry.fecha, 'fecha');
 
     // Insert into database with connection management
-    const entryId = uuidv4();
+    const entryId = crypto.randomUUID();
 
     await withDbClient(async (client) => {
       await client.sql`

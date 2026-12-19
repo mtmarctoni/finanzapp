@@ -1,7 +1,6 @@
 'use server';
 
 import { createClient } from '@vercel/postgres';
-import { v4 as uuidv4 } from 'uuid';
 
 import { withPool } from '@/lib/db';
 
@@ -47,7 +46,7 @@ export async function createRecurringRecord(
 ): Promise<RecurringRecord> {
   const client = createClient();
   await client.connect();
-  const id = uuidv4();
+  const id = crypto.randomUUID();
   try {
     await client.query(
       `INSERT INTO recurring_records (

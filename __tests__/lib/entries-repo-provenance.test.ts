@@ -5,7 +5,6 @@ import { createClient } from '@vercel/postgres';
 import { insertEntry, type EntryInput } from '@/lib/entries/repo';
 
 jest.mock('@vercel/postgres');
-jest.mock('uuid', () => ({ v4: () => 'entry-id' }));
 
 const mockedCreateClient = createClient as jest.MockedFunction<
   typeof createClient
@@ -32,6 +31,7 @@ function lastCall(): [string, ...unknown[]] {
 }
 
 beforeEach(() => {
+  jest.spyOn(crypto, 'randomUUID').mockReturnValue('entry-id');
   jest.clearAllMocks();
   mockedCreateClient.mockReturnValue({
     connect,

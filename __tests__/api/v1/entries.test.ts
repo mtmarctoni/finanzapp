@@ -4,7 +4,6 @@
 
 import { createClient } from '@vercel/postgres';
 import { NextRequest } from 'next/server';
-import { v4 as uuidv4 } from 'uuid';
 
 import { POST } from '@/app/api/v1/entries/route';
 import { authenticateAndRateLimitApiRequest } from '@/lib/api-auth';
@@ -12,7 +11,6 @@ import { authenticateAndRateLimitApiRequest } from '@/lib/api-auth';
 // Mocks
 jest.mock('@/lib/api-auth');
 jest.mock('@vercel/postgres');
-jest.mock('uuid');
 
 const mockedAuthenticate =
   authenticateAndRateLimitApiRequest as jest.MockedFunction<
@@ -21,7 +19,6 @@ const mockedAuthenticate =
 const mockedCreateClient = createClient as jest.MockedFunction<
   typeof createClient
 >;
-const mockedUuidv4 = uuidv4 as jest.MockedFunction<() => string>;
 
 function mockRequest(
   body: unknown,
@@ -61,7 +58,7 @@ describe('POST /api/v1/entries', () => {
         'X-RateLimit-Reset': '9999999999',
       },
     });
-    mockedUuidv4.mockReturnValue('generated-uuid-123');
+    jest.spyOn(crypto, 'randomUUID').mockReturnValue('generated-uuid-123');
     mockQuery.mockResolvedValue({ rows: [] });
   });
 

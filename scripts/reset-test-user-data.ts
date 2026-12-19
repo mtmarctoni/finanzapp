@@ -1,5 +1,4 @@
 import { sql } from '@vercel/postgres';
-import { v4 as uuidv4 } from 'uuid';
 
 import { ALLOW_REMOTE_FLAG, PRODUCTION_FLAG } from './db/guard';
 import { resolveTarget } from './db/target';
@@ -57,7 +56,7 @@ async function resetTestUserData() {
       date.setMonth(today.getMonth() - i);
       date.setDate(5);
       return {
-        id: uuidv4(),
+        id: crypto.randomUUID(),
         que: 'Alquiler',
         accion: 'Gasto',
         tipo: 'Vivienda',
@@ -88,7 +87,7 @@ async function resetTestUserData() {
       ][Math.floor(Math.random() * 4)];
       date.setDate(today.getDate() - daysAgo);
       return {
-        id: uuidv4(),
+        id: crypto.randomUUID(),
         que:
           cat.accion === 'Ingreso'
             ? 'Ingreso aleatorio'
@@ -132,7 +131,7 @@ async function resetTestUserData() {
     // Insert some recurring records for the test user
     const recurringRecords = [
       {
-        id: uuidv4(),
+        id: crypto.randomUUID(),
         name: 'Nómina',
         accion: 'Ingreso',
         tipo: 'Salario',
@@ -146,7 +145,7 @@ async function resetTestUserData() {
         user_id: TEST_USER_UUID,
       },
       {
-        id: uuidv4(),
+        id: crypto.randomUUID(),
         name: 'Alquiler',
         accion: 'Gasto',
         tipo: 'Vivienda',
@@ -160,7 +159,7 @@ async function resetTestUserData() {
         user_id: TEST_USER_UUID,
       },
       {
-        id: uuidv4(),
+        id: crypto.randomUUID(),
         name: 'Gimnasio',
         accion: 'Gasto',
         tipo: 'Ocio',

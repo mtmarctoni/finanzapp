@@ -1,5 +1,4 @@
 import { sql } from '@vercel/postgres';
-import { v4 as uuidv4 } from 'uuid';
 
 import { ALLOW_REMOTE_FLAG, PRODUCTION_FLAG } from './db/guard';
 import { resolveSeedUser } from './db/seed-user';
@@ -36,7 +35,7 @@ const generateTestData = () => {
   // Recurring records
   const recurringRecords = [
     {
-      id: uuidv4(),
+      id: crypto.randomUUID(),
       name: 'Nómina',
       accion: 'Ingreso',
       tipo: 'Salario',
@@ -50,7 +49,7 @@ const generateTestData = () => {
       user_id: TEST_USER_ID,
     },
     {
-      id: uuidv4(),
+      id: crypto.randomUUID(),
       name: 'Alquiler',
       accion: 'Gasto',
       tipo: 'Vivienda',
@@ -64,7 +63,7 @@ const generateTestData = () => {
       user_id: TEST_USER_ID,
     },
     {
-      id: uuidv4(),
+      id: crypto.randomUUID(),
       name: 'Gimnasio',
       accion: 'Gasto',
       tipo: 'Ocio',
@@ -110,7 +109,7 @@ const generateTestData = () => {
     const category = isIncome ? 'Salario' : isInvestment ? 'Inversiones' : type;
 
     financeEntries.push({
-      id: uuidv4(),
+      id: crypto.randomUUID(),
       fecha: formatDate(date),
       tipo: type,
       accion: isIncome ? 'Ingreso' : 'Gasto',
