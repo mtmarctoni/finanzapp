@@ -37,13 +37,5 @@ services:
       db:
         condition: service_healthy
 
-  app:
-    build: .
-    ports:
-      - '3000:3000'
-    environment:
-      DATABASE_URL: postgres://finanzapp:finanzapp_dev@db:5432/finanzapp
-    depends_on:
-      - db
 volumes:
   pgdata:
