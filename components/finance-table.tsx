@@ -17,6 +17,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useTransition,
 } from 'react';
@@ -180,6 +181,49 @@ export default function FinanceTable({
       cancelled = true;
     };
   }, [fetchEntries]);
+
+  /*
+   * The table scrolls inside its own box. Its height is capped to what is left
+   * of the window, so the sideways scrollbar is always on screen. The two flags
+   * say whether columns are hidden on each side, for the fade on the pinned
+   * columns.
+   */
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [hiddenLeft, setHiddenLeft] = useState(false);
+  const [hiddenRight, setHiddenRight] = useState(false);
+  const [maxHeight, setMaxHeight] = useState<number>();
+  const hasRows = entries.data.length > 0;
+  const hasSelection = selectedIds.length > 0;
+  const hasPagination = entries.totalPages > 1;
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const measure = () => {
+      setHiddenLeft(el.scrollLeft > 0);
+      setHiddenRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
+      const top = el.getBoundingClientRect().top + window.scrollY;
+      const below = PAGE_BOTTOM_SPACE + (hasPagination ? PAGINATION_SPACE : 0);
+      setMaxHeight(
+        Math.max(MIN_TABLE_HEIGHT, window.innerHeight - top - below),
+      );
+    };
+    const frame = requestAnimationFrame(measure);
+    el.addEventListener('scroll', measure, { passive: true });
+    window.addEventListener('resize', measure);
+    const observer =
+      typeof ResizeObserver === 'undefined'
+        ? null
+        : new ResizeObserver(measure);
+    observer?.observe(el);
+    if (el.firstElementChild) observer?.observe(el.firstElementChild);
+    return () => {
+      cancelAnimationFrame(frame);
+      el.removeEventListener('scroll', measure);
+      window.removeEventListener('resize', measure);
+      observer?.disconnect();
+    };
+  }, [isDesktop, loaded, hasRows, hasSelection, hasPagination]);
 
   const allSelected =
     entries.data.length > 0 && selectedIds.length === entries.data.length;
@@ -387,11 +431,23 @@ export default function FinanceTable({
               </form>
             </div>
           )}
-          <div className="overflow-x-auto">
+          <div
+            ref={scrollRef}
+            data-testid="records-scroll"
+            data-hidden-left={hiddenLeft ? '' : undefined}
+            data-hidden-right={hiddenRight ? '' : undefined}
+            style={{ maxHeight }}
+            className="group/scroll overflow-auto"
+          >
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-hairline">
-                  <th className="sticky left-0 z-10 h-11 w-12 min-w-12 max-w-12 bg-surface pl-4 pr-0 text-left align-middle">
+                <tr>
+                  <th
+                    className={cn(
+                      'left-0 h-11 w-12 min-w-12 max-w-12 pl-4 pr-0 text-left align-middle',
+                      PINNED_HEAD,
+                    )}
+                  >
                     <Checkbox
                       checked={allSelected}
                       onCheckedChange={toggleAll}
@@ -403,7 +459,7 @@ export default function FinanceTable({
                     field="que"
                     label="Qué"
                     aria="qué"
-                    className={cn('left-12', PINNED_HEAD, EDGE_LEFT)}
+                    className={cn('left-12', PINNED_HEAD, HEAD_EDGE_LEFT)}
                     {...sortProps}
                   />
                   <SortHead
@@ -448,7 +504,7 @@ export default function FinanceTable({
                     className={cn(
                       'right-0 min-w-[132px]',
                       PINNED_HEAD,
-                      EDGE_RIGHT,
+                      HEAD_EDGE_RIGHT,
                     )}
                     {...sortProps}
                   />
@@ -498,6 +554,7 @@ function PlainHead({
     <th
       className={cn(
         'h-11 whitespace-nowrap px-3 text-left align-middle text-xs font-semibold uppercase tracking-[0.04em] text-faint',
+        HEAD,
         className,
       )}
     >
@@ -549,6 +606,7 @@ function SortHead({
         'group h-11 cursor-pointer select-none whitespace-nowrap px-3 align-middle text-xs font-semibold uppercase tracking-[0.04em] outline-none transition-colors focus-visible:text-foreground',
         active ? 'text-foreground' : 'text-faint hover:text-subtle',
         align === 'right' ? 'text-right' : 'text-left',
+        HEAD,
         className,
       )}
     >
@@ -571,16 +629,50 @@ function SortHead({
   );
 }
 
+/** Space kept free under the table: the page's bottom padding and the pager. */
+const PAGE_BOTTOM_SPACE = 48;
+const PAGINATION_SPACE = 64;
+const MIN_TABLE_HEIGHT = 320;
+
+/*
+ * The header row stays at the top while the rows scroll. The line under it is a
+ * shadow, because a border does not move with a sticky cell.
+ */
+const HEAD = 'sticky top-0 z-20 bg-surface shadow-[0_1px_0_var(--hairline)]';
+
 /*
  * Pinned columns stay put while the middle columns scroll sideways. Their
  * background is opaque and follows the row's hover and selected colours, so
  * text scrolling underneath never shows through.
  */
-const PINNED_HEAD = 'sticky z-10 bg-surface';
+const PINNED_HEAD = cn(HEAD, 'z-30');
 const PINNED_CELL =
   'sticky z-10 bg-surface transition-colors group-hover:bg-surface-2 group-data-[state=selected]:bg-surface-2';
-const EDGE_LEFT = 'shadow-[1px_0_0_var(--hairline)]';
-const EDGE_RIGHT = 'shadow-[-1px_0_0_var(--hairline)]';
+
+/*
+ * The edge of a pinned column: a hairline, plus a soft fade that shows only
+ * while columns are hidden behind that side.
+ */
+const FADE =
+  'after:pointer-events-none after:absolute after:inset-y-0 after:w-4 after:from-foreground/10 after:to-transparent after:opacity-0 after:transition-opacity';
+const FADE_LEFT = cn(
+  FADE,
+  'after:left-full after:bg-gradient-to-r group-data-[hidden-left]/scroll:after:opacity-100',
+);
+const FADE_RIGHT = cn(
+  FADE,
+  'after:right-full after:bg-gradient-to-l group-data-[hidden-right]/scroll:after:opacity-100',
+);
+const EDGE_LEFT = cn('shadow-[1px_0_0_var(--hairline)]', FADE_LEFT);
+const EDGE_RIGHT = cn('shadow-[-1px_0_0_var(--hairline)]', FADE_RIGHT);
+const HEAD_EDGE_LEFT = cn(
+  'shadow-[1px_0_0_var(--hairline),0_1px_0_var(--hairline)]',
+  FADE_LEFT,
+);
+const HEAD_EDGE_RIGHT = cn(
+  'shadow-[-1px_0_0_var(--hairline),0_1px_0_var(--hairline)]',
+  FADE_RIGHT,
+);
 
 /** Tags shown as chips in a row; the rest collapse into one "+N" chip. */
 const MAX_TAG_CHIPS = 2;
@@ -731,7 +823,7 @@ function DesktopRow({
         <div
           role="group"
           aria-label={`Acciones de ${entry.que}`}
-          className="glass absolute inset-y-1.5 right-2 flex items-center gap-0.5 rounded-full border border-hairline px-1 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:pointer-events-none"
+          className="glass absolute inset-y-1.5 right-full z-10 mr-2 flex items-center gap-0.5 rounded-full border border-hairline px-1 opacity-0 transition-opacity group-hover:opacity-100 group-has-[:focus-visible]:opacity-100 [@media(hover:none)]:pointer-events-none"
         >
           <RowAction
             title="Editar"

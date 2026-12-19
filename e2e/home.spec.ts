@@ -56,6 +56,44 @@ test.describe('Home Page', () => {
     expect(await scroller.evaluate((el) => el.scrollLeft)).toBe(0);
   });
 
+  test('the action bar does not cover the amount', async ({ page }) => {
+    await page.goto('/records');
+    const row = page.getByRole('row').nth(1);
+    await row.hover();
+    const bar = await row.getByRole('group').boundingBox();
+    const amount = await row.getByRole('cell').last().boundingBox();
+    if (!bar || !amount) throw new Error('missing bounding box');
+    expect(bar.x + bar.width).toBeLessThanOrEqual(amount.x);
+  });
+
+  test('the action bar hides again after a checkbox click', async ({
+    page,
+  }) => {
+    await page.goto('/records');
+    const row = page.getByRole('row').nth(1);
+    await row.getByRole('checkbox').click();
+    await page.getByRole('heading', { name: 'Registros' }).hover();
+    await expect(row.getByRole('group')).toHaveCSS('opacity', '0');
+  });
+
+  test('the sideways scrollbar stays on screen and hidden columns show a cue', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1100, height: 720 });
+    await page.goto('/records');
+    await expect(page.getByRole('row').nth(1)).toBeVisible();
+    const scroller = page.getByTestId('records-scroll');
+    await expect(scroller).toHaveAttribute('data-hidden-right', '');
+    await expect(scroller).not.toHaveAttribute('data-hidden-left');
+    const box = await scroller.boundingBox();
+    if (!box) throw new Error('missing bounding box');
+    expect(box.y + box.height).toBeLessThanOrEqual(720);
+
+    await scroller.evaluate((el) => el.scrollTo({ left: el.scrollWidth }));
+    await expect(scroller).toHaveAttribute('data-hidden-left', '');
+    await expect(scroller).not.toHaveAttribute('data-hidden-right');
+  });
+
   test('records table uses the full width on a wide screen', async ({
     page,
   }) => {
