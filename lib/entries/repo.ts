@@ -5,6 +5,7 @@ import { withClient, withPool, type Queryable } from '@/lib/db';
 import { parseDato } from '@/lib/entries/dato';
 import { withPaymentCounts } from '@/lib/entries/payments';
 import { normalizeTags } from '@/lib/entries/tags';
+import { foldSql, searchWords, type TagMatch } from '@/lib/search-text';
 import { escapeLikePattern } from '@/lib/utils';
 import type { PaymentCount } from '@/types/finance';
 
@@ -34,8 +35,10 @@ export interface EntryFilter {
   maxAmount?: number;
   from?: string;
   to?: string;
-  /** Only entries carrying this exact tag. */
-  tag?: string;
+  /** Only entries carrying these exact tags. */
+  tags?: string[];
+  /** 'all' (default): every tag; 'any': at least one. */
+  tagMatch?: TagMatch;
   page: number;
   itemsPerPage: number;
   sortBy?: string;
@@ -124,8 +127,20 @@ function resolveSort(
 
 interface FilterCompilation {
   whereStatement: string;
-  params: (string | number)[];
+  params: (string | number | string[])[];
 }
+
+/** The text columns the search box looks in, tag text included. */
+const SEARCH_COLUMNS = [
+  'accion',
+  'que',
+  'tipo',
+  'plataforma_pago',
+  'detalle1',
+  'detalle2',
+  'quien',
+  "array_to_string(tags, ' ')",
+];
 
 /**
  * Compile a user-controlled filter into a parameterized WHERE clause.
@@ -137,22 +152,16 @@ function compileFilter(
   userId: string,
 ): FilterCompilation {
   const whereClauses: string[] = [];
-  const params: (string | number)[] = [];
+  const params: (string | number | string[])[] = [];
   let paramIndex = 1;
 
-  if (filter.search) {
+  // One condition per word: the word appears in at least one column.
+  for (const word of searchWords(filter.search)) {
+    const index = paramIndex;
     whereClauses.push(
-      `(
-        accion ILIKE $${paramIndex} OR
-        que ILIKE $${paramIndex} OR
-        tipo ILIKE $${paramIndex} OR
-        plataforma_pago ILIKE $${paramIndex} OR
-        detalle1 ILIKE $${paramIndex} OR
-        detalle2 ILIKE $${paramIndex} OR
-        quien ILIKE $${paramIndex}
-      )`,
+      `(${SEARCH_COLUMNS.map((column) => `${foldSql(column)} LIKE $${index}`).join(' OR ')})`,
     );
-    params.push(`%${escapeLikePattern(filter.search)}%`);
+    params.push(`%${escapeLikePattern(word)}%`);
     paramIndex++;
   }
 
@@ -186,9 +195,11 @@ function compileFilter(
     paramIndex++;
   }
 
-  if (filter.tag) {
-    whereClauses.push(`tags @> ARRAY[$${paramIndex}]::text[]`);
-    params.push(filter.tag);
+  if (filter.tags && filter.tags.length > 0) {
+    // Both operators use the GIN index on tags.
+    const operator = filter.tagMatch === 'any' ? '&&' : '@>';
+    whereClauses.push(`tags ${operator} $${paramIndex}::text[]`);
+    params.push(filter.tags);
     paramIndex++;
   }
 
@@ -231,14 +242,26 @@ export async function findEntries(
     maxAmount,
     from,
     to,
-    tag,
+    tags,
+    tagMatch,
     page,
     itemsPerPage,
     sortBy,
     sortOrder,
   } = filters;
   const { whereStatement, params } = compileFilter(
-    { search, accion, tipo, que, minAmount, maxAmount, from, to, tag },
+    {
+      search,
+      accion,
+      tipo,
+      que,
+      minAmount,
+      maxAmount,
+      from,
+      to,
+      tags,
+      tagMatch,
+    },
     userId,
   );
   const { sortField, sortDirection } = resolveSort(sortBy, sortOrder);
@@ -281,7 +304,8 @@ export async function exportEntries(
     accion?: string;
     from?: string;
     to?: string;
-    tag?: string;
+    tags?: string[];
+    tagMatch?: TagMatch;
   },
   userId: string,
 ): Promise<Entry[]> {
@@ -291,7 +315,8 @@ export async function exportEntries(
       accion: filter.accion ?? '',
       from: filter.from ?? '',
       to: filter.to ?? '',
-      tag: filter.tag ?? '',
+      tags: filter.tags ?? [],
+      tagMatch: filter.tagMatch,
     },
     userId,
   );
@@ -330,6 +355,25 @@ export async function listUserTags(
     return (result.rows as { tag: string }[]).map((row) => row.tag);
   };
   return db ? await run(db) : await withPool(run);
+}
+
+/**
+ * Every distinct tag on the user's entries only, most used first, then
+ * alphabetical. The tag filter offers these, so each one matches a record.
+ */
+export async function listEntryTags(userId: string): Promise<string[]> {
+  return await withPool(async (pool) => {
+    const result = await pool.query(
+      `SELECT tag
+         FROM (
+           SELECT unnest(tags) AS tag FROM finance_entries WHERE user_id = $1
+         ) AS entry_tags
+        GROUP BY tag
+        ORDER BY COUNT(*) DESC, tag ASC`,
+      [userId],
+    );
+    return (result.rows as { tag: string }[]).map((row) => row.tag);
+  });
 }
 
 /**
