@@ -130,7 +130,7 @@ function Chip({
       type="button"
       aria-pressed={active}
       className={cn(
-        'inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-[13px] font-semibold tracking-[-0.01em] transition-[background-color,color,border-color,transform] duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        'inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-[13px] lg:px-3 font-semibold tracking-[-0.01em] transition-[background-color,color,border-color,transform] duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
         active
           ? 'bg-foreground text-background'
           : 'bg-surface-2 text-subtle hover:bg-surface-3 hover:text-foreground',
@@ -360,62 +360,67 @@ export function SearchFilter({
           </form>
 
           <div
-            className="rail -mx-4 px-4 md:mx-0 md:min-w-0 md:flex-1 md:flex-wrap md:overflow-visible md:px-0 md:[mask-image:none] md:[-webkit-mask-image:none]"
+            className="rail -mx-4 px-4 md:mx-0 md:min-w-0 md:flex-1 md:flex-wrap md:overflow-visible md:px-0 md:[mask-image:none] md:[-webkit-mask-image:none] lg:flex-nowrap"
             role="toolbar"
             aria-label="Filtros"
           >
-            <Chip
-              active={selectedTags.length > 0}
-              onClick={openTags}
-              aria-haspopup="dialog"
-            >
-              <Tag className="h-3.5 w-3.5" aria-hidden />
-              {selectedTags.length > 0
-                ? `Etiquetas (${selectedTags.length})`
-                : 'Etiquetas'}
-              <ChevronDown className="h-3.5 w-3.5 opacity-60" aria-hidden />
-            </Chip>
-            {showActionFilter && (
-              <>
-                {ACCIONES.map((a) => (
-                  <Chip
-                    key={a.value}
-                    active={filters.accion === a.value}
-                    onClick={() => apply({ ...filters, accion: a.value })}
-                  >
-                    {a.label}
-                  </Chip>
-                ))}
-              </>
-            )}
-            {PRESETS.map((p) => (
+            {/* On a phone and a tablet the chips sit straight in the rail. From
+                lg they scroll in one line here, so "Limpiar" stays in view at
+                the end of the row. */}
+            <div className="contents lg:flex lg:min-w-0 lg:flex-1 lg:gap-2 lg:overflow-x-auto lg:[scrollbar-width:none] lg:[&::-webkit-scrollbar]:hidden">
               <Chip
-                key={p.months}
-                active={activePreset === p}
-                onClick={() =>
-                  apply(
-                    activePreset === p
-                      ? { ...filters, fromDate: undefined, toDate: undefined }
-                      : { ...filters, ...presetRange(p.months) },
-                  )
-                }
+                active={selectedTags.length > 0}
+                onClick={openTags}
+                aria-haspopup="dialog"
               >
-                {p.label}
+                <Tag className="h-3.5 w-3.5" aria-hidden />
+                {selectedTags.length > 0
+                  ? `Etiquetas (${selectedTags.length})`
+                  : 'Etiquetas'}
+                <ChevronDown className="h-3.5 w-3.5 opacity-60" aria-hidden />
               </Chip>
-            ))}
-            <Chip
-              active={customRange}
-              onClick={openDates}
-              aria-haspopup="dialog"
-            >
-              <CalendarDays className="h-3.5 w-3.5" aria-hidden />
-              <span className="num">
-                {customRange
-                  ? rangeLabel(filters.fromDate, filters.toDate)
-                  : 'Fechas'}
-              </span>
-              <ChevronDown className="h-3.5 w-3.5 opacity-60" aria-hidden />
-            </Chip>
+              {showActionFilter && (
+                <>
+                  {ACCIONES.map((a) => (
+                    <Chip
+                      key={a.value}
+                      active={filters.accion === a.value}
+                      onClick={() => apply({ ...filters, accion: a.value })}
+                    >
+                      {a.label}
+                    </Chip>
+                  ))}
+                </>
+              )}
+              {PRESETS.map((p) => (
+                <Chip
+                  key={p.months}
+                  active={activePreset === p}
+                  onClick={() =>
+                    apply(
+                      activePreset === p
+                        ? { ...filters, fromDate: undefined, toDate: undefined }
+                        : { ...filters, ...presetRange(p.months) },
+                    )
+                  }
+                >
+                  {p.label}
+                </Chip>
+              ))}
+              <Chip
+                active={customRange}
+                onClick={openDates}
+                aria-haspopup="dialog"
+              >
+                <CalendarDays className="h-3.5 w-3.5" aria-hidden />
+                <span className="num">
+                  {customRange
+                    ? rangeLabel(filters.fromDate, filters.toDate)
+                    : 'Fechas'}
+                </span>
+                <ChevronDown className="h-3.5 w-3.5 opacity-60" aria-hidden />
+              </Chip>
+            </div>
             {hasFilters && (
               <Chip onClick={handleReset} className="text-foreground">
                 <X className="h-3.5 w-3.5" aria-hidden />
