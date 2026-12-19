@@ -177,10 +177,11 @@ services, see above).
   workflow.
 - [initial-context.md](initial-context.md): short project context for an agent
   starting cold.
-- Finished implementation plans, kept for history:
-  [analytics by tipo](docs/analytics-by-tipo-plan.md),
-  [crypto overview](docs/crypto-overview-plan.md), [PWA](docs/pwa-plan.md),
-  and [docs/superpowers/plans/](docs/superpowers/plans/).
+- [docs/entry-fields.md](docs/entry-fields.md): what each entry field means.
+- [docs/local-database.md](docs/local-database.md): the local database and
+  migrations.
+- [docs/superpowers/specs/](docs/superpowers/specs/): design notes for recent
+  features.
 
 ## License
 
