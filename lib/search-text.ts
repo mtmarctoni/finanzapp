@@ -70,3 +70,50 @@ export const SQL_FOLD_TO = 'aaaaaeeeeiiiiooooouuuuncaaaaaeeeeiiiiooooouuuunc';
 export function foldSql(expr: string): string {
   return `translate(lower(${expr}), '${SQL_FOLD_FROM}', '${SQL_FOLD_TO}')`;
 }
+
+const MIN_SUGGEST_LENGTH = 2;
+const MAX_SUGGESTIONS = 5;
+
+/** The word being typed: the last word, or '' when the text ends in a space. */
+function typedWord(text: string): string {
+  if (/\s$/.test(text)) return '';
+  return text.split(/\s+/).at(-1) ?? '';
+}
+
+/**
+ * Tags to suggest while typing in the search box. The last word of `text` is
+ * matched, folded, against the tag names: names that start with it first,
+ * then names that contain it, each group in `tagOptions` order. Tags already
+ * picked (compared exactly, as the URL stores them) are left out. At most
+ * {@link MAX_SUGGESTIONS}; none for a word under {@link MIN_SUGGEST_LENGTH}
+ * letters or when {@link MAX_TAGS} tags are already picked.
+ */
+export function suggestTags(
+  text: string,
+  tagOptions: readonly string[],
+  selectedTags: readonly string[],
+): string[] {
+  if (selectedTags.length >= MAX_TAGS) return [];
+  const word = foldText(typedWord(text));
+  if (word.length < MIN_SUGGEST_LENGTH) return [];
+
+  const starts: string[] = [];
+  const contains: string[] = [];
+  for (const tag of tagOptions) {
+    if (selectedTags.includes(tag)) continue;
+    const folded = foldText(tag);
+    if (folded.startsWith(word)) starts.push(tag);
+    else if (folded.includes(word)) contains.push(tag);
+  }
+  return [...starts, ...contains].slice(0, MAX_SUGGESTIONS);
+}
+
+/**
+ * The search text without the word being typed, the other words kept and
+ * single-spaced: "repsol but" gives "repsol".
+ */
+export function dropTypedWord(text: string): string {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (!/\s$/.test(text)) words.pop();
+  return words.join(' ');
+}
