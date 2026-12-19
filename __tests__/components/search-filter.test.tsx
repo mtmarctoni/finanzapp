@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 
 import { SearchFilter } from '@/components/search-filter';
@@ -10,7 +10,7 @@ jest.mock('next/navigation', () => ({
   usePathname: jest.fn(),
 }));
 
-const PLACEHOLDER = 'Buscar por descripción o plataforma...';
+const PLACEHOLDER = 'Buscar por texto o etiqueta...';
 
 describe('SearchFilter', () => {
   const mockPush = jest.fn();
@@ -163,55 +163,162 @@ describe('SearchFilter tag filter', () => {
     (usePathname as jest.Mock).mockReturnValue('/records');
   });
 
-  it('shows no tag chip without a tag in the URL', () => {
-    (useSearchParams as jest.Mock).mockReturnValue(new URLSearchParams());
+  const withUrl = (url: string) =>
+    (useSearchParams as jest.Mock).mockReturnValue(new URLSearchParams(url));
+  const pushed = () => {
+    const url = mockPush.mock.calls.at(-1)?.[0] as string;
+    return new URLSearchParams(url.split('?')[1]);
+  };
+  const openSheet = () => {
+    fireEvent.click(screen.getByRole('button', { name: /^Etiquetas/ }));
+    return screen.getByRole('dialog', { name: 'Etiquetas' });
+  };
+
+  it('opens the sheet and applies the ticked tags', () => {
+    withUrl('');
+    render(<SearchFilter tagOptions={['Viaje', 'Japón', 'Regalos']} />);
+
+    const dialog = openSheet();
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Viaje' }));
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Japón' }));
+    expect(mockPush).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Aplicar' }));
+
+    expect(mockPush).toHaveBeenLastCalledWith(
+      '/records?tag=Viaje&tag=Jap%C3%B3n&page=1',
+    );
+  });
+
+  it('narrows the list ignoring accents', () => {
+    withUrl('');
+    render(<SearchFilter tagOptions={['Viaje', 'Japón', 'Regalos']} />);
+
+    const dialog = openSheet();
+    fireEvent.change(within(dialog).getByLabelText('Filtrar etiquetas'), {
+      target: { value: 'japon' },
+    });
+
+    expect(within(dialog).getAllByRole('checkbox')).toHaveLength(1);
+    expect(
+      within(dialog).getByRole('checkbox', { name: 'Japón' }),
+    ).toBeInTheDocument();
+
+    fireEvent.change(within(dialog).getByLabelText('Filtrar etiquetas'), {
+      target: { value: 'zzz' },
+    });
+    expect(
+      within(dialog).getByText('Ninguna etiqueta coincide.'),
+    ).toBeInTheDocument();
+  });
+
+  it('says so when there are no tags', () => {
+    withUrl('');
+    render(<SearchFilter tagOptions={[]} />);
+
+    const dialog = openSheet();
+    expect(
+      within(dialog).getByText('Aún no has usado etiquetas.'),
+    ).toBeInTheDocument();
+  });
+
+  it('shows a chip per selected tag and removes only that one', () => {
+    withUrl('tag=Viaje&tag=Japón&page=3');
+    render(<SearchFilter tagOptions={['Viaje', 'Japón']} />);
+
+    expect(
+      screen.getByRole('button', { name: 'Etiquetas (2)' }),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Quitar etiqueta Viaje' }),
+    );
+
+    expect(pushed().getAll('tag')).toEqual(['Japón']);
+    expect(pushed().get('page')).toBe('1');
+  });
+
+  it('shows a single tag tapped on a record as one chip', () => {
+    withUrl('tag=GSX');
     render(<SearchFilter />);
 
     expect(
-      screen.queryByRole('button', { name: 'Quitar filtro de etiqueta' }),
-    ).not.toBeInTheDocument();
+      screen.getByRole('button', { name: 'Etiquetas (1)' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Quitar etiqueta GSX' }),
+    ).toBeInTheDocument();
   });
 
-  it('shows the active tag and removes only it, back on page 1', () => {
-    (useSearchParams as jest.Mock).mockReturnValue(
-      new URLSearchParams({
-        tag: 'GSX',
-        search: 'gas',
-        accion: 'Gasto',
-        from: '2026-01-01',
-        page: '3',
-      }),
-    );
+  it('shows the switch only with two or more tags', () => {
+    withUrl('tag=A');
+    const { unmount } = render(<SearchFilter />);
+    expect(
+      screen.queryByRole('radiogroup', { name: 'Coincidir etiquetas' }),
+    ).not.toBeInTheDocument();
+    unmount();
+
+    withUrl('tag=A&tag=B');
+    render(<SearchFilter />);
+    const group = screen.getByRole('radiogroup', {
+      name: 'Coincidir etiquetas',
+    });
+    expect(within(group).getByRole('radio', { name: 'Todas' })).toBeChecked();
+  });
+
+  it('sets tagMatch=any with Cualquiera and drops it for Todas', () => {
+    withUrl('tag=A&tag=B');
+    const { unmount } = render(<SearchFilter />);
+    fireEvent.click(screen.getByRole('radio', { name: 'Cualquiera' }));
+    expect(pushed().get('tagMatch')).toBe('any');
+    expect(pushed().getAll('tag')).toEqual(['A', 'B']);
+    expect(pushed().get('page')).toBe('1');
+    unmount();
+
+    withUrl('tag=A&tag=B&tagMatch=any');
+    render(<SearchFilter />);
+    expect(screen.getByRole('radio', { name: 'Cualquiera' })).toBeChecked();
+    fireEvent.click(screen.getByRole('radio', { name: 'Todas' }));
+    expect(pushed().has('tagMatch')).toBe(false);
+  });
+
+  it('drops tagMatch when only one tag remains', () => {
+    withUrl('tag=A&tag=B&tagMatch=any');
     render(<SearchFilter />);
 
-    expect(screen.getByText('GSX')).toBeInTheDocument();
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Quitar filtro de etiqueta' }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar etiqueta A' }));
 
-    const url = mockPush.mock.calls.at(-1)?.[0] as string;
-    const [path, query] = url.split('?');
-    const params = new URLSearchParams(query);
-    expect(path).toBe('/records');
-    expect(params.get('tag')).toBeNull();
-    expect(params.get('search')).toBe('gas');
-    expect(params.get('accion')).toBe('Gasto');
-    expect(params.get('from')).toBe('2026-01-01');
-    expect(params.get('page')).toBe('1');
+    expect(pushed().getAll('tag')).toEqual(['B']);
+    expect(pushed().has('tagMatch')).toBe(false);
   });
 
-  it('keeps the tag when another filter changes', () => {
-    (useSearchParams as jest.Mock).mockReturnValue(
-      new URLSearchParams({ tag: 'Viaje & co' }),
-    );
+  it('Limpiar removes every tag and the switch', () => {
+    withUrl('tag=A&tag=B&tagMatch=any&search=gas');
+    render(<SearchFilter />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Limpiar' }));
+
+    expect(mockPush).toHaveBeenLastCalledWith('/records?page=1');
+  });
+
+  it('keeps the tags when another filter changes', () => {
+    withUrl('tag=Viaje+%26+co&tag=B&tagMatch=any');
     render(<SearchFilter />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Gastos' }));
 
-    const url = mockPush.mock.calls.at(-1)?.[0] as string;
-    expect(new URLSearchParams(url.split('?')[1]).get('tag')).toBe(
-      'Viaje & co',
-    );
+    expect(pushed().getAll('tag')).toEqual(['Viaje & co', 'B']);
+    expect(pushed().get('tagMatch')).toBe('any');
+  });
+
+  it('searches with the new placeholder', () => {
+    withUrl('');
+    render(<SearchFilter />);
+
+    fireEvent.change(screen.getByPlaceholderText(PLACEHOLDER), {
+      target: { value: 'viaje' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar filtros' }));
+
+    expect(pushed().get('search')).toBe('viaje');
   });
 
   it('picks up a new URL, such as a tag tapped in the detail sheet', () => {
@@ -226,7 +333,7 @@ describe('SearchFilter tag filter', () => {
       screen.getByPlaceholderText<HTMLInputElement>(PLACEHOLDER).value,
     ).toBe('');
     expect(
-      screen.getByRole('button', { name: 'Quitar filtro de etiqueta' }),
+      screen.getByRole('button', { name: 'Quitar etiqueta GSX' }),
     ).toBeInTheDocument();
   });
 
