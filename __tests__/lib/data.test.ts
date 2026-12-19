@@ -94,6 +94,25 @@ describe('Data fetching functions', () => {
     });
   });
 
+  describe('getFinanceEntries tags', () => {
+    it('sends one tag parameter per tag and tagMatch only for any', async () => {
+      (fetch as jest.Mock).mockResolvedValue({
+        ok: true,
+        json: async () => ({ data: [] }),
+      });
+
+      await getFinanceEntries({ tags: ['A', 'B'], tagMatch: 'any' });
+      const anyUrl = new URL((fetch as jest.Mock).mock.calls[0][0] as string);
+      expect(anyUrl.searchParams.getAll('tag')).toEqual(['A', 'B']);
+      expect(anyUrl.searchParams.get('tagMatch')).toBe('any');
+
+      await getFinanceEntries({ tags: ['A', 'B'], tagMatch: 'all' });
+      const allUrl = new URL((fetch as jest.Mock).mock.calls[1][0] as string);
+      expect(allUrl.searchParams.getAll('tag')).toEqual(['A', 'B']);
+      expect(allUrl.searchParams.has('tagMatch')).toBe(false);
+    });
+  });
+
   describe('getEntryById', () => {
     it('should fetch a single entry by ID', async () => {
       // Mock entry data

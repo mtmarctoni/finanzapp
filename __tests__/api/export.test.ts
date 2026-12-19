@@ -35,6 +35,17 @@ describe('GET /api/export', () => {
     ]);
   });
 
+  it('passes several tags and the match mode through', async () => {
+    await GET(
+      new Request('http://localhost/api/export?tag=A&tag=B&tagMatch=any'),
+    );
+
+    expect(exportEntries).toHaveBeenCalledWith(
+      expect.objectContaining({ tags: ['A', 'B'], tagMatch: 'any' }),
+      'user-1',
+    );
+  });
+
   it('passes the tag filter through and writes the new columns', async () => {
     const response = await GET(
       new Request(
@@ -43,7 +54,14 @@ describe('GET /api/export', () => {
     );
 
     expect(exportEntries).toHaveBeenCalledWith(
-      { search: 'gas', accion: 'Gasto', from: '', to: '', tag: 'GSX' },
+      {
+        search: 'gas',
+        accion: 'Gasto',
+        from: '',
+        to: '',
+        tags: ['GSX'],
+        tagMatch: 'all',
+      },
       'user-1',
     );
     const workbook = XLSX.read(Buffer.from(await response.arrayBuffer()));

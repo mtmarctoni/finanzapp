@@ -13,7 +13,13 @@ import {
 } from 'lucide-react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useState, useTransition } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useTransition,
+} from 'react';
 
 import { CategoryTile } from '@/components/quick-add/category-icon';
 import { RecordAmount } from '@/components/records/record-amount';
@@ -43,6 +49,7 @@ import { useToast } from '@/hooks/use-toast';
 import { deleteEntry, deleteManyEntries } from '@/lib/actions';
 import { duplicateEntry, getFinanceEntries } from '@/lib/data';
 import { formatDato } from '@/lib/entries/dato';
+import { parseTagMatch, parseTagParams } from '@/lib/search-text';
 import { cn, formatCurrency, shouldSplitTransaction } from '@/lib/utils';
 import { type PaginatedEntriesResponse } from '@/types/api';
 import type { Entry } from '@/types/finance';
@@ -61,7 +68,8 @@ type SearchParams = {
   accion?: string;
   from?: string;
   to?: string;
-  tag?: string;
+  tag?: string | string[];
+  tagMatch?: string;
   page?: string;
   itemsPerPage?: string;
   sortBy?: string;
@@ -113,7 +121,10 @@ export default function FinanceTable({
     searchParams?.accion || DEFAULT_ACCION_FILTER;
   const from = searchParams?.from ?? '';
   const to = searchParams?.to ?? '';
-  const tag = searchParams?.tag ?? '';
+  // A stable key, so a new array from the same URL does not refetch.
+  const tagsKey = parseTagParams(searchParams?.tag).join('\n');
+  const tags = useMemo(() => (tagsKey ? tagsKey.split('\n') : []), [tagsKey]);
+  const tagMatch = parseTagMatch(searchParams?.tagMatch);
   const currentPage = Number(searchParams?.page) || 1;
   const itemsPerPage = Number(searchParams?.itemsPerPage) || ITEMS_PER_PAGE;
   const [sortBy, setSortBy] = useState<SortField>(
@@ -123,7 +134,9 @@ export default function FinanceTable({
     (searchParams?.sortOrder as 'asc' | 'desc' | undefined) ??
       DEFAULT_SORT_ORDER,
   );
-  const filtered = Boolean(search || from || to || tag || accion !== 'todos');
+  const filtered = Boolean(
+    search || from || to || tags.length > 0 || accion !== 'todos',
+  );
 
   const fetchEntries = useCallback(
     async () =>
@@ -133,7 +146,8 @@ export default function FinanceTable({
           accion,
           from,
           to,
-          tag,
+          tags,
+          tagMatch,
           page: currentPage,
           itemsPerPage,
           sortBy,
@@ -145,7 +159,8 @@ export default function FinanceTable({
       accion,
       from,
       to,
-      tag,
+      tags,
+      tagMatch,
       currentPage,
       itemsPerPage,
       sortBy,
@@ -177,7 +192,12 @@ export default function FinanceTable({
     );
 
   const pushParams = (mutate: (p: URLSearchParams) => void) => {
-    const params = new URLSearchParams(searchParams);
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(searchParams ?? {})) {
+      for (const item of Array.isArray(value) ? value : [value]) {
+        params.append(key, item);
+      }
+    }
     mutate(params);
     router.push(`/records?${params.toString()}`);
   };

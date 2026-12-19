@@ -4,6 +4,7 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';
 import { ITEMS_PER_PAGE } from '@/config';
 import { findEntries } from '@/lib/entries/repo';
+import { parseTagMatch, parseTagParams } from '@/lib/search-text';
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -13,7 +14,8 @@ export async function GET(request: NextRequest) {
   const que = searchParams.get('que') ?? '';
   const from = searchParams.get('from') ?? '';
   const to = searchParams.get('to') ?? '';
-  const tag = searchParams.get('tag') ?? '';
+  const tags = parseTagParams(searchParams.getAll('tag'));
+  const tagMatch = parseTagMatch(searchParams.get('tagMatch'));
   const minAmountParam = searchParams.get('minAmount');
   const maxAmountParam = searchParams.get('maxAmount');
   const minAmount = minAmountParam ? Number(minAmountParam) : undefined;
@@ -44,7 +46,8 @@ export async function GET(request: NextRequest) {
       maxAmount,
       from,
       to,
-      tag,
+      tags,
+      tagMatch,
       page,
       itemsPerPage,
       sortBy,

@@ -149,7 +149,7 @@ describe('FinanceTable', () => {
       currentPage: 1,
     });
 
-    render(<FinanceTable searchParams={{ tag: 'GSX' }} />);
+    render(<FinanceTable searchParams={{ tag: ['GSX', 'Viaje'] }} />);
 
     expect(await screen.findByText('Sin resultados')).toBeInTheDocument();
   });
@@ -200,7 +200,8 @@ describe('FinanceTable', () => {
       accion: 'Ingreso',
       from: '2023-01-01',
       to: '2023-01-31',
-      tag: 'GSX',
+      tag: ['GSX', 'Viaje'],
+      tagMatch: 'any',
       page: '2',
     };
 
@@ -217,7 +218,8 @@ describe('FinanceTable', () => {
       accion: 'Ingreso',
       from: '2023-01-01',
       to: '2023-01-31',
-      tag: 'GSX',
+      tags: ['GSX', 'Viaje'],
+      tagMatch: 'any',
       page: 2,
       itemsPerPage: 100,
       sortBy: 'fecha',
