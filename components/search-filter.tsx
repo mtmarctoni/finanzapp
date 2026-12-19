@@ -287,6 +287,15 @@ export function SearchFilter({
     } else if (e.key === 'ArrowDown' && count > 0) {
       e.preventDefault();
       setHighlight(active + 1 >= count ? 0 : active + 1);
+    } else if (
+      e.key === 'ArrowDown' &&
+      !suggestOpen &&
+      suggestTags(filters.search, tagOptions, selectedTags).length > 0
+    ) {
+      // Closed after Escape or a blur: ArrowDown opens it again.
+      e.preventDefault();
+      setSuggestOpen(true);
+      setHighlight(0);
     } else if (e.key === 'ArrowUp' && count > 0) {
       e.preventDefault();
       setHighlight(active <= 0 ? count - 1 : active - 1);

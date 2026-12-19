@@ -177,6 +177,21 @@ describe('SearchFilter tag suggestions', () => {
     expect(list()).not.toBeInTheDocument();
   });
 
+  it('opens again on ArrowDown after it was closed', () => {
+    render(<SearchFilter tagOptions={TAGS} />);
+    type('ga');
+    fireEvent.keyDown(box(), { key: 'Escape' });
+    expect(list()).not.toBeInTheDocument();
+
+    fireEvent.keyDown(box(), { key: 'ArrowDown' });
+
+    expect(list()).toBeInTheDocument();
+    expect(box()).toHaveAttribute(
+      'aria-activedescendant',
+      screen.getAllByRole('option')[0].id,
+    );
+  });
+
   it('shows nothing once 20 tags are picked', () => {
     const picked = Array.from({ length: 20 }, (_, i) => `tag=t${i}`).join('&');
     withUrl(picked);
