@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
   DialogContent,
@@ -13,6 +14,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { MAX_TAGS } from '@/lib/entries/tags';
+import { foldText, parseTagMatch, parseTagParams } from '@/lib/search-text';
 import { cn } from '@/lib/utils';
 
 interface SearchFilterProps {
@@ -49,7 +52,14 @@ const ACCIONES = [
 ];
 
 /** The URL parameters this bar sets and shows. */
-const OWNED_PARAMS = ['search', 'accion', 'from', 'to', 'tag'] as const;
+const OWNED_PARAMS = [
+  'search',
+  'accion',
+  'from',
+  'to',
+  'tag',
+  'tagMatch',
+] as const;
 
 const PRESETS = [
   { months: 1, label: 'Este mes' },
@@ -137,14 +147,16 @@ function Chip({
  * Records search + filters. A search field and a rail of chips that apply
  * immediately (type, period presets, custom dates in a sheet). Filters live
  * in the URL: search, accion, from, to, and page resets to 1 on every change.
- * A `tag` in the URL (set by tapping a tag on a record) shows as a chip that
- * removes it.
+ * Tags live in the URL as one `tag` parameter each, with `tagMatch=any` for
+ * "any of them" (absent for "all of them"). A tag tapped on a record sets a
+ * single `tag`; each selected tag shows as a chip that removes only it.
  */
 export function SearchFilter({
   defaultValues,
   onSearch,
   showActionFilter = true,
   className = '',
+  tagOptions = [],
 }: SearchFilterProps) {
   const router = useRouter();
   const pathname = usePathname();
@@ -161,14 +173,17 @@ export function SearchFilter({
     toDate: defaultValues?.toDate ?? fromYMD(searchParams.get('to')),
   });
   const [filters, setFilters] = useState<Filters>(initialFilters);
-  const tag = searchParams.get('tag') ?? '';
+  const selectedTags = parseTagParams(searchParams.getAll('tag'));
+  const tagMatch = parseTagMatch(searchParams.get('tagMatch'));
 
   // The URL can change from outside the bar, such as a tag tapped in a
   // record's sheet: show the filters it now holds. Only the values this bar
   // owns count, so paging or sorting keeps a search typed but not submitted.
-  const owned = OWNED_PARAMS.map((key) => searchParams.get(key) ?? '').join(
-    '\n',
-  );
+  const owned = OWNED_PARAMS.map((key) =>
+    key === 'tag'
+      ? searchParams.getAll('tag').join('\u0001')
+      : (searchParams.get(key) ?? ''),
+  ).join('\n');
   const [shownOwned, setShownOwned] = useState(owned);
   if (owned !== shownOwned) {
     setShownOwned(owned);
@@ -176,6 +191,9 @@ export function SearchFilter({
   }
   const [datesOpen, setDatesOpen] = useState(false);
   const [draft, setDraft] = useState({ from: '', to: '' });
+  const [tagsOpen, setTagsOpen] = useState(false);
+  const [draftTags, setDraftTags] = useState<string[]>([]);
+  const [tagQuery, setTagQuery] = useState('');
 
   const apply = (next: Filters) => {
     setFilters(next);
@@ -210,16 +228,42 @@ export function SearchFilter({
     params.delete('from');
     params.delete('to');
     params.delete('tag');
+    params.delete('tagMatch');
     params.set('page', '1');
     router.push(`${pathname}?${params.toString()}`);
   };
 
-  const removeTag = () => {
+  const pushTags = (tags: string[], match: 'all' | 'any') => {
     const params = new URLSearchParams(Array.from(searchParams.entries()));
     params.delete('tag');
+    for (const t of tags) params.append('tag', t);
+    if (tags.length >= 2 && match === 'any') params.set('tagMatch', 'any');
+    else params.delete('tagMatch');
     params.set('page', '1');
     router.push(`${pathname}?${params.toString()}`);
   };
+
+  const openTags = () => {
+    setDraftTags(selectedTags);
+    setTagQuery('');
+    setTagsOpen(true);
+  };
+
+  const toggleDraftTag = (t: string) =>
+    setDraftTags((prev) =>
+      prev.includes(t) ? prev.filter((x) => x !== t) : [...prev, t],
+    );
+
+  // A selected tag the user has no record tag list for (it came from a link)
+  // still shows in the sheet, ticked.
+  const sheetTags = [
+    ...tagOptions,
+    ...selectedTags.filter((t) => !tagOptions.includes(t)),
+  ];
+  const foldedQuery = foldText(tagQuery.trim());
+  const visibleTags = sheetTags.filter((t) =>
+    foldText(t).includes(foldedQuery),
+  );
 
   const activePreset = PRESETS.find((p) => {
     const r = presetRange(p.months);
@@ -230,7 +274,7 @@ export function SearchFilter({
   const customRange =
     !activePreset && Boolean(filters.fromDate ?? filters.toDate);
   const hasFilters =
-    Boolean(tag) ||
+    selectedTags.length > 0 ||
     Boolean(filters.search) ||
     filters.accion !== 'todos' ||
     Boolean(filters.fromDate ?? filters.toDate);
@@ -294,7 +338,7 @@ export function SearchFilter({
               type="search"
               enterKeyHint="search"
               aria-label="Buscar registros"
-              placeholder="Buscar por descripción o plataforma..."
+              placeholder="Buscar por texto o etiqueta..."
               value={filters.search}
               onChange={(e) =>
                 setFilters((prev) => ({ ...prev, search: e.target.value }))
@@ -320,20 +364,17 @@ export function SearchFilter({
             role="toolbar"
             aria-label="Filtros"
           >
-            {tag && (
-              <span className="inline-flex h-9 min-w-0 max-w-[14rem] shrink-0 items-center gap-1.5 rounded-full bg-surface-3 pl-3 pr-1 text-[13px] font-semibold tracking-[-0.01em] text-foreground">
-                <Tag className="h-3.5 w-3.5 shrink-0 text-subtle" aria-hidden />
-                <span className="truncate">{tag}</span>
-                <button
-                  type="button"
-                  aria-label="Quitar filtro de etiqueta"
-                  onClick={removeTag}
-                  className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-subtle transition-colors hover:bg-surface-4 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </span>
-            )}
+            <Chip
+              active={selectedTags.length > 0}
+              onClick={openTags}
+              aria-haspopup="dialog"
+            >
+              <Tag className="h-3.5 w-3.5" aria-hidden />
+              {selectedTags.length > 0
+                ? `Etiquetas (${selectedTags.length})`
+                : 'Etiquetas'}
+              <ChevronDown className="h-3.5 w-3.5 opacity-60" aria-hidden />
+            </Chip>
             {showActionFilter && (
               <>
                 {ACCIONES.map((a) => (
@@ -382,7 +423,149 @@ export function SearchFilter({
               </Chip>
             )}
           </div>
+
+          {selectedTags.length > 0 && (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <ul
+                className="flex min-w-0 flex-wrap gap-2"
+                aria-label="Etiquetas elegidas"
+              >
+                {selectedTags.map((t) => (
+                  <li
+                    key={t}
+                    className="inline-flex h-9 min-w-0 max-w-[14rem] items-center gap-1.5 rounded-full bg-surface-3 pl-3 pr-1 text-[13px] font-semibold tracking-[-0.01em] text-foreground"
+                  >
+                    <Tag
+                      className="h-3.5 w-3.5 shrink-0 text-subtle"
+                      aria-hidden
+                    />
+                    <span className="truncate">{t}</span>
+                    <button
+                      type="button"
+                      aria-label={`Quitar etiqueta ${t}`}
+                      onClick={() =>
+                        pushTags(
+                          selectedTags.filter((x) => x !== t),
+                          tagMatch,
+                        )
+                      }
+                      className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-subtle transition-colors hover:bg-surface-4 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {selectedTags.length >= 2 && (
+                <div
+                  role="radiogroup"
+                  aria-label="Coincidir etiquetas"
+                  className="inline-flex h-9 items-center rounded-full bg-surface-2 p-1 text-[13px] font-semibold"
+                >
+                  {(
+                    [
+                      ['all', 'Todas'],
+                      ['any', 'Cualquiera'],
+                    ] as const
+                  ).map(([value, label]) => (
+                    <label
+                      key={value}
+                      className={cn(
+                        'inline-flex h-7 cursor-pointer items-center rounded-full px-3 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring',
+                        tagMatch === value
+                          ? 'bg-foreground text-background'
+                          : 'text-subtle hover:text-foreground',
+                      )}
+                    >
+                      <input
+                        type="radio"
+                        name="tag-match"
+                        value={value}
+                        checked={tagMatch === value}
+                        onChange={() => pushTags(selectedTags, value)}
+                        className="sr-only"
+                      />
+                      {label}
+                    </label>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
+
+        <Dialog open={tagsOpen} onOpenChange={setTagsOpen}>
+          <DialogContent className="gap-0 sm:max-w-sm">
+            <div
+              aria-hidden
+              className="mx-auto -mt-2 mb-4 h-1 w-9 rounded-full bg-surface-4 sm:hidden"
+            />
+            <DialogTitle className="text-[17px] font-semibold tracking-[-0.02em]">
+              Etiquetas
+            </DialogTitle>
+            <DialogDescription className="mt-1 text-[13px] text-subtle">
+              Muestra solo los registros con las etiquetas elegidas.
+            </DialogDescription>
+            {sheetTags.length === 0 ? (
+              <p className="mt-5 text-[15px] text-subtle">
+                Aún no has usado etiquetas.
+              </p>
+            ) : (
+              <div className="mt-5">
+                <Input
+                  type="search"
+                  aria-label="Filtrar etiquetas"
+                  placeholder="Filtrar etiquetas..."
+                  value={tagQuery}
+                  onChange={(e) => setTagQuery(e.target.value)}
+                  className="h-10"
+                />
+                <div className="mt-3 max-h-64 overflow-y-auto rounded-[20px] border border-hairline bg-surface px-4">
+                  {visibleTags.length === 0 ? (
+                    <p className="py-4 text-[15px] text-subtle">
+                      Ninguna etiqueta coincide.
+                    </p>
+                  ) : (
+                    visibleTags.map((t) => {
+                      const checked = draftTags.includes(t);
+                      return (
+                        <label
+                          key={t}
+                          className="flex min-h-12 cursor-pointer items-center gap-3 border-t border-hairline text-[15px] first:border-t-0"
+                        >
+                          <Checkbox
+                            checked={checked}
+                            disabled={!checked && draftTags.length >= MAX_TAGS}
+                            onCheckedChange={() => toggleDraftTag(t)}
+                          />
+                          <span className="min-w-0 truncate">{t}</span>
+                        </label>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            )}
+            <div className="mt-5 grid grid-cols-2 gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setDraftTags([])}
+              >
+                Limpiar
+              </Button>
+              <Button
+                type="button"
+                onClick={() => {
+                  setTagsOpen(false);
+                  pushTags(draftTags, tagMatch);
+                }}
+              >
+                Aplicar
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
 
         <Dialog open={datesOpen} onOpenChange={setDatesOpen}>
           <DialogContent className="gap-0 sm:max-w-sm">
