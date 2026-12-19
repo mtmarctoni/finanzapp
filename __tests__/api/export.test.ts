@@ -37,11 +37,13 @@ describe('GET /api/export', () => {
 
   it('passes the tag filter through and writes the new columns', async () => {
     const response = await GET(
-      new Request('http://localhost/api/export?tag=GSX&search=gas'),
+      new Request(
+        'http://localhost/api/export?tag=GSX&search=gas&accion=Gasto',
+      ),
     );
 
     expect(exportEntries).toHaveBeenCalledWith(
-      { search: 'gas', tipo: '', from: '', to: '', tag: 'GSX' },
+      { search: 'gas', accion: 'Gasto', from: '', to: '', tag: 'GSX' },
       'user-1',
     );
     const workbook = XLSX.read(Buffer.from(await response.arrayBuffer()));
