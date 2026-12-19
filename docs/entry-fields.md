@@ -132,8 +132,7 @@ design. It has not been done. What is already decided about it:
 
 - It starts with a read-only report (SELECT only) that the owner runs on
   production: which shapes the two notes take, with counts and examples. The
-  rules for the move are written from that report, not from
-  `db/import-finanzapp.csv`, which is stale.
+  rules for the move are written from that report.
 - The move is rehearsed on a local copy of production and checked there:
   same number of rows, same sum of `cantidad`, and every changed row listed
   with its old and new values for the owner to read.
