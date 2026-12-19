@@ -59,9 +59,9 @@ This is a personal app: we want the simple fix, not the most robust one.
 - `hooks/use-toast.ts` has `TOAST_LIMIT = 1`: a second delete replaces the
   first toast. The first pending delete must then commit at once, not be lost
   and not be left hanging.
-- Leaving the page (navigation, tab close) during the wait: commit what is
-  pending on navigation inside the app; on tab close it is fine to drop it
-  (the record survives).
+- Leaving the page during the wait: the delete must still happen. Sending
+  it at the moment of the page change does not work (see "Changed after
+  testing"). On tab close it is fine to drop it (the record survives).
 - The table also refreshes from the server (pagination, filters). A refresh
   during the wait must not bring the pending row back on screen.
 
@@ -70,3 +70,16 @@ This is a personal app: we want the simple fix, not the most robust one.
 - Where the pending-delete logic lives (a small hook shared by the table and
   the detail sheet is the obvious shape).
 - Exact description format for the toast, using the existing formatters.
+
+## Changed after testing in the browser (2026-12-19)
+
+- Leaving the records page during the wait left the toast open for ever and
+  never deleted the record. A server action only works on a page that
+  imports it, so the dashboard rejected `deleteEntry`.
+- Fix: the waiting batch lives outside React (like the toast store). Its
+  timer and its Deshacer toast survive a page change; Deshacer works on any
+  page; coming back to the records page keeps the row hidden. The delete goes
+  through a new `DELETE /api/entries` route (body `{ ids }`, scoped to the
+  signed-in user). Still no database change.
+- The toast description uses the list's sign rules and short date
+  ("Gasto aleatorio · -134,85 € · 27 nov 2026").
