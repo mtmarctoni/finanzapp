@@ -10,6 +10,11 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-19-undo-delete-design.md`
 
+> **Executed 2026-12-19.** Browser testing changed two decisions below: a
+> waiting delete now survives a page change instead of being sent on unmount,
+> and it goes through a new `DELETE /api/entries` route instead of the server
+> actions. See "Changed after testing" in the design.
+
 ## Global Constraints
 
 - No database change and no change to `lib/actions.ts` or `lib/entries/repo.ts`.
