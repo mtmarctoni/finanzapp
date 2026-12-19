@@ -203,7 +203,12 @@ export default function FinanceTable({
       setHiddenLeft(el.scrollLeft > 0);
       setHiddenRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
       const top = el.getBoundingClientRect().top + window.scrollY;
-      const below = PAGE_BOTTOM_SPACE + (hasPagination ? PAGINATION_SPACE : 0);
+      const main = el.closest('main');
+      const pager = el.nextElementSibling;
+      const below =
+        (main ? parseFloat(getComputedStyle(main).paddingBottom) : 0) +
+        (pager ? pager.getBoundingClientRect().height : 0) +
+        1;
       setMaxHeight(
         Math.max(MIN_TABLE_HEIGHT, window.innerHeight - top - below),
       );
@@ -629,9 +634,7 @@ function SortHead({
   );
 }
 
-/** Space kept free under the table: the page's bottom padding and the pager. */
-const PAGE_BOTTOM_SPACE = 48;
-const PAGINATION_SPACE = 64;
+/** The table box never gets shorter than this, even in a very low window. */
 const MIN_TABLE_HEIGHT = 320;
 
 /*
