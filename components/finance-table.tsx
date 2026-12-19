@@ -31,6 +31,7 @@ import {
 } from '@/components/records/record-format';
 import { RecordList } from '@/components/records/record-list';
 import { RecordsEmpty } from '@/components/records/records-empty';
+import { RowTags } from '@/components/records/row-tags';
 import { useIsDesktop } from '@/components/records/use-is-desktop';
 import {
   RecordListSkeleton,
@@ -612,16 +613,19 @@ function DesktopRow({
       <td className="max-w-[260px] px-3 py-2.5">
         <div className="flex items-center gap-3">
           <CategoryTile name={entry.tipo} size="sm" />
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onOpen();
-            }}
-            className="truncate rounded-sm text-left font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
-          >
-            {entry.que}
-          </button>
+          <div className="min-w-0">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpen();
+              }}
+              className="block max-w-full truncate rounded-sm text-left font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+            >
+              {entry.que}
+            </button>
+            <RowTags tags={entry.tags} className="mt-1" />
+          </div>
         </div>
       </td>
       <td className="whitespace-nowrap px-3 text-subtle">{entry.tipo}</td>
