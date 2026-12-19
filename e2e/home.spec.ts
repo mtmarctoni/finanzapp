@@ -88,6 +88,11 @@ test.describe('Home Page', () => {
     const box = await scroller.boundingBox();
     if (!box) throw new Error('missing bounding box');
     expect(box.y + box.height).toBeLessThanOrEqual(720);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollHeight <= window.innerHeight,
+      ),
+    ).toBe(true);
 
     await scroller.evaluate((el) => el.scrollTo({ left: el.scrollWidth }));
     await expect(scroller).toHaveAttribute('data-hidden-left', '');
