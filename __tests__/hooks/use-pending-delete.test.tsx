@@ -1,0 +1,144 @@
+import { act, renderHook } from '@testing-library/react';
+
+const mockDismiss = jest.fn();
+const mockToast = jest.fn(() => ({ dismiss: mockDismiss }));
+
+jest.mock('@/hooks/use-toast', () => ({
+  useToast: () => ({ toast: mockToast }),
+}));
+
+import { UNDO_WINDOW_MS, usePendingDelete } from '@/hooks/use-pending-delete';
+
+interface ToastCall {
+  action: { props: { onClick: () => void } };
+}
+
+function undoFromToast(call = 0) {
+  const args = mockToast.mock.calls[call] as unknown as [ToastCall];
+  return args[0].action.props.onClick;
+}
+
+let commit: jest.Mock;
+let onCommitted: jest.Mock;
+let onFailed: jest.Mock;
+
+function render() {
+  return renderHook(() => usePendingDelete({ commit, onCommitted, onFailed }));
+}
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  mockToast.mockClear();
+  mockDismiss.mockClear();
+  commit = jest.fn(async () => {});
+  onCommitted = jest.fn();
+  onFailed = jest.fn();
+});
+
+afterEach(() => {
+  jest.useRealTimers();
+});
+
+describe('usePendingDelete', () => {
+  it('hides the ids, shows an undo toast, and commits after the window', async () => {
+    const { result } = render();
+
+    act(() => {
+      result.current.schedule(['1'], {
+        title: 'Registro eliminado',
+        description: 'Salario',
+      });
+    });
+
+    expect(result.current.pendingIds.has('1')).toBe(true);
+    expect(mockToast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Registro eliminado',
+        description: 'Salario',
+        duration: Infinity,
+      }),
+    );
+    expect(commit).not.toHaveBeenCalled();
+
+    await act(async () => {
+      jest.advanceTimersByTime(UNDO_WINDOW_MS);
+    });
+
+    expect(commit).toHaveBeenCalledWith(['1']);
+    expect(onCommitted).toHaveBeenCalledWith(['1']);
+    expect(mockDismiss).toHaveBeenCalled();
+    expect(result.current.pendingIds.size).toBe(0);
+  });
+
+  it('undo brings the ids back and never commits', async () => {
+    const { result } = render();
+
+    act(() => {
+      result.current.schedule(['1'], { title: 'Registro eliminado' });
+    });
+    act(() => {
+      undoFromToast()();
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(UNDO_WINDOW_MS * 2);
+    });
+
+    expect(result.current.pendingIds.size).toBe(0);
+    expect(commit).not.toHaveBeenCalled();
+    expect(onCommitted).not.toHaveBeenCalled();
+  });
+
+  it('reports a failed commit and releases the ids', async () => {
+    commit.mockRejectedValue(new Error('db down'));
+    const { result } = render();
+
+    act(() => {
+      result.current.schedule(['1'], { title: 'Registro eliminado' });
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(UNDO_WINDOW_MS);
+    });
+
+    expect(onFailed).toHaveBeenCalledWith(['1'], expect.any(Error));
+    expect(onCommitted).not.toHaveBeenCalled();
+    expect(result.current.pendingIds.size).toBe(0);
+  });
+
+  it('commits the waiting batch at once when a second delete starts', async () => {
+    const { result } = render();
+
+    act(() => {
+      result.current.schedule(['1'], { title: 'Registro eliminado' });
+    });
+    await act(async () => {
+      result.current.schedule(['2'], { title: 'Registro eliminado' });
+    });
+
+    expect(commit).toHaveBeenCalledWith(['1']);
+    expect(onCommitted).toHaveBeenCalledWith(['1']);
+    expect(result.current.pendingIds.has('1')).toBe(false);
+    expect(result.current.pendingIds.has('2')).toBe(true);
+    expect(commit).not.toHaveBeenCalledWith(['2']);
+
+    await act(async () => {
+      jest.advanceTimersByTime(UNDO_WINDOW_MS);
+    });
+
+    expect(commit).toHaveBeenCalledWith(['2']);
+    expect(commit).toHaveBeenCalledTimes(2);
+    expect(result.current.pendingIds.size).toBe(0);
+  });
+
+  it('commits the waiting batch when the component unmounts', () => {
+    const { result, unmount } = render();
+
+    act(() => {
+      result.current.schedule(['1'], { title: 'Registro eliminado' });
+    });
+    unmount();
+
+    expect(commit).toHaveBeenCalledWith(['1']);
+    expect(onCommitted).not.toHaveBeenCalled();
+    expect(onFailed).not.toHaveBeenCalled();
+  });
+});
