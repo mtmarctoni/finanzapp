@@ -391,7 +391,7 @@ export default function FinanceTable({
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-hairline">
-                  <th className="h-11 w-12 pl-4 pr-0 text-left align-middle">
+                  <th className="sticky left-0 z-10 h-11 w-12 min-w-12 max-w-12 bg-surface pl-4 pr-0 text-left align-middle">
                     <Checkbox
                       checked={allSelected}
                       onCheckedChange={toggleAll}
@@ -399,7 +399,13 @@ export default function FinanceTable({
                       className="border-hairline-strong"
                     />
                   </th>
-                  <SortHead field="que" label="Qué" aria="qué" {...sortProps} />
+                  <SortHead
+                    field="que"
+                    label="Qué"
+                    aria="qué"
+                    className={cn('left-12', PINNED_HEAD, EDGE_LEFT)}
+                    {...sortProps}
+                  />
                   <SortHead
                     field="tipo"
                     label="Tipo"
@@ -439,16 +445,18 @@ export default function FinanceTable({
                     label="Cantidad"
                     aria="cantidad"
                     align="right"
+                    className={cn(
+                      'right-0 min-w-[132px]',
+                      PINNED_HEAD,
+                      EDGE_RIGHT,
+                    )}
                     {...sortProps}
                   />
-                  <PlainHead className="w-[124px] pr-4 text-right">
-                    <span className="sr-only md:not-sr-only">Acciones</span>
-                  </PlainHead>
                 </tr>
               </thead>
               <tbody>
                 {!loaded ? (
-                  <TableRowsSkeleton columns={13} />
+                  <TableRowsSkeleton columns={12} />
                 ) : (
                   entries.data.map((entry) => (
                     <DesktopRow
@@ -563,6 +571,17 @@ function SortHead({
   );
 }
 
+/*
+ * Pinned columns stay put while the middle columns scroll sideways. Their
+ * background is opaque and follows the row's hover and selected colours, so
+ * text scrolling underneath never shows through.
+ */
+const PINNED_HEAD = 'sticky z-10 bg-surface';
+const PINNED_CELL =
+  'sticky z-10 bg-surface transition-colors group-hover:bg-surface-2 group-data-[state=selected]:bg-surface-2';
+const EDGE_LEFT = 'shadow-[1px_0_0_var(--hairline)]';
+const EDGE_RIGHT = 'shadow-[-1px_0_0_var(--hairline)]';
+
 /** Tags shown as chips in a row; the rest collapse into one "+N" chip. */
 const MAX_TAG_CHIPS = 2;
 
@@ -599,9 +618,12 @@ function DesktopRow({
     <tr
       data-state={selected ? 'selected' : undefined}
       onClick={onOpen}
-      className="group cursor-pointer border-b border-hairline transition-colors last:border-0 hover:bg-surface-2/60 data-[state=selected]:bg-surface-2"
+      className="group cursor-pointer border-b border-hairline transition-colors last:border-0 hover:bg-surface-2 data-[state=selected]:bg-surface-2"
     >
-      <td className="w-12 pl-4 pr-0" onClick={stop}>
+      <td
+        className={cn('left-0 w-12 min-w-12 max-w-12 pl-4 pr-0', PINNED_CELL)}
+        onClick={stop}
+      >
         <Checkbox
           checked={selected}
           onCheckedChange={onToggle}
@@ -609,7 +631,13 @@ function DesktopRow({
           className="border-hairline-strong"
         />
       </td>
-      <td className="max-w-[220px] px-3 py-2.5">
+      <td
+        className={cn(
+          'left-12 max-w-[220px] px-3 py-2.5',
+          PINNED_CELL,
+          EDGE_LEFT,
+        )}
+      >
         <div className="flex items-center gap-3">
           <CategoryTile name={entry.tipo} size="sm" />
           <button
@@ -680,7 +708,13 @@ function DesktopRow({
       <td className="num whitespace-nowrap px-3 text-subtle">
         {shortDate(entry.fecha)}
       </td>
-      <td className="whitespace-nowrap px-3 text-right">
+      <td
+        className={cn(
+          'right-0 min-w-[132px] whitespace-nowrap px-3 text-right',
+          PINNED_CELL,
+          EDGE_RIGHT,
+        )}
+      >
         <RecordAmount
           accion={entry.accion}
           amount={amount}
@@ -694,9 +728,11 @@ function DesktopRow({
             {formatCurrency(amount * 2)} total
           </span>
         )}
-      </td>
-      <td className="pr-3" onClick={stop}>
-        <div className="flex justify-end gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 group-data-[state=selected]:opacity-100">
+        <div
+          role="group"
+          aria-label={`Acciones de ${entry.que}`}
+          className="glass absolute inset-y-1.5 right-2 flex items-center gap-0.5 rounded-full border border-hairline px-1 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:pointer-events-none"
+        >
           <RowAction
             title="Editar"
             aria-label={`Editar entrada ${entry.id}`}
@@ -727,15 +763,21 @@ function DesktopRow({
   );
 }
 
+/** A round icon button in the floating bar. A click never opens the row. */
 function RowAction({
   className,
+  onClick,
   ...props
 }: React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
     <button
       type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick?.(e);
+      }}
       className={cn(
-        'grid h-8 w-8 place-items-center rounded-lg text-subtle transition-colors hover:bg-surface-3 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 [&_svg]:h-4 [&_svg]:w-4',
+        'grid h-8 w-8 place-items-center rounded-full text-subtle transition-colors hover:bg-surface-3 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 [&_svg]:h-4 [&_svg]:w-4',
         className,
       )}
       {...props}

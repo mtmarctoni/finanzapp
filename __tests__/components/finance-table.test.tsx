@@ -125,7 +125,7 @@ describe('FinanceTable', () => {
     expect(screen.getByText('Nota')).toBeInTheDocument();
     expect(screen.getByText('Comercio')).toBeInTheDocument();
     expect(screen.getByText('Quién')).toBeInTheDocument();
-    expect(screen.getByText('Acciones')).toBeInTheDocument();
+    expect(screen.queryByText('Acciones')).not.toBeInTheDocument();
 
     // Check that the entries are rendered
     await waitFor(() => {
@@ -153,6 +153,22 @@ describe('FinanceTable', () => {
     expect(screen.getByText('Nómina de enero').closest('td')?.textContent).toBe(
       'Nómina de enero',
     );
+  });
+
+  it('keeps the row actions inside the amount cell', async () => {
+    render(<FinanceTable />);
+
+    const edit = await screen.findByRole('button', {
+      name: 'Editar entrada 1',
+    });
+    // The amount renders as "-1.000,00 €" (es-ES grouping).
+    expect(edit.closest('td')).toHaveTextContent('1.000');
+    expect(
+      screen.getByRole('button', { name: 'Duplicar entrada 1' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Eliminar entrada 1' }),
+    ).toBeInTheDocument();
   });
 
   it('shows two tag chips as links, then +N', async () => {
