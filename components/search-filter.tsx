@@ -3,7 +3,7 @@
 import { endOfMonth, startOfMonth, subMonths } from 'date-fns';
 import { CalendarDays, ChevronDown, SearchIcon, Tag, X } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -15,7 +15,13 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { MAX_TAGS } from '@/lib/entries/tags';
-import { foldText, parseTagMatch, parseTagParams } from '@/lib/search-text';
+import {
+  dropTypedWord,
+  foldText,
+  parseTagMatch,
+  parseTagParams,
+  suggestTags,
+} from '@/lib/search-text';
 import { cn } from '@/lib/utils';
 
 interface SearchFilterProps {
@@ -194,6 +200,16 @@ export function SearchFilter({
   const [tagsOpen, setTagsOpen] = useState(false);
   const [draftTags, setDraftTags] = useState<string[]>([]);
   const [tagQuery, setTagQuery] = useState('');
+  // Tag suggestions under the search box: open while the person types,
+  // closed on blur, Escape, submit and after a pick.
+  const [suggestOpen, setSuggestOpen] = useState(false);
+  const [highlight, setHighlight] = useState(-1);
+  const listboxId = useId();
+  const suggestions = suggestOpen
+    ? suggestTags(filters.search, tagOptions, selectedTags)
+    : [];
+  const active = highlight < suggestions.length ? highlight : -1;
+  const optionId = (i: number) => `${listboxId}-option-${i}`;
 
   const apply = (next: Filters) => {
     setFilters(next);
@@ -233,14 +249,51 @@ export function SearchFilter({
     router.push(`${pathname}?${params.toString()}`);
   };
 
-  const pushTags = (tags: string[], match: 'all' | 'any') => {
+  /** Sets the tags; with `search`, also the search text, in one navigation. */
+  const pushTags = (tags: string[], match: 'all' | 'any', search?: string) => {
     const params = new URLSearchParams(Array.from(searchParams.entries()));
+    if (search !== undefined) {
+      if (search) params.set('search', search);
+      else params.delete('search');
+    }
     params.delete('tag');
     for (const t of tags) params.append('tag', t);
     if (tags.length >= 2 && match === 'any') params.set('tagMatch', 'any');
     else params.delete('tagMatch');
     params.set('page', '1');
     router.push(`${pathname}?${params.toString()}`);
+  };
+
+  const closeSuggestions = () => {
+    setSuggestOpen(false);
+    setHighlight(-1);
+  };
+
+  /** Adds a suggested tag and takes the typed word out of the search. */
+  const pickSuggestion = (tag: string) => {
+    const search = dropTypedWord(filters.search);
+    closeSuggestions();
+    setFilters((prev) => ({ ...prev, search }));
+    pushTags([...selectedTags, tag], tagMatch, search);
+  };
+
+  const onSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    const count = suggestions.length;
+    if (e.key === 'Escape') {
+      if (count === 0) return;
+      // A search input clears its text on Escape: keep the text.
+      e.preventDefault();
+      closeSuggestions();
+    } else if (e.key === 'ArrowDown' && count > 0) {
+      e.preventDefault();
+      setHighlight(active + 1 >= count ? 0 : active + 1);
+    } else if (e.key === 'ArrowUp' && count > 0) {
+      e.preventDefault();
+      setHighlight(active <= 0 ? count - 1 : active - 1);
+    } else if (e.key === 'Enter' && active >= 0) {
+      e.preventDefault();
+      pickSuggestion(suggestions[active]);
+    }
   };
 
   const openTags = () => {
@@ -324,6 +377,7 @@ export function SearchFilter({
             className="relative md:max-w-md"
             onSubmit={(e) => {
               e.preventDefault();
+              closeSuggestions();
               apply(filters);
             }}
           >
@@ -336,15 +390,56 @@ export function SearchFilter({
             </button>
             <Input
               type="search"
+              role="combobox"
               enterKeyHint="search"
               aria-label="Buscar registros"
+              aria-autocomplete="list"
+              aria-expanded={suggestions.length > 0}
+              aria-controls={listboxId}
+              aria-activedescendant={active >= 0 ? optionId(active) : undefined}
+              autoComplete="off"
               placeholder="Buscar por texto o etiqueta..."
               value={filters.search}
-              onChange={(e) =>
-                setFilters((prev) => ({ ...prev, search: e.target.value }))
-              }
+              onChange={(e) => {
+                setFilters((prev) => ({ ...prev, search: e.target.value }));
+                setSuggestOpen(true);
+                setHighlight(-1);
+              }}
+              onKeyDown={onSearchKeyDown}
+              onBlur={closeSuggestions}
               className="h-11 pl-10 pr-10 [&::-webkit-search-cancel-button]:hidden"
             />
+            {suggestions.length > 0 && (
+              <div
+                id={listboxId}
+                role="listbox"
+                aria-label="Etiquetas sugeridas"
+                className="absolute inset-x-0 top-full z-40 mt-2 overflow-hidden rounded-[20px] border border-hairline bg-surface p-1 shadow-lg"
+              >
+                {suggestions.map((t, i) => (
+                  // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus -- the focus stays in the search box, which handles the keys (aria-activedescendant)
+                  <div
+                    key={t}
+                    id={optionId(i)}
+                    role="option"
+                    aria-selected={i === active}
+                    // Keep the focus in the box, so its blur does not close
+                    // the list before the click lands.
+                    onMouseDown={(e) => e.preventDefault()}
+                    onMouseEnter={() => setHighlight(i)}
+                    onClick={() => pickSuggestion(t)}
+                    className={cn(
+                      'flex min-h-11 cursor-pointer items-center gap-2 rounded-2xl px-3 text-[15px]',
+                      i === active && 'bg-surface-3',
+                    )}
+                  >
+                    <Tag className="h-4 w-4 shrink-0 text-subtle" aria-hidden />
+                    <span className="text-subtle">Etiqueta:</span>{' '}
+                    <span className="min-w-0 truncate font-semibold">{t}</span>
+                  </div>
+                ))}
+              </div>
+            )}
             {filters.search && (
               <button
                 type="button"
