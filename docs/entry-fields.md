@@ -66,6 +66,30 @@ the record shows its payment number and the total paid so far, for example
   entries each time they are shown (`lib/entries/payments.ts`). There is no
   starting point to keep in sync: every payment is in the ledger.
 
+## Search
+
+The design is in
+[superpowers/specs/2026-12-19-search-by-tags-design.md](superpowers/specs/2026-12-19-search-by-tags-design.md).
+
+- **The search box** on Registros and on Recurrentes looks in every text
+  field and in the tags. Each word must appear somewhere in the record, in
+  any order: "mercadona enero" finds a Mercadona entry with "enero" in its
+  note. Case and accents do not matter: "cafe" finds "Café", "exito" finds
+  "ÉXITO". Up to 8 words count; more are ignored.
+- **The "Etiquetas" chip** on Registros opens a sheet with every tag the
+  owner's entries use, most used first. With two or more tags ticked, a
+  switch picks **Todas** (an entry needs every tag, the default) or
+  **Cualquiera** (one tag is enough). Tags match by their exact stored
+  spelling.
+- **The page address** carries one `tag` parameter per tag and
+  `tagMatch=any` for Cualquiera: `/records?tag=Viaje&tag=Jap%C3%B3n&tagMatch=any`.
+  Without `tagMatch`, or with any other value, every tag must match. At most
+  20 tags count. A link with one `tag`, such as the one a tapped tag opens,
+  works as before. The Excel export follows the same parameters.
+- **No schema change.** The accents are folded in the query
+  (`translate(lower(...))`, `lib/search-text.ts`), and the tag filter uses the
+  existing index on `tags`.
+
 ## Public API
 
 `POST /api/v1/entries` accepts the optional `tags`, `dato_valor` and
