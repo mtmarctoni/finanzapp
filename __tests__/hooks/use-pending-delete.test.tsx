@@ -35,7 +35,12 @@ beforeEach(() => {
   onFailed = jest.fn();
 });
 
-afterEach(() => {
+afterEach(async () => {
+  // The waiting batch lives outside React; finish it so it cannot leak into
+  // the next test.
+  await act(async () => {
+    jest.runOnlyPendingTimers();
+  });
   jest.useRealTimers();
 });
 
@@ -129,7 +134,7 @@ describe('usePendingDelete', () => {
     expect(result.current.pendingIds.size).toBe(0);
   });
 
-  it('commits the waiting batch when the component unmounts', () => {
+  it('keeps waiting after the page changes and deletes when the window ends', async () => {
     const { result, unmount } = render();
 
     act(() => {
@@ -137,8 +142,71 @@ describe('usePendingDelete', () => {
     });
     unmount();
 
+    expect(commit).not.toHaveBeenCalled();
+    expect(mockDismiss).not.toHaveBeenCalled();
+
+    await act(async () => {
+      jest.advanceTimersByTime(UNDO_WINDOW_MS);
+    });
+
     expect(commit).toHaveBeenCalledWith(['1']);
+    expect(mockDismiss).toHaveBeenCalled();
     expect(onCommitted).not.toHaveBeenCalled();
+  });
+
+  it('can still be undone after the page changes', async () => {
+    const { result, unmount } = render();
+
+    act(() => {
+      result.current.schedule(['1'], { title: 'Registro eliminado' });
+    });
+    unmount();
+    act(() => {
+      undoFromToast()();
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(UNDO_WINDOW_MS * 2);
+    });
+
+    expect(commit).not.toHaveBeenCalled();
+  });
+
+  it('reports a failure with its own toast when no page is listening', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    commit.mockRejectedValue(new Error('db down'));
+    const { result, unmount } = render();
+
+    act(() => {
+      result.current.schedule(['1'], { title: 'Registro eliminado' });
+    });
+    unmount();
+    await act(async () => {
+      jest.advanceTimersByTime(UNDO_WINDOW_MS);
+    });
+
     expect(onFailed).not.toHaveBeenCalled();
+    expect(mockToast).toHaveBeenLastCalledWith({
+      title: 'Error al eliminar la entrada',
+      variant: 'destructive',
+    });
+  });
+
+  it('hides the waiting ids again when the page comes back', async () => {
+    const first = render();
+
+    act(() => {
+      first.result.current.schedule(['1'], { title: 'Registro eliminado' });
+    });
+    first.unmount();
+
+    const second = render();
+    expect(second.result.current.pendingIds.has('1')).toBe(true);
+
+    await act(async () => {
+      jest.advanceTimersByTime(UNDO_WINDOW_MS);
+    });
+
+    expect(onCommitted).toHaveBeenCalledWith(['1']);
+    expect(second.result.current.pendingIds.size).toBe(0);
   });
 });

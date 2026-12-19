@@ -1,9 +1,10 @@
 import { getServerSession } from 'next-auth';
+import { revalidatePath } from 'next/cache';
 import { type NextRequest, NextResponse } from 'next/server';
 
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';
 import { ITEMS_PER_PAGE } from '@/config';
-import { findEntries } from '@/lib/entries/repo';
+import { deleteEntriesByIds, findEntries } from '@/lib/entries/repo';
 import { parseTagMatch, parseTagParams } from '@/lib/search-text';
 
 export async function GET(request: NextRequest) {
@@ -66,6 +67,44 @@ export async function GET(request: NextRequest) {
     console.error('Error fetching entries:', error);
     return NextResponse.json(
       { error: 'Failed to fetch entries' },
+      { status: 500 },
+    );
+  }
+}
+
+/**
+ * Deletes the signed-in user's entries with the given ids. The records table
+ * calls it when an undo window ends, which can happen on any page: a server
+ * action only works on a page that imports it, so a plain route is used.
+ */
+export async function DELETE(request: NextRequest) {
+  const session = await getServerSession(authOptions);
+  if (!session?.user.id) {
+    return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
+  }
+
+  const body: unknown = await request.json().catch(() => null);
+  const ids =
+    body && typeof body === 'object' && 'ids' in body ? body.ids : null;
+  if (
+    !Array.isArray(ids) ||
+    ids.length === 0 ||
+    !ids.every((id): id is string => typeof id === 'string' && id !== '')
+  ) {
+    return NextResponse.json(
+      { error: 'Expected a non-empty list of ids' },
+      { status: 400 },
+    );
+  }
+
+  try {
+    await deleteEntriesByIds(ids, session.user.id);
+    revalidatePath('/');
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error('Error deleting entries:', error);
+    return NextResponse.json(
+      { error: 'Failed to delete entries' },
       { status: 500 },
     );
   }

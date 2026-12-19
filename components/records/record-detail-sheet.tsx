@@ -188,7 +188,7 @@ export function RecordDetailSheet({
               ¿Eliminar este registro?
             </p>
             <p className="mt-1 text-[13px] text-subtle">
-              Se borrará de forma permanente.
+              Podrás deshacerlo durante unos segundos.
             </p>
             <div className="mt-4 grid grid-cols-2 gap-2">
               <Button

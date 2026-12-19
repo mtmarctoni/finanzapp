@@ -15,16 +15,80 @@ interface PendingDeleteOptions {
   onFailed: (ids: string[], error: unknown) => void;
 }
 
+type ToastFn = ReturnType<typeof useToast>['toast'];
+
 interface Batch {
   ids: string[];
   timer: ReturnType<typeof setTimeout>;
   dismiss: () => void;
+  commit: (ids: string[]) => Promise<void>;
+  toast: ToastFn;
 }
+
+/*
+ * The waiting batch lives outside React, like the toast store. Sending the
+ * delete while the app changes page fails (the server rejects a server action
+ * sent during navigation), so a page change must not end the wait: the batch
+ * keeps its timer and its undo toast, and the delete runs when the window
+ * ends, on whatever page the person is.
+ */
+let batch: Batch | null = null;
+let pending: ReadonlySet<string> = new Set();
+const listeners = new Set<() => void>();
+/** Callbacks of the mounted component that reports the outcome, if any. */
+let reporter: { current: PendingDeleteOptions } | null = null;
+
+function setPending(next: ReadonlySet<string>) {
+  pending = next;
+  for (const listener of listeners) listener();
+}
+
+function release(ids: string[]) {
+  const next = new Set(pending);
+  for (const id of ids) next.delete(id);
+  setPending(next);
+}
+
+function flush(current: Batch) {
+  clearTimeout(current.timer);
+  current.dismiss();
+  if (batch === current) batch = null;
+  current.commit(current.ids).then(
+    () => {
+      reporter?.current.onCommitted(current.ids);
+      release(current.ids);
+    },
+    (error: unknown) => {
+      if (reporter) {
+        reporter.current.onFailed(current.ids, error);
+      } else {
+        console.error('Pending delete failed:', error);
+        current.toast({
+          title:
+            current.ids.length === 1
+              ? 'Error al eliminar la entrada'
+              : 'Error al eliminar las entradas',
+          variant: 'destructive',
+        });
+      }
+      release(current.ids);
+    },
+  );
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+const getSnapshot = () => pending;
 
 /**
  * Holds one batch of ids that are deleted on screen but not yet on the server.
- * The server delete runs when the undo window ends, when a new batch starts
- * (the app shows one toast at a time), or when the component unmounts.
+ * The server delete runs when the undo window ends or when a new batch starts
+ * (the app shows one toast at a time). Leaving the page does not cancel it.
  */
 export function usePendingDelete(options: PendingDeleteOptions): {
   /** Ids hidden on screen and not yet deleted on the server. */
@@ -35,68 +99,35 @@ export function usePendingDelete(options: PendingDeleteOptions): {
   ) => void;
 } {
   const { toast } = useToast();
-  const [pendingIds, setPendingIds] = React.useState<ReadonlySet<string>>(
-    () => new Set(),
+  const pendingIds = React.useSyncExternalStore(
+    subscribe,
+    getSnapshot,
+    getSnapshot,
   );
-  const batchRef = React.useRef<Batch | null>(null);
   const optionsRef = React.useRef(options);
 
   React.useEffect(() => {
     optionsRef.current = options;
   });
 
-  const release = React.useCallback((ids: string[]) => {
-    setPendingIds((current) => {
-      const next = new Set(current);
-      for (const id of ids) next.delete(id);
-      return next;
-    });
+  React.useEffect(() => {
+    reporter = optionsRef;
+    return () => {
+      if (reporter === optionsRef) reporter = null;
+    };
   }, []);
-
-  const flush = React.useCallback(
-    (batch: Batch) => {
-      clearTimeout(batch.timer);
-      batch.dismiss();
-      if (batchRef.current === batch) batchRef.current = null;
-      optionsRef.current.commit(batch.ids).then(
-        () => {
-          optionsRef.current.onCommitted(batch.ids);
-          release(batch.ids);
-        },
-        (error: unknown) => {
-          optionsRef.current.onFailed(batch.ids, error);
-          release(batch.ids);
-        },
-      );
-    },
-    [release],
-  );
-
-  React.useEffect(
-    () => () => {
-      const batch = batchRef.current;
-      if (!batch) return;
-      batchRef.current = null;
-      clearTimeout(batch.timer);
-      // Nobody is listening any more, so the outcome is not reported.
-      optionsRef.current.commit(batch.ids).catch((error: unknown) => {
-        console.error('Pending delete failed after leaving the page:', error);
-      });
-    },
-    [],
-  );
 
   const schedule = React.useCallback(
     (ids: string[], message: { title: string; description?: string }) => {
-      if (batchRef.current) flush(batchRef.current);
+      if (batch) flush(batch);
 
-      setPendingIds((current) => new Set([...current, ...ids]));
+      setPending(new Set([...pending, ...ids]));
 
       const undo = () => {
-        if (batchRef.current !== batch) return;
-        clearTimeout(batch.timer);
-        batchRef.current = null;
-        release(batch.ids);
+        if (batch !== next) return;
+        clearTimeout(next.timer);
+        batch = null;
+        release(next.ids);
       };
 
       const { dismiss } = toast({
@@ -110,16 +141,19 @@ export function usePendingDelete(options: PendingDeleteOptions): {
         ),
       });
 
-      const batch: Batch = {
+      const next: Batch = {
         ids,
         dismiss,
+        // Read when the delete runs, so the latest session is used.
+        commit: async (batchIds) => await optionsRef.current.commit(batchIds),
+        toast,
         timer: setTimeout(() => {
-          flush(batch);
+          flush(next);
         }, UNDO_WINDOW_MS),
       };
-      batchRef.current = batch;
+      batch = next;
     },
-    [flush, release, toast],
+    [toast],
   );
 
   return { pendingIds, schedule };
