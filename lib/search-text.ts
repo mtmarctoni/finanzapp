@@ -8,7 +8,7 @@
 
 import { MAX_TAGS } from '@/lib/entries/tags';
 
-export const MAX_SEARCH_WORDS = 8;
+const MAX_SEARCH_WORDS = 8;
 
 /** Lower case, accents removed. */
 export function foldText(text: string): string {
