@@ -13,10 +13,12 @@ test('home still redirects to the dashboard after an entry changes', async ({
   await signInAsTestUser(page);
   await page.goto('/records');
 
+  // The table deletes when the undo window ends, through the entries route.
   const deleted = page.waitForResponse(
     (response) =>
-      response.request().method() === 'POST' &&
-      new URL(response.url()).pathname === '/records',
+      response.request().method() === 'DELETE' &&
+      new URL(response.url()).pathname === '/api/entries',
+    { timeout: 20000 },
   );
   await page
     .getByRole('button', { name: /Eliminar entrada/ })
