@@ -18,16 +18,18 @@ export interface CaptureRow {
   fecha: string;
   tipo: string;
   accion: string;
-  que: string;
+  /** The title: the shop, or Qué for an older capture that names none. */
+  comercio: string;
+  /** `null` when it only repeats the title. */
+  que: string | null;
   plataforma_pago: string;
   cantidad: number;
-  detalle1: string | null;
-  detalle2: string | null;
-  confianza: number | null;
-  /** Why it waits for review, in plain Spanish; empty when it does not. */
+  /** What to check, in plain Spanish; empty when nothing in particular. */
   reasons: string[];
-  /** The amount in the currency shown on screen when it was not euros. */
+  /** The amount on screen, for a capture still without its euros. */
   original: string | null;
+  /** The app's own notes: another currency, a second amount, a half. */
+  notas: string[];
 }
 
 /** Saved without its euro amount: it cannot be confirmed as it is. */
@@ -39,8 +41,8 @@ type Busy = Readonly<Partial<Record<string, Action>>>;
 
 /**
  * The review list for screenshot captures: entries waiting for review first,
- * each with one-tap confirm, edit and delete, then the most recent captures
- * that were saved with confidence or already reviewed.
+ * each with one-tap confirm, edit and delete, then the most recent ones the
+ * owner has confirmed.
  */
 export function CaptureList({
   pending,
@@ -177,30 +179,29 @@ function CaptureItem({
   const action = busy[row.id];
   const working = action !== undefined;
   const asking = confirmingDelete === row.id;
-  const subtitle = [row.tipo, row.plataforma_pago].filter(Boolean).join(' · ');
-  const confidence =
-    row.confianza === null ? null : Math.round(Number(row.confianza) * 100);
-  const headlineOriginal = needsEuros(row) && row.original !== null;
-  // The note is already the headline of an unconverted capture.
-  const note = headlineOriginal ? undefined : row.detalle2?.trim();
+  const subtitle = [row.tipo, row.que, row.plataforma_pago]
+    .filter(Boolean)
+    .join(' · ');
+  const reasons = pending ? row.reasons : [];
 
   return (
     <li
       className="border-t border-hairline px-4 py-3 first:border-t-0"
       aria-busy={working || undefined}
     >
-      <div className="flex items-center gap-3">
+      <div className="flex items-start gap-3">
         <CategoryTile name={row.tipo} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-[15px] font-semibold leading-5 tracking-[-0.01em]">
-            {row.que}
+            {row.comercio}
           </p>
-          <p className="mt-0.5 truncate text-[13px] leading-[18px] text-subtle">
+          {/* Wraps, never cut: the platform is last and must be checked. */}
+          <p className="mt-0.5 break-words text-[13px] leading-[18px] text-subtle">
             {subtitle}
           </p>
         </div>
         <div className="shrink-0 text-right">
-          {headlineOriginal ? (
+          {row.original !== null ? (
             <p className="num text-[15px] font-semibold leading-5">
               {row.original}
             </p>
@@ -217,23 +218,21 @@ function CaptureItem({
         </div>
       </div>
 
-      {(pending || note) && (
+      {(reasons.length > 0 || row.notas.length > 0) && (
         <p className="mt-2 flex flex-wrap gap-x-2 gap-y-1 pl-[52px] text-[12px] leading-[18px] text-subtle">
-          {pending &&
-            (row.reasons.length > 0 ? row.reasons : ['Por revisar']).map(
-              (reason) => (
-                <span
-                  key={reason}
-                  className="rounded-full bg-primary/15 px-2 font-semibold text-primary"
-                >
-                  {reason}
-                </span>
-              ),
-            )}
-          {pending && confidence !== null && (
-            <span className="num">Confianza {confidence}%</span>
-          )}
-          {note && <span className="text-foreground">{note}</span>}
+          {reasons.map((reason) => (
+            <span
+              key={reason}
+              className="rounded-full bg-primary/15 px-2 font-semibold text-primary"
+            >
+              {reason}
+            </span>
+          ))}
+          {row.notas.map((nota) => (
+            <span key={nota} className="text-foreground">
+              {nota}
+            </span>
+          ))}
         </p>
       )}
 
@@ -250,7 +249,7 @@ function CaptureItem({
       {asking ? (
         <div
           role="alertdialog"
-          aria-label={`¿Eliminar ${row.que}?`}
+          aria-label={`¿Eliminar ${row.comercio}?`}
           className="mt-3 flex items-center gap-2 pl-[52px]"
         >
           <span className="flex-1 text-[13px] font-medium">¿Eliminar?</span>
@@ -287,7 +286,7 @@ function CaptureItem({
               aria-describedby={
                 needsEuros(row) ? `needs-euros-${row.id}` : undefined
               }
-              aria-label={`Confirmar ${row.que}`}
+              aria-label={`Confirmar ${row.comercio}`}
               onClick={() => onConfirm(row.id)}
             >
               <Check />
@@ -299,7 +298,7 @@ function CaptureItem({
             size="sm"
             variant="secondary"
             className="h-10 w-10 shrink-0 px-0"
-            aria-label={`Editar ${row.que}`}
+            aria-label={`Editar ${row.comercio}`}
             title="Editar"
           >
             <Link href={`/edit/${row.id}?volver=capturas`}>
@@ -311,7 +310,7 @@ function CaptureItem({
             variant="secondary"
             className="h-10 w-10 shrink-0 px-0 text-negative"
             disabled={working}
-            aria-label={`Eliminar ${row.que}`}
+            aria-label={`Eliminar ${row.comercio}`}
             title="Eliminar"
             onClick={() => onAskDelete(row.id)}
           >

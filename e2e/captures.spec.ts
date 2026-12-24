@@ -41,34 +41,31 @@ test.describe('Capture review list', () => {
   test.skip(!DB_URL, 'needs the database URL the app uses');
 
   let id: string;
-  let que: string;
+  let shop: string;
   let userId: string;
   const created: string[] = [];
-  /** Shop names the captures use; confirming one teaches the merchant memory. */
-  const shops: string[] = [];
 
   /** A capture as `/api/v1/captures` stores one waiting for review. */
   async function insertCapture(values: {
-    que: string;
+    comercio: string;
     cantidad: number;
-    detalle2: string | null;
+    nota?: string;
     origen: string;
   }): Promise<string> {
     const entryId = randomUUID();
     created.push(entryId);
-    shops.push(values.que);
     await withDb(async (client) => {
       await client.query(
         `INSERT INTO finance_entries (
            id, fecha, tipo, accion, que, plataforma_pago, cantidad,
-           detalle2, quien, user_id, content_hash, origen, confianza
-         ) VALUES ($1, NOW(), 'Supermercado', 'Gasto', $2, 'Revolut', $3,
-           $4, 'Yo', $5, $6, $7, 0.55)`,
+           detalle1, detalle2, quien, user_id, content_hash, origen, confianza
+         ) VALUES ($1, NOW(), 'Comida', 'Gasto', 'Supermercado', 'Revolut',
+           $2, $3, $4, 'Yo', $5, $6, $7, 0.55)`,
         [
           entryId,
-          values.que,
           values.cantidad,
-          values.detalle2,
+          values.nota ?? null,
+          values.comercio,
           userId,
           randomBytes(32).toString('hex'),
           values.origen,
@@ -85,12 +82,11 @@ test.describe('Capture review list', () => {
     ).json()) as { user: { id: string } };
     userId = session.user.id;
 
-    que = `Captura E2E ${randomBytes(4).toString('hex')}`;
+    shop = `Captura E2E ${randomBytes(4).toString('hex')}`;
     // Low confidence and a possible duplicate.
     id = await insertCapture({
-      que,
+      comercio: shop,
       cantidad: 12.34,
-      detalle2: null,
       origen: 'captura_revisar:cd',
     });
   });
@@ -100,11 +96,6 @@ test.describe('Capture review list', () => {
       await client.query('DELETE FROM finance_entries WHERE id = ANY($1)', [
         created.splice(0),
       ]);
-      // Only the shops these tests made up, by exact name, for this user.
-      await client.query(
-        'DELETE FROM merchants WHERE user_id = $1 AND canonical_name = ANY($2)',
-        [userId, shops.splice(0)],
-      );
     });
   });
 
@@ -127,10 +118,17 @@ test.describe('Capture review list', () => {
     const pending = page.locator('section', {
       has: page.getByRole('heading', { name: 'Por revisar' }),
     });
-    await expect(pending.getByText(que)).toBeVisible();
+    await expect(pending.getByText(shop)).toBeVisible();
     // Each stored reason, in plain Spanish, on this capture's own row:
     // other pending captures may carry the same reasons.
-    const row = pending.getByRole('listitem').filter({ hasText: que });
+    const row = pending.getByRole('listitem').filter({ hasText: shop });
+    // How it is filed, under the shop, and all of it: the owner checks the
+    // platform before confirming, so it must not be cut off.
+    const filed = row.getByText('Comida · Supermercado · Revolut');
+    await expect(filed).toBeVisible();
+    expect(
+      await filed.evaluate((line) => line.scrollWidth - line.clientWidth),
+    ).toBeLessThanOrEqual(0);
     await expect(row.getByText('Lectura poco segura')).toBeVisible();
     await expect(row.getByText('Posible duplicado')).toBeVisible();
 
@@ -140,20 +138,20 @@ test.describe('Capture review list', () => {
     );
     expect(overflow).toBeLessThanOrEqual(0);
 
-    await pending.getByRole('button', { name: `Confirmar ${que}` }).click();
+    await pending.getByRole('button', { name: `Confirmar ${shop}` }).click();
 
     const recent = page.locator('section', {
       has: page.getByRole('heading', { name: 'Recientes' }),
     });
-    await expect(recent.getByText(que)).toBeVisible();
-    await expect(pending.getByText(que)).toHaveCount(0);
+    await expect(recent.getByText(shop)).toBeVisible();
+    await expect(pending.getByText(shop)).toHaveCount(0);
 
-    await recent.getByRole('button', { name: `Eliminar ${que}` }).click();
+    await recent.getByRole('button', { name: `Eliminar ${shop}` }).click();
     await page
-      .getByRole('alertdialog', { name: `¿Eliminar ${que}?` })
+      .getByRole('alertdialog', { name: `¿Eliminar ${shop}?` })
       .getByRole('button', { name: 'Eliminar' })
       .click();
-    await expect(page.getByText(que)).toHaveCount(0);
+    await expect(page.getByText(shop)).toHaveCount(0);
 
     const remaining = await withDb(
       async (client) =>
@@ -167,11 +165,48 @@ test.describe('Capture review list', () => {
     expect(remaining).toEqual([]);
   });
 
+  test('a capture with nothing to check waits too, without a warning', async ({
+    page,
+  }) => {
+    const plain = `Tienda E2E ${randomBytes(4).toString('hex')}`;
+    const plainId = await insertCapture({
+      comercio: plain,
+      cantidad: 5,
+      origen: 'captura_revisar',
+    });
+
+    await page.goto('/records/captures');
+    const row = page
+      .locator('section', {
+        has: page.getByRole('heading', { name: 'Por revisar' }),
+      })
+      .getByRole('listitem')
+      .filter({ hasText: plain });
+    await expect(row).toBeVisible();
+    await expect(row.getByText(/Por revisar|Confianza/)).toHaveCount(0);
+
+    await row.getByRole('button', { name: `Confirmar ${plain}` }).click();
+    const recent = page.locator('section', {
+      has: page.getByRole('heading', { name: 'Recientes' }),
+    });
+    await expect(recent.getByText(plain)).toBeVisible();
+    const stored = await withDb(
+      async (client) =>
+        (
+          await client.query(
+            'SELECT origen FROM finance_entries WHERE id = $1',
+            [plainId],
+          )
+        ).rows,
+    );
+    expect(stored).toEqual([{ origen: 'captura' }]);
+  });
+
   test('edit opens the existing form and returns to the list', async ({
     page,
   }) => {
     await page.goto('/records/captures');
-    await page.getByRole('link', { name: `Editar ${que}` }).click();
+    await page.getByRole('link', { name: `Editar ${shop}` }).click();
     await expect(page).toHaveURL(new RegExp(`/edit/${id}\\?volver=capturas$`));
     await expect(
       page.getByRole('heading', { name: 'Editar registro' }),
@@ -184,7 +219,7 @@ test.describe('Capture review list', () => {
     const recent = page.locator('section', {
       has: page.getByRole('heading', { name: 'Recientes' }),
     });
-    await expect(recent.getByText(que)).toBeVisible();
+    await expect(recent.getByText(shop)).toBeVisible();
   });
 
   test('a capture without euros shows its real amount and confirms only after an edit', async ({
@@ -192,9 +227,9 @@ test.describe('Capture review list', () => {
   }) => {
     const yen = `Yen E2E ${randomBytes(4).toString('hex')}`;
     const yenId = await insertCapture({
-      que: yen,
+      comercio: yen,
       cantidad: 0,
-      detalle2: 'Importe original: 1.500,00 JPY',
+      nota: 'Importe original: 1.500,00 JPY',
       origen: 'captura_revisar:m',
     });
 
