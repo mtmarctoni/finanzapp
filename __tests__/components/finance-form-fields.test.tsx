@@ -30,13 +30,16 @@ jest.mock('@/components/ui/combobox', () => ({
     value,
     onChange,
     placeholder,
+    preferTyped,
   }: {
     value: string;
     onChange: (value: string) => void;
     placeholder?: string;
+    preferTyped?: boolean;
   }) => (
     <input
       aria-label={placeholder}
+      data-prefer-typed={preferTyped}
       value={value}
       onChange={(e) => onChange(e.target.value)}
     />
@@ -171,6 +174,27 @@ describe('FinanceForm merchant field', () => {
     choose('Seleccionar comercio...', 'm'.repeat(255));
     const saved = await update();
     expect(saved.detalle2).toBe('m'.repeat(255));
+  });
+});
+
+describe('FinanceForm lists', () => {
+  it('keeps the typed text as the first choice for Qué and Comercio only', async () => {
+    await renderForm(
+      <FinanceForm entry={entry({ dato_valor: '172', dato_unidad: 'km' })} />,
+    );
+    const lists = [
+      'Seleccionar qué...',
+      'Seleccionar categoría...',
+      'Seleccionar plataforma...',
+      'Seleccionar quién pagó...',
+      'Seleccionar comercio...',
+      'Unidad',
+    ];
+    expect(
+      lists.filter(
+        (name) => screen.getByLabelText(name).dataset.preferTyped === 'true',
+      ),
+    ).toEqual(['Seleccionar qué...', 'Seleccionar comercio...']);
   });
 });
 

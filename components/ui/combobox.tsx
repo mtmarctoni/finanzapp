@@ -1,5 +1,6 @@
 'use client';
 
+import { defaultFilter } from 'cmdk';
 import { Check, ChevronsUpDown, Plus } from 'lucide-react';
 import * as React from 'react';
 
@@ -21,12 +22,27 @@ import { cn } from '@/lib/utils';
 
 const ITEM = 'min-h-11 rounded-[10px] px-3 text-[15px]';
 
+const CREATE_ROW = ['crear'];
+const MOVE_KEYS = new Set(['ArrowDown', 'ArrowUp', 'Home', 'End']);
+/** With Ctrl, cmdk moves on these too. */
+const CTRL_MOVE_KEYS = new Set(['n', 'j', 'p', 'k']);
+
+/** A real option always comes before "Crear", which matches the search exactly. */
+function createRowLast(value: string, search: string, keywords?: string[]) {
+  const score = defaultFilter(value, search);
+  return keywords?.includes(CREATE_ROW[0])
+    ? Math.min(score, Number.MIN_VALUE)
+    : score;
+}
+
 interface ComboboxProps {
   options: string[];
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
   allowCreate?: boolean;
+  /** For names that are often new (Qué, Comercio): the typed text stays the first choice. */
+  preferTyped?: boolean;
   loading?: boolean;
   id?: string;
   'aria-invalid'?: boolean;
@@ -39,6 +55,7 @@ export function Combobox({
   onChange,
   placeholder = 'Seleccionar...',
   allowCreate = true,
+  preferTyped = false,
   loading = false,
   id,
   'aria-invalid': ariaInvalid,
@@ -46,6 +63,19 @@ export function Combobox({
 }: ComboboxProps) {
   const [open, setOpen] = React.useState(false);
   const [inputValue, setInputValue] = React.useState('');
+  const searchRef = React.useRef<HTMLInputElement>(null);
+  const movedRef = React.useRef(false);
+
+  const changeOpen = (next: boolean) => {
+    setOpen(next);
+    if (!next) setInputValue('');
+    movedRef.current = false;
+  };
+
+  const choose = (option: string) => {
+    onChange(option);
+    changeOpen(false);
+  };
 
   const filteredOptions = options.filter((option) =>
     option.toLowerCase().includes(inputValue.toLowerCase()),
@@ -57,12 +87,44 @@ export function Combobox({
 
   const showCreateOption = allowCreate && inputValue && !exactMatch;
 
+  const onFieldKeyDown = (event: React.KeyboardEvent) => {
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    const isLetter = event.key.length === 1 && event.key !== ' ';
+    if (!isLetter && event.key !== 'ArrowDown') return;
+    // Without this the letter can arrive a second time, in the search field.
+    event.preventDefault();
+    if (!open) changeOpen(true);
+    if (isLetter) setInputValue((typed) => typed + event.key);
+  };
+
+  const onListKeyDown = (event: React.KeyboardEvent) => {
+    if (
+      MOVE_KEYS.has(event.key) ||
+      (event.ctrlKey && CTRL_MOVE_KEYS.has(event.key))
+    ) {
+      movedRef.current = true;
+      return;
+    }
+    if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) return;
+    if (!inputValue && !movedRef.current) {
+      event.preventDefault();
+      changeOpen(false);
+    } else if (inputValue && loading) {
+      // Hides the key from the save listener on window: the search has no answer yet.
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  };
+
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={changeOpen}>
       <PopoverTrigger asChild>
         <button
           type="button"
           id={id}
+          // Safari skips plain buttons with Tab.
+          tabIndex={0}
+          onKeyDown={onFieldKeyDown}
           // eslint-disable-next-line jsx-a11y/role-has-required-aria-props -- Radix PopoverTrigger injects aria-controls
           role="combobox"
           aria-expanded={open}
@@ -81,10 +143,22 @@ export function Combobox({
         className="w-[var(--radix-popover-trigger-width)] min-w-[220px] overflow-hidden p-0"
         align="start"
         collisionPadding={16}
+        onOpenAutoFocus={(event) => {
+          // Radix would select the text, and the next letter would replace it.
+          event.preventDefault();
+          const search = searchRef.current;
+          search?.focus({ preventScroll: true });
+          search?.setSelectionRange(search.value.length, search.value.length);
+        }}
       >
         {/* cmdk trims the values of its options. */}
-        <Command defaultValue={value.trim()}>
+        <Command
+          defaultValue={value.trim()}
+          filter={createRowLast}
+          onKeyDown={onListKeyDown}
+        >
           <CommandInput
+            ref={searchRef}
             placeholder="Buscar..."
             className="h-12 text-base md:text-[15px]"
             value={inputValue}
@@ -111,11 +185,7 @@ export function Combobox({
                       key={option}
                       className={ITEM}
                       value={option}
-                      onSelect={() => {
-                        onChange(option);
-                        setInputValue('');
-                        setOpen(false);
-                      }}
+                      onSelect={() => choose(option)}
                     >
                       <Check
                         className={cn(
@@ -130,11 +200,8 @@ export function Combobox({
                     <CommandItem
                       className={cn(ITEM, 'text-subtle')}
                       value={inputValue}
-                      onSelect={() => {
-                        onChange(inputValue);
-                        setInputValue('');
-                        setOpen(false);
-                      }}
+                      keywords={preferTyped ? undefined : CREATE_ROW}
+                      onSelect={() => choose(inputValue)}
                     >
                       <Plus className="mr-2 h-4 w-4" />
                       {`Crear "${inputValue}"`}
