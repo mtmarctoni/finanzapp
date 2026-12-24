@@ -719,7 +719,26 @@ describe('POST /api/v1/captures: saving rules', () => {
     const { res, body } = await send();
     expect(res.status).toBe(503);
     expect(body.status).toBe('unavailable');
-    expect(body.message).toContain('No se ha guardado nada');
+    expect(body.message).toBe(
+      'No he podido leer la captura: ningún modelo ha respondido. No se ha guardado nada; inténtalo en unos minutos o añádelo a mano.',
+    );
+    expect(insertMock).not.toHaveBeenCalled();
+  });
+
+  it('says when to try again when the daily limit is the cause', async () => {
+    raceMock.mockResolvedValue({
+      success: false,
+      error: 'all failed',
+      attempts: ['Qwen: tokens per day'],
+      dailyLimit: { retryAt: new Date('2026-12-06T16:20:18Z') },
+    });
+    const { res, body } = await send();
+    expect(res.status).toBe(503);
+    expect(body).toEqual({
+      status: 'unavailable',
+      message:
+        'Límite diario de capturas alcanzado. Inténtalo a partir de las 17:21 o añádelo a mano. No se ha guardado nada.',
+    });
     expect(insertMock).not.toHaveBeenCalled();
   });
 

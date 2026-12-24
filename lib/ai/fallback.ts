@@ -1,8 +1,13 @@
 import { createGroq } from '@ai-sdk/groq';
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import { createOpenRouter } from '@openrouter/ai-sdk-provider';
-import type { LanguageModel } from 'ai';
+import { wrapLanguageModel, type LanguageModel } from 'ai';
 
+import {
+  readDailyLimit,
+  stopAtDailyLimit,
+  type DailyLimit,
+} from '@/lib/ai/groq-daily-limit';
 import { logger } from '@/lib/logger';
 
 // Initialize all providers (some may be missing API keys, that's ok)
@@ -88,9 +93,9 @@ export const FREE_MODELS: FreeModelConfig[] = [
   {
     // The only model that sees images. A bank screenshot shows account
     // numbers and names, and free models elsewhere may keep what they are
-    // sent; Groq does not by default. Its limit is per minute, so the
-    // timeout leaves room for one wait of the length Groq asks for, inside
-    // the 60 s the image routes have. See docs/screenshot-capture.md.
+    // sent; Groq does not by default. Over its limit per minute it asks for
+    // a short wait, so the timeout leaves room for one, inside the 60 s the
+    // image routes have. See docs/screenshot-capture.md.
     provider: 'groq',
     modelId: 'qwen/qwen3.8-27b',
     name: 'Qwen 3.8 27B (Groq Free Vision)',
@@ -227,7 +232,12 @@ function createModel(
 ): LanguageModel | null {
   switch (provider) {
     case 'groq':
-      return groq?.(modelId) ?? null;
+      return groq
+        ? wrapLanguageModel({
+            model: groq(modelId),
+            middleware: stopAtDailyLimit,
+          })
+        : null;
     case 'openrouter':
       return openrouter?.(modelId) ?? null;
     case 'opencode':
@@ -262,7 +272,13 @@ export async function raceFreeProviders<T>(
       inputTokens: number;
       outputTokens: number;
     }
-  | { success: false; error: string; attempts: string[] }
+  | {
+      success: false;
+      error: string;
+      attempts: string[];
+      /** Set when Groq's limit per day refused a model. */
+      dailyLimit?: DailyLimit;
+    }
 > {
   const availableModels = getAvailableFreeModels(options.visionOnly === true);
 
@@ -276,6 +292,7 @@ export async function raceFreeProviders<T>(
   }
 
   const attempts: string[] = [];
+  let dailyLimit: DailyLimit | undefined;
 
   // Create promises for each provider with individual timeouts
   const promises = availableModels.map(async (config) => {
@@ -341,6 +358,7 @@ export async function raceFreeProviders<T>(
       const errorMsg =
         error instanceof Error ? error.message : 'Error desconocido';
       attempts.push(`${config.name}: ${errorMsg}`);
+      dailyLimit ??= readDailyLimit(error);
       console.warn(`[AI Provider] Falló: ${config.name} - ${errorMsg}`);
       return null;
     }
@@ -369,6 +387,7 @@ export async function raceFreeProviders<T>(
     success: false,
     error: 'Todos los proveedores gratuitos fallaron',
     attempts,
+    dailyLimit,
   };
 }
 

@@ -2,6 +2,7 @@ import { generateObject } from 'ai';
 import { z } from 'zod';
 
 import { raceFreeProviders } from '@/lib/ai/fallback';
+import type { DailyLimit } from '@/lib/ai/groq-daily-limit';
 import { buildReceiptParseSystemPrompt } from '@/lib/ai/prompts';
 import { toDataUrl, type GuardedImage } from '@/lib/receipts/image';
 import {
@@ -341,7 +342,7 @@ export type ReadPaymentResult =
       provider: string;
       model: string;
     }
-  | { success: false; attempts: string[] };
+  | { success: false; attempts: string[]; dailyLimit?: DailyLimit };
 
 /**
  * Groq counts the longest answer a request may give against its free limit of
@@ -352,7 +353,7 @@ export type ReadPaymentResult =
 const MAX_ANSWER_TOKENS = 330;
 
 /**
- * Over a limit, Groq says how many seconds to wait, and the SDK waits that
+ * Over its limit per minute, Groq says how long to wait, and the SDK waits that
  * long before each retry. Measured with several pictures at once, the first
  * waits are short (3 s, then 7 s) and still not enough; the third can be 31 s.
  * Three retries cover that inside the model's timeout.
@@ -408,7 +409,11 @@ export async function readPaymentImage(
   );
 
   if (!race.success) {
-    return { success: false, attempts: race.attempts };
+    return {
+      success: false,
+      attempts: race.attempts,
+      dailyLimit: race.dailyLimit,
+    };
   }
   return {
     success: true,
