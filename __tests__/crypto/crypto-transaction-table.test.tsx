@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import CryptoTransactionTable from '@/components/crypto/crypto-transaction-table';
 import {
   deleteCryptoTransaction,
+  duplicateCryptoTransaction,
   getCryptoTransactions,
 } from '@/lib/crypto-data';
 import type { CryptoTransaction } from '@/types/finance';
@@ -31,6 +32,7 @@ jest.mock('@/lib/crypto-data', () => ({
 
 const mockGet = getCryptoTransactions as jest.Mock;
 const mockDelete = deleteCryptoTransaction as jest.Mock;
+const mockDuplicate = duplicateCryptoTransaction as jest.Mock;
 
 function tx(id: string): CryptoTransaction {
   return {
@@ -107,6 +109,66 @@ describe('CryptoTransactionTable', () => {
 
     expect(rowCheckbox('page-1')).not.toBeInTheDocument();
     expect(rowCheckbox('page-2')).toBeInTheDocument();
+  });
+
+  describe('Duplicar', () => {
+    let store: () => void;
+    const copyButton = () => screen.getByRole('button', { name: 'Duplicar' });
+
+    beforeEach(() => {
+      mockDuplicate.mockReturnValue(
+        new Promise<void>((resolve) => {
+          store = resolve;
+        }),
+      );
+    });
+
+    it('stores one copy when it is pressed twice', async () => {
+      mockGet.mockResolvedValue(page(['one']));
+      render(<CryptoTransactionTable />);
+      await screen.findByRole('checkbox', { name: /one/ });
+
+      fireEvent.click(copyButton());
+      fireEvent.click(copyButton());
+      expect(mockDuplicate.mock.calls).toEqual([['one']]);
+
+      mockGet.mockResolvedValue(page(['copy', 'one']));
+      await act(async () => store());
+      expect(rowCheckbox('copy')).toBeInTheDocument();
+      expect(
+        screen.getAllByRole('button', { name: 'Duplicar' })[0],
+      ).toBeEnabled();
+    });
+
+    it('keeps the rows when they cannot load again', async () => {
+      mockGet.mockResolvedValue(page(['one']));
+      render(<CryptoTransactionTable />);
+      await screen.findByRole('checkbox', { name: /one/ });
+      fireEvent.click(copyButton());
+
+      mockGet.mockResolvedValue({ ...page([]), failed: true });
+      await act(async () => store());
+      expect(mockGet).toHaveBeenCalledTimes(2);
+      expect(rowCheckbox('one')).toBeInTheDocument();
+    });
+
+    it('stays on the page asked for meanwhile', async () => {
+      mockGet.mockImplementation(
+        async ({ page: requested }: { page: number }) =>
+          await Promise.resolve(page([`page-${requested}`], requested)),
+      );
+      const { rerender } = render(
+        <CryptoTransactionTable searchParams={{ page: '1' }} />,
+      );
+      await screen.findByRole('checkbox', { name: /page-1/ });
+      fireEvent.click(copyButton());
+      rerender(<CryptoTransactionTable searchParams={{ page: '2' }} />);
+      await screen.findByRole('checkbox', { name: /page-2/ });
+
+      await act(async () => store());
+      expect(rowCheckbox('page-1')).not.toBeInTheDocument();
+      expect(rowCheckbox('page-2')).toBeInTheDocument();
+    });
   });
 
   it('keeps rows whose delete failed and reports them', async () => {

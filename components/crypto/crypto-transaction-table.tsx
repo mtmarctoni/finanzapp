@@ -22,7 +22,7 @@ import {
 import { useSession } from 'next-auth/react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useState, useTransition } from 'react';
+import { useCallback, useState, useTransition } from 'react';
 
 import {
   openCryptoForm,
@@ -32,6 +32,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { ITEMS_PER_PAGE } from '@/config';
+import { useListRows } from '@/hooks/use-list-rows';
 import {
   getCryptoTransactions,
   deleteCryptoTransaction,
@@ -45,7 +46,16 @@ interface CryptoTransactionsResponse {
   total: number;
   totalPages: number;
   currentPage: number;
+  /** The rows could not load, so there are none. */
+  failed?: boolean;
 }
+
+const NO_TRANSACTIONS: CryptoTransactionsResponse = {
+  data: [],
+  total: 0,
+  totalPages: 0,
+  currentPage: 1,
+};
 
 /**
  * Direction drives the amount's sign: what enters the portfolio is +, what
@@ -142,12 +152,6 @@ export default function CryptoTransactionTable({
 }) {
   const [isPending, startTransition] = useTransition();
   const router = useRouter();
-  const [transactions, setTransactions] = useState<CryptoTransactionsResponse>({
-    data: [],
-    total: 0,
-    totalPages: 0,
-    currentPage: 1,
-  });
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
   const search = searchParams?.search ?? '';
@@ -196,6 +200,7 @@ export default function CryptoTransactionTable({
       total: result.total ?? 0,
       totalPages: result.totalPages ?? 0,
       currentPage: result.currentPage ?? currentPage,
+      failed: result.failed,
     };
   }, [
     search,
@@ -209,22 +214,15 @@ export default function CryptoTransactionTable({
     sortOrder,
   ]);
 
-  useEffect(() => {
-    // A newer filter, page or sort supersedes this request; drop its result.
-    let cancelled = false;
-    void fetchTransactions().then((result) => {
-      if (!cancelled) setTransactions(result);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [fetchTransactions]);
-
-  useCryptoChanged(
-    useCallback(() => {
-      void fetchTransactions().then(setTransactions);
-    }, [fetchTransactions]),
+  const {
+    rows: transactions,
+    setRows: setTransactions,
+    reload,
+  } = useListRows<CryptoTransactionsResponse>(
+    fetchTransactions,
+    NO_TRANSACTIONS,
   );
+  useCryptoChanged(reload);
 
   const allSelected =
     transactions.data.length > 0 &&
@@ -306,20 +304,22 @@ export default function CryptoTransactionTable({
     });
   };
 
-  const handleDuplicate = async (id: string) => {
+  const handleDuplicate = (id: string) => {
     if (!session?.user.id) {
       alert('Debes iniciar sesión para duplicar transacciones');
       return;
     }
 
-    try {
-      await duplicateCryptoTransaction(id);
-      setActiveTransaction(null);
-      setTransactions(await fetchTransactions());
-    } catch (error) {
-      console.error('Error duplicating transaction:', error);
-      alert('Error al duplicar la transacción');
-    }
+    startTransition(async () => {
+      try {
+        await duplicateCryptoTransaction(id);
+        reload();
+        setActiveTransaction(null);
+      } catch (error) {
+        console.error('Error duplicating transaction:', error);
+        alert('Error al duplicar la transacción');
+      }
+    });
   };
 
   const handleEdit = (transaction: CryptoTransaction) => {
@@ -572,9 +572,8 @@ export default function CryptoTransactionTable({
                             variant="ghost"
                             size="icon"
                             className="h-9 w-9"
-                            onClick={async () =>
-                              await handleDuplicate(transaction.id)
-                            }
+                            onClick={() => handleDuplicate(transaction.id)}
+                            disabled={isPending}
                             aria-label="Duplicar"
                             title="Duplicar"
                           >
@@ -645,9 +644,7 @@ export default function CryptoTransactionTable({
               transaction={activeTransaction}
               pending={isPending}
               onEdit={() => handleEdit(activeTransaction)}
-              onDuplicate={async () =>
-                await handleDuplicate(activeTransaction.id)
-              }
+              onDuplicate={() => handleDuplicate(activeTransaction.id)}
               onDelete={async () => await handleDelete(activeTransaction.id)}
             />
           )}
@@ -773,7 +770,7 @@ function TransactionSheet({
           <Pencil />
           Editar
         </Button>
-        <Button variant="secondary" onClick={onDuplicate}>
+        <Button variant="secondary" onClick={onDuplicate} disabled={pending}>
           <Copy />
           Duplicar
         </Button>
