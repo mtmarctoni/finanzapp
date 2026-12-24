@@ -1,4 +1,6 @@
 import { withPool, type Queryable } from '@/lib/db';
+import { usableComercio } from '@/lib/filing/comercio';
+import { foldName } from '@/lib/filing/pairs';
 import { normalizeMerchantName } from '@/lib/merchants/normalize';
 import { shouldSplitTransaction } from '@/lib/utils';
 
@@ -20,7 +22,14 @@ export interface ReceiptCandidate {
   fecha: string;
   hora: number;
   minuto: number;
-  comercio: string;
+  /** The shop as printed, and the Comercio it is filed under. */
+  comercios: readonly string[];
+  /**
+   * Qué the payment is filed under. Only a screenshot sets it: then an entry
+   * that names no shop also matches on the same Qué. That is weak evidence,
+   * good for a warning; a ticket photo stops at a match, so it needs a name.
+   */
+  que?: string;
   /**
    * The whole payment, before any shared-account split: what the screen or
    * the receipt shows, not the half that may be stored.
@@ -117,19 +126,60 @@ function paymentAmount(
 }
 
 /**
- * Same payment: whole amounts within a cent, days at most one apart, and
- * similar merchant names. Whole amounts on both sides, so a capture stored as
- * a half on the shared account and one stored in full elsewhere still match.
+ * How alike the names are, or `null` when they are not the same purchase.
+ *
+ * Every name of the candidate is compared with the entry's shop and with its
+ * Qué, and the best counts: the owner may have typed the shop in either.
  */
-export function looksLikeSameReceipt(
+function nameScore(
+  candidate: ReceiptCandidate,
+  entry: Pick<ExistingEntrySummary, 'que' | 'detalle2'>,
+): number | null {
+  const comercio = usableComercio(entry.detalle2);
+  const score = Math.max(
+    ...candidate.comercios.flatMap((name) =>
+      [comercio, entry.que].map((other) =>
+        tokenSimilarity(
+          normalizeMerchantName(name),
+          normalizeMerchantName(other),
+        ),
+      ),
+    ),
+  );
+  if (score >= MIN_MERCHANT_SIMILARITY) return score;
+
+  const sameQue =
+    !comercio &&
+    candidate.que !== undefined &&
+    foldName(candidate.que) !== '' &&
+    foldName(candidate.que) === foldName(entry.que);
+  // Below every match by name, so a real one is preferred.
+  return sameQue ? 0 : null;
+}
+
+/**
+ * How well an entry matches the payment, or `null` when it is another one.
+ *
+ * The same payment has whole amounts within a cent, days at most one apart,
+ * and names that match (`nameScore`). Whole amounts on both sides, so a
+ * capture stored as a half on the shared account and one stored in full
+ * elsewhere still match.
+ */
+export function receiptMatchScore(
   candidate: ReceiptCandidate,
   entry: Pick<
     ExistingEntrySummary,
-    'fecha' | 'cantidad' | 'que' | 'plataforma_pago' | 'detalle1' | 'accion'
+    | 'fecha'
+    | 'cantidad'
+    | 'que'
+    | 'plataforma_pago'
+    | 'detalle1'
+    | 'detalle2'
+    | 'accion'
   >,
-): boolean {
+): number | null {
   if (Math.abs(candidate.cantidad - paymentAmount(entry)) > AMOUNT_EPSILON) {
-    return false;
+    return null;
   }
 
   const candidateDay = dayNumber(candidate.fecha);
@@ -141,14 +191,10 @@ export function looksLikeSameReceipt(
     Number.isNaN(entryDay) ||
     Math.abs(candidateDay - entryDay) > MAX_DAY_DIFFERENCE
   ) {
-    return false;
+    return null;
   }
 
-  const similarity = tokenSimilarity(
-    normalizeMerchantName(candidate.comercio),
-    normalizeMerchantName(entry.que),
-  );
-  return similarity >= MIN_MERCHANT_SIMILARITY;
+  return nameScore(candidate, entry);
 }
 
 export async function findEntryByContentHash(
@@ -192,7 +238,7 @@ export async function findSimilarReceiptEntry(
   // formatted day selected above.
   // The amount band is a little wider than the match tolerance so float
   // rounding never drops a row, and also takes stored halves (an entry on the
-  // shared account); `looksLikeSameReceipt` decides exactly.
+  // shared account); `receiptMatchScore` decides exactly.
   const select = async (executor: Queryable) => {
     const result = await executor.query(
       `SELECT ${SUMMARY_COLUMNS}
@@ -213,11 +259,8 @@ export async function findSimilarReceiptEntry(
   let best: { entry: ExistingEntrySummary; score: number } | null = null;
 
   for (const row of rows) {
-    if (!looksLikeSameReceipt(candidate, row)) continue;
-    const score = tokenSimilarity(
-      normalizeMerchantName(candidate.comercio),
-      normalizeMerchantName(row.que),
-    );
+    const score = receiptMatchScore(candidate, row);
+    if (score === null) continue;
     if (best === null || score > best.score) {
       best = { entry: row, score };
     }

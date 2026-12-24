@@ -1,24 +1,27 @@
-import type { ReviewReason } from '@/lib/captures/origen';
 import {
   formatOriginal,
   originalNote,
   otherEuroNote,
-} from '@/lib/captures/original-amount';
+} from '@/lib/captures/notes';
+import type { ReviewReason } from '@/lib/captures/origen';
+import { keptDescription } from '@/lib/filing/nota';
 import type { NormalizedFacts } from '@/lib/receipts/extract';
 import { daysBetween, madridWallTimeToIso } from '@/lib/receipts/madrid-date';
 
 /**
  * The saving rules for a screenshot capture, as a pure function of what the
  * model read and what day it is. Everything that needs the database (exact
- * and similar duplicates, merchant memory, platform labels) happens in
- * `processCapture`; this file only decides what the read itself allows.
+ * and similar duplicates, how the owner files the shop, platform labels)
+ * happens in `processCapture`; this file only decides what the read itself
+ * allows.
  *
  * The rules, in the order they apply:
  *
  * 1. Not a payment, or a list of movements with none singled out, or no
  *    merchant, or no amount: save nothing (`unreadable`).
- * 2. Otherwise save. Mark it for review (see `lib/captures/origen.ts`) when the read
- *    is shaky in a way that could put a wrong number in the ledger:
+ * 2. Otherwise save. Every capture waits for the owner; it also gets a reason
+ *    to check (see `lib/captures/origen.ts`) when the read is shaky in a way
+ *    that could put a wrong number in the ledger:
  *    - the model's confidence is below `CONFIDENT`;
  *    - it is a list where one movement was highlighted (the model chose);
  *    - the amount is in another currency, whether or not a euro charge was
@@ -31,11 +34,12 @@ import { daysBetween, madridWallTimeToIso } from '@/lib/receipts/madrid-date';
  *    - the euro amount is above `LARGE_EUROS`.
  *    An amount above `MAX_EUROS` (or `MAX_FOREIGN` in another currency) is
  *    refused as unreadable instead.
- *    A possible duplicate is the remaining review reason, added by the
- *    caller after it has asked the database.
+ *    The caller adds the remaining reasons after it has asked the database:
+ *    a new shop, a doubtful category, the shared account and a possible
+ *    duplicate.
  */
 
-/** Below this the entry is saved but marked for review. */
+/** Below this the entry gets a reason to check. */
 const CONFIDENT = 0.7;
 
 /**
@@ -55,6 +59,12 @@ const LARGE_EUROS = 1000;
 const MAX_EUROS = 50_000;
 const MAX_FOREIGN = 10_000_000;
 
+/**
+ * Room for the description in Nota (255 characters), so that every note the
+ * app adds after it fits and is never cut.
+ */
+const MAX_DESCRIPTION = 150;
+
 export type UnreadableReason =
   | 'no_es_pago'
   | 'varios_movimientos'
@@ -71,11 +81,16 @@ interface CaptureDraft {
   /** The calendar day, `YYYY-MM-DD`, for duplicate checks and messages. */
   dia: string;
   accion: 'Gasto' | 'Ingreso';
-  que: string;
   /** Euros; 0 when the image showed no euro amount (see `original`). */
   cantidad: number;
-  detalle1: string;
-  detalle2: string;
+  /**
+   * What Nota starts with; `''` for a bank screen. Already cut: whether only
+   * the half is stored is decided from exactly this text, because the edit
+   * form decides it again from the stored Nota.
+   */
+  descripcion: string;
+  /** The app's own notes, to go after the description. */
+  notas: string[];
   confianza: number;
   /** The amount in the shown currency when it was not euros, e.g. "4,20 GBP". */
   original: string | null;
@@ -130,18 +145,18 @@ export function decideCapture(
   //   with 0 € and the shown amount only in the note: a placeholder in
   //   `cantidad` would be summed as euros until reviewed.
   let cantidad: number;
-  let detalle2 = '';
+  const notas: string[] = [];
   let original: string | null = null;
   if (facts.divisa === 'eur') {
     cantidad = facts.cantidadEur ?? facts.cantidad;
     if (facts.otroImporteEur !== null) {
       review.push('moneda');
-      detalle2 = otherEuroNote(facts.otroImporteEur);
+      notas.push(otherEuroNote(facts.otroImporteEur));
     }
   } else {
     const currency = facts.moneda || facts.monedaLeida;
     if (facts.cantidad > 0) {
-      detalle2 = originalNote(facts.cantidad, currency);
+      notas.push(originalNote(facts.cantidad, currency));
       original = formatOriginal(facts.cantidad, currency);
     }
     if (facts.divisa === 'foreign' && facts.cantidadEur !== null) {
@@ -190,10 +205,12 @@ export function decideCapture(
       fecha,
       dia,
       accion: facts.direccion === 'ingreso' ? 'Ingreso' : 'Gasto',
-      que: facts.comercio.slice(0, 255),
       cantidad,
-      detalle1: facts.detalle1.slice(0, 255),
-      detalle2,
+      descripcion: keptDescription(
+        facts.documento,
+        facts.detalle1.slice(0, MAX_DESCRIPTION).trim(),
+      ),
+      notas,
       confianza: Math.round(facts.confianza * 100) / 100,
       original,
     },

@@ -11,16 +11,17 @@ import {
 const TODAY = '2026-12-06';
 const ENTRY = {
   accion: 'Gasto',
-  que: 'Mercadona',
+  que: 'Supermercado',
+  detalle2: 'Mercadona' as string | null,
+  plataforma_pago: 'Revolut',
   cantidad: 43.2,
-  tipo: 'Supermercado',
   dia: TODAY,
 };
 
 describe('capture messages', () => {
   it('says what was saved, without the date when it is today', () => {
     expect(savedMessage(ENTRY, TODAY)).toBe(
-      'Guardado: 43,20 € en Mercadona (Supermercado).',
+      'Guardado: 43,20 € en Mercadona (Supermercado, Revolut). Confírmalo en Registros > Capturas.',
     );
   });
 
@@ -36,10 +37,35 @@ describe('capture messages', () => {
   it('words incoming money as an ingreso', () => {
     expect(
       savedMessage(
-        { ...ENTRY, accion: 'Ingreso', que: 'Zalando', cantidad: 30 },
+        { ...ENTRY, accion: 'Ingreso', detalle2: 'Zalando', cantidad: 30 },
         TODAY,
       ),
-    ).toBe('Guardado: ingreso de 30,00 € de Zalando (Supermercado).');
+    ).toBe(
+      'Guardado: ingreso de 30,00 € de Zalando (Supermercado, Revolut). Confírmalo en Registros > Capturas.',
+    );
+  });
+
+  it('names Qué for an older entry whose Comercio holds no shop', () => {
+    for (const detalle2 of [null, '', '12', 'Importe original: 12,00 USD']) {
+      expect(
+        duplicateMessage({ ...ENTRY, que: 'Frutería Paco', detalle2 }, TODAY),
+      ).toContain('en Frutería Paco');
+    }
+  });
+
+  it('says a shop is new, or its category doubtful', () => {
+    expect(
+      reviewMessage(
+        { ...ENTRY, detalle2: 'Frutería Paco' },
+        ['comercio_nuevo'],
+        TODAY,
+      ),
+    ).toBe(
+      'Guardado para revisar (comercio nuevo): 43,20 € en Frutería Paco. Revísalo en Registros > Capturas.',
+    );
+    expect(reviewMessage(ENTRY, ['categoria'], TODAY)).toContain(
+      'comprueba la categoría',
+    );
   });
 
   it('gives every review reason and where to review', () => {

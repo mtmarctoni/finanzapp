@@ -1,5 +1,6 @@
 import { buildReceiptParseSystemPrompt } from '@/lib/ai/prompts';
 import { STANDARD_CATEGORIES } from '@/lib/categories';
+import { buildPairList, MAX_LIST_CHARS, pairLine } from '@/lib/filing/pairs';
 
 const PROMPT = buildReceiptParseSystemPrompt('2026-12-06', '2026-12-05');
 
@@ -27,6 +28,8 @@ describe('buildReceiptParseSystemPrompt', () => {
       'documento',
       'movimiento_destacado',
       'comercio',
+      'comercio_corto',
+      'clase',
       'cantidad',
       'moneda',
       'cantidad_eur',
@@ -36,7 +39,6 @@ describe('buildReceiptParseSystemPrompt', () => {
       'direccion',
       'banco',
       'plataforma_pago',
-      'tipo',
       'detalle1',
       'confianza',
     ]) {
@@ -44,14 +46,48 @@ describe('buildReceiptParseSystemPrompt', () => {
     }
   });
 
-  it('lists every standard category so the answer is normalizable', () => {
+  it('lists the standard categories for an owner with no entries', () => {
+    const lines = PROMPT.split('\n');
     for (const category of STANDARD_CATEGORIES) {
-      expect(PROMPT).toContain(category);
+      expect(lines).toContain(category);
     }
   });
 
-  it('forbids inventing a category outside the list', () => {
-    expect(PROMPT).toContain('No inventes categorías');
+  it('lists the owner pairs, one line each, instead of the standard ones', () => {
+    const prompt = buildReceiptParseSystemPrompt('2026-12-06', '2026-12-05', [
+      'Comida > Supermercado',
+      'Casa/Hogar > Luz > Gas',
+    ]);
+    const lines = prompt.split('\n');
+    expect(lines).toContain('Comida > Supermercado');
+    expect(lines).toContain('Casa/Hogar > Luz > Gas');
+    expect(lines).not.toContain('Restaurantes');
+  });
+
+  // Groq gives 7,000 input tokens a minute, and the prompt is most of what a
+  // read costs besides the picture.
+  it('stays within 6,200 characters with the longest list', () => {
+    const clases = buildPairList(
+      Array.from({ length: 200 }, (_, i) => ({
+        tipo: `Categoría ${i % 9}`,
+        que: `Concepto ${i}`.padEnd(8 + (i % 20), 'x'),
+        deImagen: false,
+        comercio: null,
+        veces: 1,
+        orden: i + 1,
+      })),
+    ).map(pairLine);
+    // The list itself is as long as it can get.
+    const size = clases.join('\n').length;
+    expect(size).toBeGreaterThan(MAX_LIST_CHARS - 40);
+    expect(size).toBeLessThanOrEqual(MAX_LIST_CHARS);
+
+    const prompt = buildReceiptParseSystemPrompt(
+      '2026-12-06',
+      '2026-12-05',
+      clases,
+    );
+    expect(prompt.length + MAX_LIST_CHARS - size).toBeLessThanOrEqual(6200);
   });
 
   it('forbids converting currencies', () => {

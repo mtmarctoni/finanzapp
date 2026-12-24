@@ -9,9 +9,8 @@ import {
   type CaptureRow,
 } from '@/components/captures/capture-list';
 import { PageHeader } from '@/components/page-header';
-import { hasHalfNote } from '@/lib/captures/messages';
+import { hasHalfNote, readOriginal } from '@/lib/captures/notes';
 import { parseOrigen, reviewLabel } from '@/lib/captures/origen';
-import { readOriginal } from '@/lib/captures/original-amount';
 import { listCaptures, type CaptureEntry } from '@/lib/captures/repo';
 
 export const dynamic = 'force-dynamic';
@@ -20,7 +19,8 @@ export const dynamic = 'force-dynamic';
 function toRow(entry: CaptureEntry): CaptureRow {
   const state = parseOrigen(entry.origen);
   const cantidad = Number(entry.cantidad);
-  const ctx = { sinEuros: cantidad === 0, mitad: hasHalfNote(entry.detalle2) };
+  const notas = entry.detalle1 ?? entry.detalle2;
+  const ctx = { sinEuros: cantidad === 0, mitad: hasHalfNote(notas) };
   return {
     id: entry.id,
     fecha: new Date(entry.fecha).toISOString(),
@@ -36,7 +36,7 @@ function toRow(entry: CaptureEntry): CaptureRow {
       state.kind === 'pending'
         ? state.reasons.map((reason) => reviewLabel(reason, ctx))
         : [],
-    original: readOriginal(entry.detalle2),
+    original: readOriginal(notas),
   };
 }
 

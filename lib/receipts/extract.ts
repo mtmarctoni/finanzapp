@@ -47,10 +47,16 @@ import {
 const paymentFactsSchema = z.object({
   comercio: z
     .string()
-    .describe('Comercio o contraparte tal como aparece; nunca el banco'),
+    .describe(
+      'Comercio o contraparte tal como aparece; nunca el banco ni un texto de la app',
+    ),
   cantidad: z
     .number()
     .describe('Importe en la moneda mostrada, siempre positivo (12.5)'),
+  comercio_corto: z
+    .string()
+    .describe('Nombre corto del comercio, como lo escribiría una persona')
+    .catch(''),
   documento: z
     .string()
     .describe("'recibo', 'movimiento', 'lista' u 'otro'")
@@ -86,11 +92,9 @@ const paymentFactsSchema = z.object({
     .string()
     .describe('Método de pago mostrado; cadena vacía si no aparece')
     .catch(''),
-  tipo: z
+  clase: z
     .string()
-    .describe(
-      'Categoría propuesta, de la lista del prompt. El servidor la normaliza y la memoria del usuario tiene prioridad.',
-    )
+    .describe('Una opción de la lista del prompt, copiada tal cual')
     .catch(''),
   detalle1: z
     .string()
@@ -128,7 +132,10 @@ export interface NormalizedFacts {
   /** The model's `documento` was not one of the known labels. */
   documentoDudoso: boolean;
   destacado: boolean;
+  /** The shop as printed. */
   comercio: string;
+  /** The shop as a person would write it; `''` when the model gave none. */
+  comercioCorto: string;
   /** Amount in the shown currency, positive; 0 when unreadable. */
   cantidad: number;
   divisa: CurrencyKind;
@@ -154,7 +161,8 @@ export interface NormalizedFacts {
   direccionDudosa: boolean;
   banco: string;
   plataforma_pago: string;
-  tipo: string;
+  /** The model's pick from the list it was given; see `lib/filing/pairs.ts`. */
+  clase: string;
   detalle1: string;
   confianza: number;
 }
@@ -314,6 +322,7 @@ export function normalizeFacts(
     documentoDudoso: kind.dudoso,
     destacado: facts.movimiento_destacado,
     comercio: facts.comercio.trim(),
+    comercioCorto: facts.comercio_corto.trim(),
     cantidad,
     divisa,
     moneda,
@@ -326,7 +335,7 @@ export function normalizeFacts(
     direccionDudosa: dir.dudosa,
     banco: facts.banco.trim(),
     plataforma_pago: facts.plataforma_pago.trim(),
-    tipo: facts.tipo.trim(),
+    clase: facts.clase.trim(),
     detalle1: facts.detalle1.trim(),
     confianza: Number.isFinite(facts.confianza)
       ? Math.min(1, Math.max(0, facts.confianza))
@@ -361,15 +370,20 @@ const MAX_ANSWER_TOKENS = 330;
 const MAX_RETRIES = 3;
 
 /**
- * Read one image with the free vision model. `now` is injectable so tests can
- * pin "today".
+ * Read one image with the free vision model. `clases` is the owner's own list
+ * for the model to pick from (`lib/filing/pairs.ts`); an empty one shows the
+ * standard categories. `now` is injectable so tests can pin "today".
  */
 export async function readPaymentImage(
   image: GuardedImage,
-  options: { endpoint: string; now?: Date },
+  options: { endpoint: string; clases: readonly string[]; now?: Date },
 ): Promise<ReadPaymentResult> {
   const today = madridToday(options.now);
-  const system = buildReceiptParseSystemPrompt(today, addDays(today, -1));
+  const system = buildReceiptParseSystemPrompt(
+    today,
+    addDays(today, -1),
+    options.clases,
+  );
 
   const race = await raceFreeProviders(
     async (model) => {

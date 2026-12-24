@@ -1,5 +1,7 @@
 import type { UnreadableReason } from '@/lib/captures/decide';
+import { euros, halfNote } from '@/lib/captures/notes';
 import type { ReasonContext, ReviewReason } from '@/lib/captures/origen';
+import { shopName } from '@/lib/filing/comercio';
 import { addDays } from '@/lib/receipts/madrid-date';
 import { OWNER_TIME_ZONE } from '@/lib/utils';
 
@@ -10,11 +12,6 @@ import { OWNER_TIME_ZONE } from '@/lib/utils';
  *
  * Kept short: an iOS notification shows about two lines before truncating.
  */
-
-const EUROS = new Intl.NumberFormat('es-ES', {
-  style: 'currency',
-  currency: 'EUR',
-});
 
 const MONTHS = [
   'ene',
@@ -31,11 +28,6 @@ const MONTHS = [
   'dic',
 ];
 
-/** Plain spaces: some notification renderers show NBSP oddly. */
-function euros(amount: number): string {
-  return EUROS.format(amount).replace(/\s/g, ' ');
-}
-
 function dayLabel(dia: string, today: string): string {
   if (dia === today) return 'hoy';
   if (dia === addDays(today, -1)) return 'ayer';
@@ -46,23 +38,14 @@ function dayLabel(dia: string, today: string): string {
 interface Summary {
   accion: string;
   que: string;
+  /** Comercio. The text names the shop, or Qué for an entry without one. */
+  detalle2: string | null;
   cantidad: number;
-  tipo?: string;
   dia: string;
   /** Shown instead of the euro amount, e.g. "4,20 GBP" when not converted. */
   importe?: string;
   /** The full amount when only the owner's half of a shared payment was kept. */
   mitadDe?: number;
-}
-
-/** The note on a shared-account entry: "mitad de 40,00 €". */
-export function halfNote(total: number): string {
-  return `mitad de ${euros(total)}`;
-}
-
-/** Whether a `detalle2` carries the note `halfNote` writes. */
-export function hasHalfNote(note: string | null | undefined): boolean {
-  return (note ?? '').split(' · ').some((part) => part.startsWith('mitad de '));
 }
 
 function describe(entry: Summary, today: string): string {
@@ -71,10 +54,11 @@ function describe(entry: Summary, today: string): string {
     (entry.mitadDe === undefined
       ? euros(entry.cantidad)
       : `${euros(entry.cantidad)} (${halfNote(entry.mitadDe)})`);
+  const shop = shopName(entry);
   const what =
     entry.accion === 'Ingreso'
-      ? `ingreso de ${amount} de ${entry.que}`
-      : `${amount} en ${entry.que}`;
+      ? `ingreso de ${amount} de ${shop}`
+      : `${amount} en ${shop}`;
   const when = dayLabel(entry.dia, today);
   return when === 'hoy' ? what : `${what}, ${when}`;
 }
@@ -97,10 +81,16 @@ const REVIEW_TEXT: Record<
     mitad
       ? 'cuenta compartida, guardada la mitad'
       : 'puede ser de la cuenta compartida, guardado entero',
+  comercio_nuevo: 'comercio nuevo',
+  categoria: 'comprueba la categoría',
 };
 
-export function savedMessage(entry: Summary & { tipo: string }, today: string) {
-  return `Guardado: ${describe(entry, today)} (${entry.tipo}).`;
+/** Nothing to check in particular; the owner still confirms it. */
+export function savedMessage(
+  entry: Summary & { plataforma_pago: string },
+  today: string,
+) {
+  return `Guardado: ${describe(entry, today)} (${entry.que}, ${entry.plataforma_pago}). Confírmalo en Registros > Capturas.`;
 }
 
 export function reviewMessage(

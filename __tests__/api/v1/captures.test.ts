@@ -9,13 +9,18 @@ import { checkRateLimit } from '@/lib/ai/rate-limit';
 import { authenticateApiRequest } from '@/lib/api-auth';
 import { listPaymentPlatforms, withCaptureLock } from '@/lib/captures/repo';
 import { insertEntry } from '@/lib/entries/repo';
+import {
+  listLastEntriesAt,
+  listUsedComercios,
+  listUsedPairs,
+  otherExpensesCategory,
+} from '@/lib/filing/repo';
 import { recordMerchantSeen } from '@/lib/merchants/repo';
 import {
   findEntryByContentHash,
   findSimilarReceiptEntry,
   type ExistingEntrySummary,
 } from '@/lib/receipts/dedupe';
-import { resolveMerchantClassification } from '@/lib/receipts/resolve';
 import { ensureCategory } from '@/lib/server-data';
 
 jest.mock('ai', () => ({ generateObject: jest.fn() }));
@@ -44,8 +49,13 @@ jest.mock('@/lib/receipts/dedupe', () => ({
   findEntryByContentHash: jest.fn(),
   findSimilarReceiptEntry: jest.fn(),
 }));
-jest.mock('@/lib/receipts/resolve', () => ({
-  resolveMerchantClassification: jest.fn(),
+// Only what the ledger answers is faked; the filing rules are the real ones.
+jest.mock('@/lib/filing/repo', () => ({
+  listUsedPairs: jest.fn(),
+  listUsedComercios: jest.fn(),
+  listComerciosByPrintedName: jest.fn(async () => []),
+  listLastEntriesAt: jest.fn(),
+  otherExpensesCategory: jest.fn(),
 }));
 jest.mock('@/lib/server-data', () => ({ ensureCategory: jest.fn() }));
 jest.mock('@/lib/logger', () => ({
@@ -72,8 +82,15 @@ const exactMock = findEntryByContentHash as jest.MockedFunction<
 const similarMock = findSimilarReceiptEntry as jest.MockedFunction<
   typeof findSimilarReceiptEntry
 >;
-const resolveMock = resolveMerchantClassification as jest.MockedFunction<
-  typeof resolveMerchantClassification
+const pairsMock = listUsedPairs as jest.MockedFunction<typeof listUsedPairs>;
+const comerciosMock = listUsedComercios as jest.MockedFunction<
+  typeof listUsedComercios
+>;
+const historyMock = listLastEntriesAt as jest.MockedFunction<
+  typeof listLastEntriesAt
+>;
+const otherMock = otherExpensesCategory as jest.MockedFunction<
+  typeof otherExpensesCategory
 >;
 const seenMock = recordMerchantSeen as jest.MockedFunction<
   typeof recordMerchantSeen
@@ -95,7 +112,9 @@ const PNG = Buffer.from([
 const FACTS = {
   documento: 'movimiento',
   movimiento_destacado: false,
-  comercio: 'Mercadona',
+  comercio: 'MERCADONA AVDA DIAGONAL 0412',
+  comercio_corto: 'Mercadona',
+  clase: 'Comida > Supermercado',
   cantidad: 43.2,
   moneda: 'EUR',
   cantidad_eur: 43.2,
@@ -105,7 +124,6 @@ const FACTS = {
   signo: '',
   banco: 'Revolut',
   plataforma_pago: 'Mastercard',
-  tipo: 'Supermercado',
   detalle1: '',
   confianza: 0.92,
 };
@@ -142,6 +160,20 @@ function withImage(bytes: Buffer = PNG): FormData {
     new File([new Uint8Array(bytes)], 'captura.png', { type: 'image/png' }),
   );
   return form;
+}
+
+/** The owner has 12 purchases at Mercadona, the last ones on `plataforma`. */
+function shopsAt(plataforma: string) {
+  comerciosMock.mockResolvedValue([
+    { comercio: 'Mercadona', veces: 12, orden: 1 },
+  ]);
+  historyMock.mockResolvedValue(
+    Array.from({ length: 10 }, () => ({
+      tipo: 'Comida',
+      que: 'Supermercado',
+      plataforma_pago: plataforma,
+    })),
+  );
 }
 
 function readAs(facts: Record<string, unknown>) {
@@ -206,27 +238,22 @@ beforeEach(() => {
   exactMock.mockResolvedValue(null);
   similarMock.mockResolvedValue(null);
   platformsMock.mockResolvedValue(['Tarjeta', 'Revolut', 'Efectivo']);
-  resolveMock.mockImplementation(async (input) => ({
-    tipo: 'Supermercado',
-    plataforma_pago: input.modelPlataformaPago,
-    source: 'model',
-    merchantId: null,
-    trusted: false,
-    plataforma_recordada: '',
-  }));
-  seenMock.mockResolvedValue({
-    id: 'm-1',
-    canonical_name: 'Mercadona',
-    normalized_name: 'mercadona',
-    tipo: 'Supermercado',
-    plataforma_pago: 'Revolut',
-    veces_visto: 1,
-    veces_confirmado: 0,
-    veces_corregido: 0,
-  });
+  pairsMock.mockResolvedValue([
+    {
+      tipo: 'Comida',
+      que: 'Supermercado',
+      deImagen: false,
+      comercio: null,
+      veces: 12,
+      orden: 1,
+    },
+  ]);
+  shopsAt('Revolut');
+  otherMock.mockResolvedValue('Otros Gastos');
+  seenMock.mockResolvedValue('m-1');
   insertMock.mockResolvedValue('e-new');
   lockMock.mockImplementation(async (_userId, fn) => await fn(LOCKED_DB));
-  categoryMock.mockResolvedValue('Supermercado');
+  categoryMock.mockResolvedValue('Comida');
   readAs(FACTS);
 });
 
@@ -318,14 +345,20 @@ describe('POST /api/v1/captures: upload problems', () => {
 });
 
 describe('POST /api/v1/captures: saving rules', () => {
-  it('saves a confident read straight away as captura', async () => {
+  it('files a confident read the way the owner does, waiting for them', async () => {
     const { res, body } = await send();
     expect(res.status).toBe(201);
     expect(body.status).toBe('saved');
-    expect(body.message).toBe('Guardado: 43,20 € en Mercadona (Supermercado).');
+    expect(body.message).toBe(
+      'Guardado: 43,20 € en Mercadona (Supermercado, Revolut). Confírmalo en Registros > Capturas.',
+    );
     expect(body.entry).toMatchObject({
       id: 'e-new',
-      origen: 'captura',
+      origen: 'captura_revisar',
+      tipo: 'Comida',
+      que: 'Supermercado',
+      detalle1: '',
+      detalle2: 'Mercadona',
       accion: 'Gasto',
       cantidad: 43.2,
       plataforma_pago: 'Revolut',
@@ -333,7 +366,7 @@ describe('POST /api/v1/captures: saving rules', () => {
     });
     expect(insertMock).toHaveBeenCalledWith(
       expect.objectContaining({
-        origen: 'captura',
+        origen: 'captura_revisar',
         content_hash: expect.stringMatching(/^[0-9a-f]{64}$/),
         merchant_id: 'm-1',
         confianza: 0.92,
@@ -346,10 +379,9 @@ describe('POST /api/v1/captures: saving rules', () => {
 
   it('matches the bank to the owner platform label', async () => {
     readAs({ ...FACTS, banco: 'revolut' });
-    await send();
-    expect(resolveMock).toHaveBeenCalledWith(
-      expect.objectContaining({ modelPlataformaPago: 'Revolut' }),
-    );
+    shopsAt('Tarjeta');
+    const { body } = await send();
+    expect(body.entry.plataforma_pago).toBe('Revolut');
   });
 
   it('uses the bank name when no owner label corresponds', async () => {
@@ -358,40 +390,106 @@ describe('POST /api/v1/captures: saving rules', () => {
     expect(body.entry.plataforma_pago).toBe('Wirex');
   });
 
+  it('uses the platform the owner pays with at that shop', async () => {
+    shopsAt('Visa Azul');
+    readAs({ ...FACTS, banco: '', plataforma_pago: '' });
+    const { body } = await send();
+    expect(body.entry.plataforma_pago).toBe('Visa Azul');
+  });
+
   it('falls back to Tarjeta when nothing names a platform', async () => {
+    comerciosMock.mockResolvedValue([]);
     readAs({ ...FACTS, banco: '', plataforma_pago: '' });
     const { body } = await send();
     expect(body.entry.plataforma_pago).toBe('Tarjeta');
   });
 
-  it('lets merchant memory decide the category', async () => {
-    resolveMock.mockResolvedValue({
-      tipo: 'Hogar',
-      plataforma_pago: 'Revolut',
-      source: 'memory',
-      merchantId: 'm-9',
-      trusted: true,
-      plataforma_recordada: '',
+  it('gives the reader the owner list, and nothing but the names', async () => {
+    await send();
+    const call = generateMock.mock.calls[0]?.[0] as { system: string };
+    expect(call.system.split('\n')).toContain('Comida > Supermercado');
+    expect(call.system).not.toContain('Revolut >');
+  });
+
+  it('saves a new shop for review under its short name', async () => {
+    comerciosMock.mockResolvedValue([]);
+    readAs({
+      ...FACTS,
+      comercio: 'SUMUP *FRUTERIA PACO',
+      comercio_corto: 'Frutería Paco',
     });
     const { body } = await send();
-    expect(body.entry.tipo).toBe('Hogar');
-    expect(resolveMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        userId: 'user-1',
-        comercio: 'Mercadona',
-        modelTipo: 'Supermercado',
-      }),
+    expect(body.status).toBe('needs_review');
+    expect(body.review).toEqual(['comercio_nuevo']);
+    expect(body.message).toBe(
+      'Guardado para revisar (comercio nuevo): 43,20 € en Frutería Paco. Revísalo en Registros > Capturas.',
     );
-    expect(categoryMock).toHaveBeenCalledWith('user-1', 'Hogar');
+    expect(body.entry).toMatchObject({
+      tipo: 'Comida',
+      que: 'Supermercado',
+      detalle2: 'Frutería Paco',
+      origen: 'captura_revisar:n',
+    });
+    // Linked to the name as printed, not to the short one.
+    expect(seenMock).toHaveBeenCalledWith('user-1', 'SUMUP *FRUTERIA PACO');
+    expect(categoryMock).toHaveBeenCalledWith('user-1', 'Comida');
+  });
+
+  it('files under Otros Gastos when the pick is not on the list', async () => {
+    comerciosMock.mockResolvedValue([]);
+    readAs({ ...FACTS, clase: 'Ocio > Cine' });
+    const { body } = await send();
+    expect(body.review).toEqual(['comercio_nuevo', 'categoria']);
+    expect(body.entry).toMatchObject({
+      tipo: 'Otros Gastos',
+      que: 'Mercadona',
+      detalle2: 'Mercadona',
+    });
+  });
+
+  it('keeps the description of a paper receipt, before its notes', async () => {
+    readAs({
+      ...FACTS,
+      documento: 'recibo',
+      detalle1: `Leche ${'a'.repeat(200)}`,
+      moneda: 'USD',
+      cantidad: 12,
+      cantidad_eur: 11.05,
+    });
+    const { body } = await send();
+    expect(body.entry.detalle1).toBe(
+      `${`Leche ${'a'.repeat(200)}`.slice(0, 150)} · Importe original: 12,00 USD`,
+    );
+  });
+
+  it('drops the description of a bank screen', async () => {
+    readAs({ ...FACTS, detalle1: 'Online transaction' });
+    const { body } = await send();
+    expect(body.entry.detalle1).toBe('');
+  });
+
+  it('saves nothing when the owner list cannot be read', async () => {
+    pairsMock.mockRejectedValue(new Error('db down'));
+    const { res } = await send();
+    expect(res.status).toBe(500);
+    expect(raceMock).not.toHaveBeenCalled();
+    expect(insertMock).not.toHaveBeenCalled();
   });
 
   it('saves a refund as Ingreso and checks duplicates among incoming money', async () => {
-    readAs({ ...FACTS, direccion: 'ingreso', comercio: 'Zalando' });
+    comerciosMock.mockResolvedValue([
+      { comercio: 'Zalando', veces: 2, orden: 1 },
+    ]);
+    readAs({ ...FACTS, direccion: 'ingreso', comercio: 'ZALANDO SE' });
     const { body } = await send();
     expect(body.entry.accion).toBe('Ingreso');
     expect(body.message).toContain('ingreso de 43,20 € de Zalando');
     expect(similarMock).toHaveBeenCalledWith(
-      expect.objectContaining({ comercio: 'Zalando', fecha: '2026-12-06' }),
+      expect.objectContaining({
+        comercios: ['ZALANDO SE', 'Zalando'],
+        que: 'Supermercado',
+        fecha: '2026-12-06',
+      }),
       'user-1',
       'Ingreso',
       LOCKED_DB,
@@ -459,7 +557,7 @@ describe('POST /api/v1/captures: saving rules', () => {
     readAs({ ...FACTS, moneda: 'GBP', cantidad: 4.2, cantidad_eur: 0 });
     const { body } = await send();
     expect(body.entry.cantidad).toBe(0);
-    expect(body.entry.detalle2).toBe('Importe original: 4,20 GBP');
+    expect(body.entry.detalle1).toBe('Importe original: 4,20 GBP');
     expect(insertMock).toHaveBeenCalledWith(
       expect.objectContaining({ cantidad: 0 }),
       'user-1',
@@ -485,35 +583,17 @@ describe('POST /api/v1/captures: saving rules', () => {
   });
 
   describe('shared account', () => {
-    function onSharedAccount() {
-      resolveMock.mockImplementation(async () => ({
-        tipo: 'Supermercado',
-        plataforma_pago: 'Joyntlanda',
-        source: 'memory',
-        merchantId: 'm-1',
-        trusted: true,
-        plataforma_recordada: 'Joyntlanda',
-      }));
-    }
-
-    /** The screenshot names `shown`; the shop's memory says `remembered`. */
-    function readVersusMemory(shown: string, remembered: string) {
-      resolveMock.mockImplementation(async () => ({
-        tipo: 'Supermercado',
-        plataforma_pago: shown,
-        source: 'memory',
-        merchantId: 'm-1',
-        trusted: true,
-        plataforma_recordada: remembered,
-      }));
-    }
+    /** The shop is always paid from the shared account, and no bank is shown. */
+    const SHARED = { ...FACTS, banco: '', plataforma_pago: '' };
+    beforeEach(() => {
+      shopsAt('Joyntlanda');
+    });
 
     // The stored platform decides the stored amount, so the edit form
     // (which doubles any entry on the shared account) shows the screenshot's
     // total. `__tests__/components/finance-form-shared.test.tsx` opens these
     // exact stored entries in the form.
-    it('stores the full amount under a bank, flagged, when memory says shared', async () => {
-      readVersusMemory('BBVA', 'Joyntlanda');
+    it('stores the full amount under a bank, flagged, when history says shared', async () => {
       readAs({ ...FACTS, banco: 'BBVA', cantidad: 40, cantidad_eur: 40 });
       const { body } = await send();
       expect(body.status).toBe('needs_review');
@@ -521,45 +601,49 @@ describe('POST /api/v1/captures: saving rules', () => {
       expect(body.entry).toMatchObject({
         cantidad: 40,
         plataforma_pago: 'BBVA',
-        detalle2: '',
+        detalle1: '',
       });
       expect(body.message).toContain(
         'puede ser de la cuenta compartida, guardado entero',
       );
     });
 
-    it('stores the half under the shared account, flagged, when memory says a bank', async () => {
-      readVersusMemory('Joyntlanda', 'BBVA');
-      readAs({ ...FACTS, cantidad: 40, cantidad_eur: 40 });
+    it('stores the half under the shared account, flagged, when history says a bank', async () => {
+      shopsAt('BBVA');
+      readAs({ ...FACTS, banco: 'Joyntlanda', cantidad: 40, cantidad_eur: 40 });
       const { body } = await send();
       expect(body.review).toEqual(['compartido']);
       expect(body.entry).toMatchObject({
         cantidad: 20,
         plataforma_pago: 'Joyntlanda',
-        detalle2: 'mitad de 40,00 €',
+        detalle1: 'mitad de 40,00 €',
       });
       expect(body.message).toContain('cuenta compartida, guardada la mitad');
     });
 
-    it('halves when the shared account is shown and nothing is remembered', async () => {
-      readVersusMemory('Joyntlanda', '');
-      readAs({ ...FACTS, cantidad: 40, cantidad_eur: 40 });
+    it('halves when the shared account is shown at a new shop', async () => {
+      comerciosMock.mockResolvedValue([]);
+      readAs({
+        ...FACTS,
+        banco: 'Joyntlanda',
+        cantidad: 40,
+        cantidad_eur: 40,
+      });
       const { body } = await send();
-      expect(body.review).toEqual(['compartido']);
+      expect(body.review).toEqual(['comercio_nuevo', 'compartido']);
       expect(body.entry.cantidad).toBe(20);
     });
 
-    it('raises nothing when neither the screen nor memory is the shared account', async () => {
-      readVersusMemory('BBVA', 'Revolut');
-      readAs({ ...FACTS, cantidad: 40, cantidad_eur: 40 });
+    it('raises nothing when neither the screen nor history is the shared account', async () => {
+      shopsAt('Revolut');
+      readAs({ ...FACTS, banco: 'BBVA', cantidad: 40, cantidad_eur: 40 });
       const { body } = await send();
       expect(body.review).toEqual([]);
       expect(body.entry.cantidad).toBe(40);
     });
 
     it('stores the same half as the form for an odd number of cents', async () => {
-      onSharedAccount();
-      readAs({ ...FACTS, cantidad: 12.51, cantidad_eur: 12.51 });
+      readAs({ ...SHARED, cantidad: 12.51, cantidad_eur: 12.51 });
       const { body } = await send();
       // The form stores total / 2 unrounded; doubling it gives the total back.
       expect(body.entry.cantidad).toBe(6.255);
@@ -567,15 +651,14 @@ describe('POST /api/v1/captures: saving rules', () => {
     });
 
     it('stores the owner half, says so, and always asks for review', async () => {
-      onSharedAccount();
-      readAs({ ...FACTS, cantidad: 40, cantidad_eur: 40 });
+      readAs({ ...SHARED, cantidad: 40, cantidad_eur: 40 });
       const { body } = await send();
       expect(body.status).toBe('needs_review');
       expect(body.review).toEqual(['compartido']);
       expect(body.entry).toMatchObject({
         cantidad: 20,
         plataforma_pago: 'Joyntlanda',
-        detalle2: 'mitad de 40,00 €',
+        detalle1: 'mitad de 40,00 €',
       });
       expect(body.message).toContain('20,00 € (mitad de 40,00 €) en Mercadona');
       expect(insertMock).toHaveBeenCalledWith(
@@ -586,8 +669,7 @@ describe('POST /api/v1/captures: saving rules', () => {
     });
 
     it('looks for duplicates with the whole payment, not the stored half', async () => {
-      onSharedAccount();
-      readAs({ ...FACTS, cantidad: 40, cantidad_eur: 40 });
+      readAs({ ...SHARED, cantidad: 40, cantidad_eur: 40 });
       similarMock.mockResolvedValue({
         entry: { ...EXISTING, cantidad: 20 },
         score: 1,
@@ -603,26 +685,26 @@ describe('POST /api/v1/captures: saving rules', () => {
     });
 
     it('applies when the description names the shared account', async () => {
+      shopsAt('Joyntlanda');
       readAs({ ...FACTS, detalle1: 'Cena joyntlanda', cantidad: 43.2 });
       const { body } = await send();
       expect(body.entry.cantidad).toBe(21.6);
+      expect(body.entry.detalle1).toBe('Cena joyntlanda · mitad de 43,20 €');
       expect(body.review).toEqual(['compartido']);
     });
 
     it('never splits incoming money', async () => {
-      onSharedAccount();
-      readAs({ ...FACTS, direccion: 'ingreso' });
+      readAs({ ...SHARED, direccion: 'ingreso' });
       const { body } = await send();
       expect(body.entry.cantidad).toBe(43.2);
       expect(body.review).toEqual([]);
     });
 
     it('keeps an unconverted shared payment at 0 € and flags both', async () => {
-      onSharedAccount();
-      readAs({ ...FACTS, moneda: 'USD', cantidad: 30, cantidad_eur: 0 });
+      readAs({ ...SHARED, moneda: 'USD', cantidad: 30, cantidad_eur: 0 });
       const { body } = await send();
       expect(body.entry.cantidad).toBe(0);
-      expect(body.entry.detalle2).toBe('Importe original: 30,00 USD');
+      expect(body.entry.detalle1).toBe('Importe original: 30,00 USD');
       expect(body.review).toEqual(['moneda', 'compartido']);
     });
   });
@@ -653,7 +735,7 @@ describe('POST /api/v1/captures: saving rules', () => {
     expect(body.review).toEqual(['moneda']);
     expect(body.message).toContain('comprueba el importe en euros');
     expect(body.entry.cantidad).toBe(11.05);
-    expect(body.entry.detalle2).toBe('Importe original: 12,00 USD');
+    expect(body.entry.detalle1).toBe('Importe original: 12,00 USD');
   });
 
   it('flags a euro read whose euro amounts disagree', async () => {

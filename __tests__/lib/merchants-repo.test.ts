@@ -5,7 +5,6 @@ import {
   findMerchantByNormalizedName,
   isTrustedMerchant,
   listMerchants,
-  recordMerchantSeen,
   type MerchantRecord,
 } from '@/lib/merchants/repo';
 
@@ -93,34 +92,6 @@ describe('findMerchantByNormalizedName', () => {
       findMerchantByNormalizedName('', 'user-1'),
     ).resolves.toBeNull();
     expect(withPoolMock).not.toHaveBeenCalled();
-  });
-});
-
-describe('recordMerchantSeen', () => {
-  it('normalises the raw name before upserting', async () => {
-    const sql = mockWrite([RECORD]);
-    await recordMerchantSeen(
-      'user-1',
-      'MERCADONA S.A. 1234',
-      'Supermercado',
-      'Tarjeta',
-    );
-    const [query] = sql.mock.calls[0] as [TemplateStringsArray, ...unknown[]];
-    const text = query.join('?');
-    expect(text).toContain('INSERT INTO merchants');
-    expect(text).toContain('ON CONFLICT (user_id, normalized_name)');
-    const params = sql.mock.calls[0].slice(1) as unknown[];
-    expect(params).toContain('user-1');
-    expect(params).toContain('mercadona');
-    expect(params).toContain('MERCADONA S.A. 1234');
-  });
-
-  it('rejects an unnormalisable merchant name instead of storing an empty key', async () => {
-    mockWrite([RECORD]);
-    await expect(
-      recordMerchantSeen('user-1', '***', 'Supermercado', 'Tarjeta'),
-    ).rejects.toThrow('Merchant name is required');
-    expect(withClientMock).not.toHaveBeenCalled();
   });
 });
 

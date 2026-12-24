@@ -10,8 +10,8 @@ import {
 const ALL: ReviewReason[] = REVIEW_REASONS;
 
 describe('captureOrigen', () => {
-  it('is a plain captura with nothing to review', () => {
-    expect(captureOrigen([])).toBe('captura');
+  it('waits for the owner even with nothing to check', () => {
+    expect(captureOrigen([])).toBe('captura_revisar');
   });
 
   it('stores one letter per reason after the pending prefix', () => {
@@ -20,6 +20,12 @@ describe('captureOrigen', () => {
 
   it('fits the VARCHAR(32) column with every reason at once', () => {
     expect(captureOrigen(ALL).length).toBeLessThanOrEqual(32);
+  });
+
+  it('has a letter for a new shop and for a doubtful category', () => {
+    expect(captureOrigen(['comercio_nuevo', 'categoria'])).toBe(
+      'captura_revisar:nt',
+    );
   });
 
   it('gives every reason its own letter', () => {
@@ -102,6 +108,11 @@ describe('reviewLabel', () => {
     expect(reviewLabel('compartido', plain)).toBe(
       '¿Cuenta compartida? Guardado entero',
     );
+  });
+
+  it('names a new shop and a doubtful category', () => {
+    expect(reviewLabel('comercio_nuevo', plain)).toBe('Comercio nuevo');
+    expect(reviewLabel('categoria', plain)).toBe('Comprueba la categoría');
   });
 
   it('has a label for every reason', () => {

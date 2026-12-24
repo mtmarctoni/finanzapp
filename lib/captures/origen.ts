@@ -2,12 +2,14 @@
  * How a screenshot capture's state is written into `finance_entries.origen`,
  * and read back. Nothing else should build or compare these strings.
  *
- * - `captura`: saved without doubts, or reviewed by the owner.
- * - `captura_revisar:<codes>`: waiting for review. Each code is one letter
- *   for one reason (`captura_revisar:dm` is a possible duplicate in another
- *   currency). `origen` is `VARCHAR(32)`, which leaves room for 16 codes.
- *   A bare `captura_revisar`, from before reasons were stored, is still
- *   pending, with no reasons to show.
+ * - `captura`: confirmed by the owner. Captures saved before December 2026
+ *   are also `captura` when the read raised no doubt.
+ * - `captura_revisar`: waiting for the owner, with nothing in particular to
+ *   check. Every new capture waits.
+ * - `captura_revisar:<codes>`: waiting, with something to check. Each code is
+ *   one letter for one reason (`captura_revisar:dm` is a possible duplicate
+ *   in another currency). `origen` is `VARCHAR(32)`, which leaves room for 16
+ *   codes.
  *
  * Reasons live here rather than in `detalle1`/`detalle2` so no generated text
  * ends up in a field the owner edits, and confirming (which sets `captura`)
@@ -22,6 +24,20 @@ const PENDING = 'captura_revisar';
  * matches only itself.
  */
 export const PENDING_ORIGEN_PATTERN = 'captura\\_revisar%';
+
+/**
+ * The `origen` of an entry that was read from an image and is not pending: a
+ * confirmed capture, or a ticket photo saved through the form. Before
+ * December 2026 both held the shop in Qué.
+ */
+export const IMAGE_ORIGENES = [ORIGEN_CAPTURA, 'receipt'] as const;
+
+/**
+ * SQL condition, for a query over `finance_entries`, that leaves out every
+ * capture still waiting for the owner. Only what the owner typed or
+ * confirmed says how they file a shop.
+ */
+export const CONFIRMED_ENTRY_SQL = `COALESCE(origen, '') NOT LIKE '${PENDING_ORIGEN_PATTERN}'`;
 
 /**
  * SQL condition, for a query over `finance_entries`, that leaves out exactly
@@ -48,7 +64,9 @@ export type ReviewReason =
   | 'documento'
   | 'direccion'
   | 'importe_alto'
-  | 'compartido';
+  | 'compartido'
+  | 'comercio_nuevo'
+  | 'categoria';
 
 /** One letter each; never reuse a letter for a different reason. */
 const CODES: Record<ReviewReason, string> = {
@@ -62,6 +80,8 @@ const CODES: Record<ReviewReason, string> = {
   direccion: 'r',
   importe_alto: 'a',
   compartido: 's',
+  comercio_nuevo: 'n',
+  categoria: 't',
 };
 
 const BY_CODE = new Map(
@@ -94,6 +114,8 @@ const LABELS: Record<ReviewReason, string | ((ctx: ReasonContext) => string)> =
       mitad
         ? 'Cuenta compartida: guardada la mitad'
         : '¿Cuenta compartida? Guardado entero',
+    comercio_nuevo: 'Comercio nuevo',
+    categoria: 'Comprueba la categoría',
   };
 
 /** Every reason, in code order. */
@@ -105,9 +127,12 @@ export function reviewLabel(reason: ReviewReason, ctx: ReasonContext): string {
   return typeof label === 'string' ? label : label(ctx);
 }
 
-/** The `origen` to store for a capture with these review reasons. */
+/**
+ * The `origen` to store for a new capture with these review reasons. It
+ * always waits for the owner, also with no reason at all.
+ */
 export function captureOrigen(reasons: readonly ReviewReason[]): string {
-  if (reasons.length === 0) return ORIGEN_CAPTURA;
+  if (reasons.length === 0) return PENDING;
   const codes = [...new Set(reasons.map((reason) => CODES[reason]))].join('');
   return `${PENDING}:${codes}`;
 }

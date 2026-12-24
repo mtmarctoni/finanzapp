@@ -118,14 +118,19 @@ describe('ReceiptUpload', () => {
       success: true,
       duplicate: true,
       duplicateKind: 'exact',
-      entry: { id: 'e-1', que: 'Mercadona', cantidad: 43.2 },
+      entry: {
+        id: 'e-1',
+        que: 'Supermercado',
+        comercio: 'Mercadona',
+        cantidad: 43.2,
+      },
     });
     render(<ReceiptUpload />);
     pick();
     fireEvent.click(screen.getByRole('button', { name: /analizar/i }));
 
     expect(
-      await screen.findByText(/ya tienes esta entrada/i),
+      await screen.findByText('Ya tienes esta entrada: Mercadona, 43.2.'),
     ).toBeInTheDocument();
     expect(push).not.toHaveBeenCalled();
   });

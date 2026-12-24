@@ -199,27 +199,32 @@ When users mention dates in natural language:
  * started. `today` is the calendar date in Europe/Madrid, the owner's
  * timezone, computed by the caller.
  *
- * The model returns FACTS plus a `tipo` *proposal*. `tipo` is not the final
- * answer: the server runs it through the user's own merchant memory first
- * (see `resolveMerchantClassification`) and through `CATEGORY_ALIASES`
- * before ever trusting the model. The closed category list below exists so
- * that proposal is always normalizable. The model reports a `direccion`
- * (money out or in); the server maps it onto the ledger's own vocabulary.
+ * `clases` is the owner's own list, one "Categoría > Qué" per line
+ * (`lib/filing/pairs.ts`). An owner with no entries yet gets the standard
+ * categories instead. The model's `clase` is a proposal: how the owner filed
+ * that shop before comes first (`lib/filing/file-entry.ts`). The model
+ * reports a `direccion` (money out or in); the server maps it onto the
+ * ledger's own vocabulary.
+ *
+ * Keep it short. Groq's free plan gives 7,000 input tokens a minute and one
+ * read costs about half of that; `__tests__/lib/receipt-prompt.test.ts` holds
+ * the limit. The wording of the fields was measured on real screenshots.
  *
  * Nothing in here names a bank layout. The screens vary too much between
  * banks to enumerate, so the prompt describes what to look for instead.
  *
  * The `SCHEMA_CONTEXT` block is intentionally not reused here: its example
- * categories ("Comida", "Sueldo") contradict `STANDARD_CATEGORIES` and would
- * pull the model off the closed list.
+ * categories would pull the model off the list it is given.
  */
 export function buildReceiptParseSystemPrompt(
   today: string,
   yesterday: string,
+  clases: readonly string[] = [],
 ): string {
+  const options = clases.length > 0 ? clases : STANDARD_CATEGORIES;
   return `
-Eres un asistente que lee pagos para una app de finanzas personales llamada
-FinanzApp. La imagen es un recibo de papel o una captura de pantalla de una
+Eres un asistente que lee pagos para FinanzApp, una app de finanzas
+personales. La imagen es un recibo de papel o una captura de pantalla de una
 app bancaria o de tarjeta (de cualquier banco o país). Hoy es ${today}
 (zona horaria Europe/Madrid); ayer fue ${yesterday}.
 
@@ -242,7 +247,11 @@ no aparece, devuelve el valor vacío indicado.
   resaltado, devuelve false y no elijas ninguno. En cualquier otro caso, false.
 - **comercio**: la tienda, empresa o persona al otro lado del pago, tal y
   como aparece escrita (por ejemplo "Mercadona", "Uber", "Ana García").
-  No pongas aquí el nombre del banco.
+  Nunca el banco ni un texto propio de la app ("Compra", "Tarjeta de
+  crédito"), aunque sea el título.
+- **comercio_corto**: el nombre del comercio como lo escribiría una persona:
+  sin ciudad, país, sucursal, forma jurídica ni prefijos de pasarela
+  ("SumUp *"). "MERCADONA AVDA DIAGONAL 0412" es "Mercadona".
 - **cantidad**: el importe del movimiento en la moneda en que se muestra,
   SIEMPRE como número positivo (12.5, no "-12,50 €"). Si hay varios importes,
   usa el TOTAL pagado o recibido. Devuelve 0 solo si no hay ningún importe.
@@ -274,34 +283,25 @@ no aparece, devuelve el valor vacío indicado.
   diseño o el idioma. "" si no aparece escrito o si es un recibo de papel.
 - **plataforma_pago**: el método de pago impreso o mostrado (Visa,
   Mastercard, Bizum, Apple Pay, Efectivo, Transferencia...). "" si no aparece.
-- **tipo**: la categoría de gasto, elegida de la lista cerrada de abajo.
-  No decides la categoría final, pero sí debes proponer una.
 - **detalle1**: una descripción corta de lo comprado o del concepto. "" si
   no se puede leer.
 - **confianza**: tu confianza entre 0 y 1 en que \`comercio\`, \`cantidad\` y
   \`fecha\` son correctos (1.0 = todo clarísimo; 0.4 = hay dudas).
-
-## Categorías permitidas para inferir el tipo de gasto
-
-${STANDARD_CATEGORIES.join(', ')}
-
-No inventes categorías fuera de esta lista. Si el comercio no encaja en
-ninguna, elige la más cercana.
+- **clase**: la opción de esta lista que mejor encaja con el comercio,
+  copiada tal cual. Si varias encajan igual, la primera (la más usada):
+${options.join('\n')}
 
 ## Casos especiales
 
-- **Farmacia, parking, gasolinera, restaurante, peluquería**: elige la
-  categoría más específica de la lista, no la más genérica.
-- **Una compra con varios artículos**: \`cantidad\` es la suma total, y
-  \`detalle1\` describe el artículo principal.
+- **Varios artículos**: \`detalle1\` describe el principal.
 - **Recibo de una suscripción o cuota recurrente**: \`detalle1\` debe
   contener el nombre del servicio.
 - **Pago en otra moneda**: si la pantalla muestra, por ejemplo, "12,00 USD"
   y debajo "11,05 €", entonces \`cantidad\` es 12, \`moneda\` es "USD" y
   \`cantidad_eur\` es 11.05.
 - **Texto ilegible**: devuelve tu mejor lectura y baja \`confianza\` en
-  proporción. No inventes datos que no están.
+  proporción.
 
-Responde solo con el JSON del esquema. Sin explicaciones.
+Responde solo con el JSON del esquema.
 `.trim();
 }

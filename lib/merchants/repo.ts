@@ -67,36 +67,36 @@ export async function findMerchantByNormalizedName(
   });
 }
 
+/** `canonical_name` is `VARCHAR(255)`. */
+const MAX_NAME = 255;
+
 /**
- * Record that a receipt was parsed for this merchant. Increments
- * `veces_visto` on repeat sightings. Never overwrites `canonical_name`:
- * the first spelling the user saw is the stable display value.
+ * Record that this printed name was seen, and return its row's id. The first
+ * print is kept as the row's display name.
  */
 export async function recordMerchantSeen(
   userId: string,
-  comercio: string,
-  tipo: string,
-  plataformaPago: string,
-): Promise<MerchantRecord> {
-  const normalizedName = requireNormalizedName(comercio);
+  printed: string,
+): Promise<string> {
+  const name = printed.slice(0, MAX_NAME);
+  const normalizedName = normalizeMerchantName(name);
+  if (!normalizedName) {
+    throw new Error('Merchant name is required');
+  }
 
   return await withClient(async (client) => {
     const result = await client.sql`
       INSERT INTO merchants (
-        user_id, canonical_name, normalized_name, tipo,
-        plataforma_pago, veces_visto
+        user_id, canonical_name, normalized_name, veces_visto
       ) VALUES (
-        ${userId}, ${comercio}, ${normalizedName}, ${tipo},
-        ${plataformaPago}, 1
+        ${userId}, ${name}, ${normalizedName}, 1
       )
       ON CONFLICT (user_id, normalized_name) DO UPDATE
          SET veces_visto = merchants.veces_visto + 1,
              updated_at  = NOW()
-      RETURNING id, canonical_name, normalized_name, tipo,
-                plataforma_pago, veces_visto, veces_confirmado,
-                veces_corregido
+      RETURNING id
     `;
-    return result.rows[0] as MerchantRecord;
+    return result.rows[0].id as string;
   });
 }
 

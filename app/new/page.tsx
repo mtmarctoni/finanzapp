@@ -13,9 +13,10 @@ import type { ReceiptReviewReason } from '@/lib/definitions';
  * Every value on this page arrives in a query string, so all of it is
  * user-supplied — including the parts a parse route produced, which the user
  * can trivially edit. Each one is therefore normalised here, before it can
- * reach a database write: the category is canonicalised, the text is bounded
- * to the widest column on `finance_entries`, and the receipt provenance is
- * held to the shape `app/api/ai/parse-receipt` can actually emit.
+ * reach a database write: a typed text's category is canonicalised, the text
+ * is bounded to the widest column on `finance_entries`, and the receipt
+ * provenance is held to the shape `app/api/ai/parse-receipt` can actually
+ * emit.
  */
 
 /** `VARCHAR(255)` is the widest text column on the row; longer is a 500. */
@@ -49,7 +50,7 @@ function textParam(raw: string | null): string | undefined {
   return trimmed.slice(0, MAX_TEXT);
 }
 
-/** The same category the API path would store, so a receipt cannot drift. */
+/** The same category the API path would store for a typed text. */
 function categoryParam(raw: string | null): string | undefined {
   const text = textParam(raw);
   return text ? normalizeCategory(text) : undefined;
@@ -114,7 +115,11 @@ function NewEntryContent() {
         fecha: dayParam(searchParams.get('fecha')),
         hora: intParam(searchParams.get('hora'), 0, 23),
         minuto: intParam(searchParams.get('minuto'), 0, 59),
-        tipo: categoryParam(searchParams.get('tipo')),
+        // A receipt's category is already one of the owner's own names, and
+        // canonicalising it would turn "Comida" into "Restaurantes".
+        tipo: isReceipt
+          ? textParam(searchParams.get('tipo'))
+          : categoryParam(searchParams.get('tipo')),
         // A receipt is an expense. The category proposal is allowed to fill
         // `tipo`, but `accion` is a fact of the flow rather than a reading, so
         // it is not read from the URL on this path: `?rcpt=1&accion=Ingreso`
@@ -134,8 +139,8 @@ function NewEntryContent() {
         ai_cost: numberParam(searchParams.get('ai_cost')),
         ai_paid: searchParams.get('ai_paid') === 'true',
         // Receipt provenance. `rcpt` is the marker that turns a plain visit
-        // into a confirmation flow, and `comercio` is the only input the
-        // learning write needs; the category always comes from the form.
+        // into a confirmation flow, and `comercio` is the name as printed,
+        // shown above the form.
         rcpt: textParam(searchParams.get('rcpt')),
         content_hash: shape(
           contentHashSchema,
