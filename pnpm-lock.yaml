@@ -21,6 +21,8 @@ overrides:
   fast-uri@>=3.0.0 <3.1.9: ^3.1.9
   ws@>=8.0.0 <8.23.0: ^8.23.0
   cross-spawn@>=7.0.0 <7.1.1: ^7.1.1
+  es-toolkit@>=1.26.0 <1.53.1: ^1.53.1
+  parse5@>=7.0.0 <8.1.1: ^8.1.1
 
 importers:
 
@@ -2968,9 +2970,9 @@ packages:
     resolution: {integrity: sha512-2NjfiEb9rnQdwYRribMsOKy+XV7pCs4tMw3Irqmdfw6re4dHxGdTkrbdXH54kdkOy2SOPN191ORPDpWN4K9zQQ==}
     engines: {node: '>=10.13.0'}
 
-  entities@6.0.1:
-    resolution: {integrity: sha512-aN97NXWF6AWBTahfVOIrB/NShkzi5H7F9r1s9mD3cDj4Ko5f2qhhVoYMibXF7GlLveb/D2ioWay8lxI97Ven3g==}
-    engines: {node: '>=0.12'}
+  entities@9.0.0:
+    resolution: {integrity: sha512-oJFNDJg3kTPwAD1cNn2+WmUq4wFoo09npc3Ydf1D7ED4smRiWrsKnaLxykrTWgyGEcusc87P5dxlAleol9kpkg==}
+    engines: {node: '>=20.19.0'}
 
   env-ci@11.2.0:
     resolution: {integrity: sha512-D5kWfzkmaOQDioPmiviWAVtKmpPT4/iJmMVQxWxMPJTFyTkdc5JQUfc5iXEeWxcOdsYTKSAiA/Age4NUOqKsRA==}
@@ -3003,8 +3005,8 @@ packages:
     resolution: {integrity: sha512-j6vWzfrGVfyXxge+O0x5sh6cvxAog0a/4Rdd2K36zCMV5eJ+/+tOAngRO8cODMNWbVRdVlmGZQL2YS3yR8bIUA==}
     engines: {node: '>= 0.4'}
 
-  es-toolkit@1.52.0:
-    resolution: {integrity: sha512-XTNEJQh1tY1ZJVcf6ayP/2n4ZPyaHlW2FWs7xvw5ddPuhUVjLD3olQVQS7kf58JbAB48iL0uL/jerTrjtV3lDA==}
+  es-toolkit@1.54.0:
+    resolution: {integrity: sha512-FJGi3boRWj37yPXkjLxSJnz0NZoDrBZbmWFz1EBu4bi57oeiOubUrucPwm4TEF4z5G4RIfD28utqMrXa/evTNQ==}
 
   esbuild@0.28.2:
     resolution: {integrity: sha512-HKVLS8dvII+xoKW9kmqxbRKrnWEXfJJr/FZhhJmiqIB0e053QNYFqOBouTMO/k5sID4MvCiUCvv8b9M4h32wIA==}
@@ -4234,8 +4236,8 @@ packages:
   parse5@6.0.1:
     resolution: {integrity: sha512-Ofn/CTFzRGTTxwpNEs9PP93gXShHcTq255nzRYSKe8AkVpZY7e1fpmTfOyoIvjP5HG7Z2ZM7VS9PPhQGW2pOpw==}
 
-  parse5@7.3.0:
-    resolution: {integrity: sha512-IInvU7fabl34qmi9gY8XOVxhYyMyuH2xUNpb2q8/Y+7552KlejkRvqvD19nMoUW/uQGGbqNpA6Tufu5FL5BZgw==}
+  parse5@8.1.1:
+    resolution: {integrity: sha512-EcR/6WDcU7b2N3vQSxKALCk9lXGtUMQxXio008OEMBE0kavu/7JLfBEeFPzi43nMqVDSbEn3QCK+BMCc9zO//w==}
 
   path-exists@3.0.0:
     resolution: {integrity: sha512-bpC7GYwiDYQ4wYLe+FA8lhRjhQCMcQGuSgGGqDkg/QerRWw9CmGRT0iSOVRSZJ29NMLZgIzqaljJ63oaL4NIJQ==}
@@ -5468,7 +5470,7 @@ snapshots:
   '@commitlint/ensure@21.3.0':
     dependencies:
       '@commitlint/types': 21.3.0
-      es-toolkit: 1.52.0
+      es-toolkit: 1.54.0
 
   '@commitlint/execute-rule@21.0.1': {}
 
@@ -5496,7 +5498,7 @@ snapshots:
       '@commitlint/resolve-extends': 21.3.0
       '@commitlint/types': 21.3.0
       cosmiconfig: 9.0.2(typescript@5.9.3)
-      es-toolkit: 1.52.0
+      es-toolkit: 1.54.0
       is-plain-obj: 4.1.0
       jiti: 2.7.0
       picocolors: 1.1.1
@@ -5525,7 +5527,7 @@ snapshots:
     dependencies:
       '@commitlint/config-validator': 21.3.0
       '@commitlint/types': 21.3.0
-      es-toolkit: 1.52.0
+      es-toolkit: 1.54.0
       global-directory: 5.0.0
       resolve-from: 5.0.0
 
@@ -7053,7 +7055,7 @@ snapshots:
     dependencies:
       '@types/node': 26.6.12
       '@types/tough-cookie': 4.0.5
-      parse5: 7.3.0
+      parse5: 8.1.1
 
   '@types/node@26.6.12':
     dependencies:
@@ -7630,7 +7632,7 @@ snapshots:
       graceful-fs: 4.2.12
       tapable: 2.3.6
 
-  entities@6.0.1: {}
+  entities@9.0.0: {}
 
   env-ci@11.2.0:
     dependencies:
@@ -7660,7 +7662,7 @@ snapshots:
       has-tostringtag: 1.0.2
       hasown: 2.0.4
 
-  es-toolkit@1.52.0: {}
+  es-toolkit@1.54.0: {}
 
   esbuild@0.28.2:
     optionalDependencies:
@@ -8495,7 +8497,7 @@ snapshots:
       https-proxy-agent: 5.0.1
       is-potential-custom-element-name: 1.0.1
       nwsapi: 2.2.28
-      parse5: 7.3.0
+      parse5: 8.1.1
       saxes: 6.0.0
       symbol-tree: 3.2.4
       tough-cookie: 4.1.4
@@ -9059,9 +9061,9 @@ snapshots:
 
   parse5@6.0.1: {}
 
-  parse5@7.3.0:
+  parse5@8.1.1:
     dependencies:
-      entities: 6.0.1
+      entities: 9.0.0
 
   path-exists@3.0.0: {}
 
