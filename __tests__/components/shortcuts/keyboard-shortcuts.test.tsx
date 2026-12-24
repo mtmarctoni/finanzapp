@@ -1,11 +1,18 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useSession } from 'next-auth/react';
-import { useState } from 'react';
+import { use, useState } from 'react';
 
 import { KeyboardShortcuts } from '@/components/shortcuts/keyboard-shortcuts';
+import { PageChangeProvider } from '@/components/shortcuts/page-change';
 import { reachedWithKeys } from '@/components/shortcuts/reached-with-keys';
+import { GO_KEYS, GO_WAIT_MS } from '@/config';
 
 jest.mock('next-auth/react', () => ({ useSession: jest.fn() }));
+
+const mockPush = jest.fn();
+jest.mock('next/navigation', () => ({
+  useRouter: () => ({ push: mockPush }),
+}));
 
 const mockOpenQuickAdd = jest.fn();
 jest.mock('@/components/quick-add/quick-add-context', () => ({
@@ -48,7 +55,24 @@ function renderPage(ui: React.ReactNode) {
       {ui}
       <KeyboardShortcuts />
     </>,
+    { wrapper: PageChangeProvider },
   );
+}
+
+/** Lets the next page in. */
+let arrive = () => {};
+
+/** Stays on screen after a push, like in the app, until the next page is there. */
+function SlowPage({ children }: { children: React.ReactElement }) {
+  const [next, setNext] = useState<Promise<string> | null>(null);
+  mockPush.mockImplementation((href: string) =>
+    setNext(
+      new Promise((resolve) => {
+        arrive = () => resolve(href);
+      }),
+    ),
+  );
+  return next ? <p>{use(next)}</p> : children;
 }
 
 const CMD_ENTER = { key: 'Enter', metaKey: true };
@@ -58,6 +82,7 @@ beforeEach(() => {
   jest.useFakeTimers();
   save.mockReset();
   mockOpenQuickAdd.mockReset();
+  mockPush.mockReset();
   useSessionMock.mockReturnValue({ data: { user: { id: 'u-1' } } });
 });
 
@@ -356,6 +381,138 @@ describe('N', () => {
     renderPage(null);
     expect(press(document.body, { key: 'n' })).toBe(true);
     expect(mockOpenQuickAdd).not.toHaveBeenCalled();
+  });
+});
+
+/** Presses a key without running the timers, so that G can wait. */
+const tap = (key: string, init: KeyboardEventInit = {}) =>
+  fireEvent.keyDown(document.activeElement ?? document.body, { key, ...init });
+
+describe('G and a letter', () => {
+  const page = <main>Texto</main>;
+  const main = () => screen.getByRole('main');
+
+  it('goes to Registros with G and R, and puts the focus on the page', () => {
+    renderPage(page);
+    expect(tap('g')).toBe(false);
+    expect(tap('r')).toBe(false);
+    expect(mockPush.mock.calls).toEqual([['/records']]);
+    expect(main()).toHaveFocus();
+  });
+
+  it.each(GO_KEYS)('G and $key opens $name', ({ key, href }) => {
+    renderPage(page);
+    tap('G');
+    tap(key.toUpperCase());
+    expect(mockPush.mock.calls).toEqual([[href]]);
+  });
+
+  it('lets only G focus the page, so a click on it changes nothing', () => {
+    renderPage(
+      <main>
+        <button type="button">Dentro</button>
+      </main>,
+    );
+    expect(main()).not.toHaveAttribute('tabindex');
+    tap('g');
+    tap('r');
+    act(() => screen.getByText('Dentro').focus());
+    expect(main()).not.toHaveAttribute('tabindex');
+  });
+
+  it('gives no key to the old page until the next one is there', async () => {
+    renderPage(
+      <main>
+        <SlowPage>
+          <p>Registros</p>
+        </SlowPage>
+        <SaveButton />
+      </main>,
+    );
+    tap('g');
+    await act(async () => tap('c'));
+    expect(screen.getByText('Registros')).toBeInTheDocument();
+    press(document.body, CMD_ENTER);
+    expect(save).not.toHaveBeenCalled();
+
+    await act(async () => arrive());
+    expect(screen.getByText('/investment/crypto')).toBeInTheDocument();
+    press(document.body, CMD_ENTER);
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it('forgets G after a while', () => {
+    renderPage(page);
+    tap('g');
+    act(() => {
+      jest.advanceTimersByTime(GO_WAIT_MS);
+    });
+    expect(tap('r')).toBe(true);
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it('gives the key after G to G only', () => {
+    renderPage(page);
+    tap('g');
+    expect(tap('n')).toBe(true);
+    expect(mockOpenQuickAdd).not.toHaveBeenCalled();
+    expect(mockPush).not.toHaveBeenCalled();
+    tap('n');
+    expect(mockOpenQuickAdd).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts again with a second G', () => {
+    renderPage(page);
+    tap('g');
+    tap('g');
+    tap('r');
+    expect(mockPush).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['Shift', 'CapsLock', 'Meta', 'Control', 'Alt'])(
+    'still waits after %s alone',
+    (modifier) => {
+      renderPage(page);
+      tap('g');
+      tap(modifier);
+      tap('r');
+      expect(mockPush).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('still waits while G is held down', () => {
+    renderPage(page);
+    tap('g');
+    tap('g', { repeat: true });
+    tap('r');
+    expect(mockPush).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays on the page for "ga" typed on a button inside a form', () => {
+    renderPage(
+      <form>
+        <button type="button">Gasto</button>
+      </form>,
+    );
+    screen.getByText('Gasto').focus();
+    tap('g');
+    tap('a');
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it('leaves the letter to a field that has the cursor by then', () => {
+    renderPage(<input aria-label="Nota" />);
+    tap('g');
+    note().focus();
+    expect(tap('r')).toBe(true);
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it('does nothing while a window is open', () => {
+    renderPage(<div role="dialog" data-state="open" />);
+    expect(tap('g')).toBe(true);
+    tap('r');
+    expect(mockPush).not.toHaveBeenCalled();
   });
 });
 
