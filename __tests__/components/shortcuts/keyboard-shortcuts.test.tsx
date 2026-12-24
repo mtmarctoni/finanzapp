@@ -3,6 +3,7 @@ import { useSession } from 'next-auth/react';
 import { useState } from 'react';
 
 import { KeyboardShortcuts } from '@/components/shortcuts/keyboard-shortcuts';
+import { reachedWithKeys } from '@/components/shortcuts/reached-with-keys';
 
 jest.mock('next-auth/react', () => ({ useSession: jest.fn() }));
 
@@ -207,4 +208,13 @@ describe('Cmd+Enter with windows', () => {
     press(note(), CMD_ENTER);
     expect(save).toHaveBeenCalledTimes(1);
   });
+});
+
+it('follows whether the keys or a click brought the focus to a button', () => {
+  renderPage(<button type="button">Gasto</button>);
+  press(document.body, { key: 'Tab' });
+  screen.getByRole('button').focus();
+  expect(reachedWithKeys()).toBe(true);
+  fireEvent.pointerDown(screen.getByRole('button'));
+  expect(reachedWithKeys()).toBe(false);
 });

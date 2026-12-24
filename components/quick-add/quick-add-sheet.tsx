@@ -21,10 +21,20 @@ import {
 } from 'lucide-react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { flushSync } from 'react-dom';
 
 import { QuickEntryBar } from '@/components/ai/QuickEntryBar';
 import { ReceiptUpload } from '@/components/ai/ReceiptUpload';
+import { moveWithArrows } from '@/components/shortcuts/move-with-arrows';
+import { reachedWithKeys } from '@/components/shortcuts/reached-with-keys';
 import { useNow } from '@/hooks/use-now';
 import { toast } from '@/hooks/use-toast';
 import { createEntry } from '@/lib/actions';
@@ -81,6 +91,13 @@ const SAVED_TITLE: Record<Accion, string> = {
 };
 
 const MAX_INT_DIGITS = 7;
+
+const FOCUS_RING =
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background';
+
+/** For a pill around an invisible field: the pill shows the ring. */
+const PILL_FOCUS_RING =
+  'has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-background';
 
 /** "12,5" -> 12.5; "" -> 0. */
 function parseAmount(raw: string) {
@@ -362,11 +379,19 @@ export function QuickAddSheet({
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
       const t = e.target as HTMLElement | null;
+      if (e.key === 'Enter' && e.repeat) {
+        e.preventDefault();
+        return;
+      }
       if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) {
         if (e.key === 'Enter' && t.tagName === 'INPUT') {
           e.preventDefault();
           void save();
         }
+        return;
+      }
+      // The browser presses the button.
+      if (e.key === 'Enter' && t?.closest('button') && reachedWithKeys()) {
         return;
       }
       if (/^\d$/.test(e.key)) press(e.key);
@@ -421,7 +446,10 @@ export function QuickAddSheet({
             {mode === 'form' ? (
               <DialogPrimitive.Close
                 aria-label="Cerrar"
-                className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface-3 text-subtle transition active:scale-95"
+                className={cn(
+                  'grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface-3 text-subtle transition active:scale-95',
+                  FOCUS_RING,
+                )}
               >
                 <X className="h-[18px] w-[18px]" />
               </DialogPrimitive.Close>
@@ -430,7 +458,10 @@ export function QuickAddSheet({
                 type="button"
                 onClick={() => setMode('form')}
                 aria-label="Volver"
-                className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface-3 text-subtle transition active:scale-95"
+                className={cn(
+                  'grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface-3 text-subtle transition active:scale-95',
+                  FOCUS_RING,
+                )}
               >
                 <ChevronLeft className="h-5 w-5" />
               </button>
@@ -450,7 +481,12 @@ export function QuickAddSheet({
             {mode === 'form' && (
               <>
                 <div className="flex min-w-0 flex-1 gap-1.5">
-                  <label className="relative flex h-10 min-w-0 cursor-pointer items-center gap-1.5 rounded-full bg-surface-3 pl-3 pr-2.5 text-[13px] font-semibold">
+                  <label
+                    className={cn(
+                      'relative flex h-10 min-w-0 cursor-pointer items-center gap-1.5 rounded-full bg-surface-3 pl-3 pr-2.5 text-[13px] font-semibold',
+                      PILL_FOCUS_RING,
+                    )}
+                  >
                     <CalendarClock className="h-4 w-4 shrink-0 text-subtle" />
                     <span className="truncate">{whenLabel(when)}</span>
                     <ChevronDown className="h-3.5 w-3.5 shrink-0 text-faint" />
@@ -465,7 +501,12 @@ export function QuickAddSheet({
                       className="absolute inset-0 cursor-pointer opacity-0"
                     />
                   </label>
-                  <label className="relative flex h-10 min-w-0 cursor-pointer items-center gap-1.5 rounded-full bg-surface-3 pl-3 pr-2.5 text-[13px] font-semibold">
+                  <label
+                    className={cn(
+                      'relative flex h-10 min-w-0 cursor-pointer items-center gap-1.5 rounded-full bg-surface-3 pl-3 pr-2.5 text-[13px] font-semibold',
+                      PILL_FOCUS_RING,
+                    )}
+                  >
                     <UserRound className="h-4 w-4 shrink-0 text-subtle" />
                     <span className="truncate">{quien}</span>
                     <ChevronDown className="h-3.5 w-3.5 shrink-0 text-faint" />
@@ -487,7 +528,10 @@ export function QuickAddSheet({
                   type="button"
                   onClick={() => setMode('ai')}
                   aria-label="Escribir con IA"
-                  className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface-3 text-[13px] font-bold tracking-[0.02em] text-subtle transition hover:text-foreground active:scale-95"
+                  className={cn(
+                    'grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface-3 text-[13px] font-bold tracking-[0.02em] text-subtle transition hover:text-foreground active:scale-95',
+                    FOCUS_RING,
+                  )}
                 >
                   IA
                 </button>
@@ -495,7 +539,10 @@ export function QuickAddSheet({
                   type="button"
                   onClick={() => setMode('receipt')}
                   aria-label="Foto de recibo"
-                  className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface-3 text-subtle transition hover:text-foreground active:scale-95"
+                  className={cn(
+                    'grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface-3 text-subtle transition hover:text-foreground active:scale-95',
+                    FOCUS_RING,
+                  )}
                 >
                   <Camera className="h-[18px] w-[18px]" />
                 </button>
@@ -524,11 +571,13 @@ export function QuickAddSheet({
 
           {mode === 'form' && (
             <>
-              <div className="no-scrollbar flex-1 overflow-y-auto px-4 pt-1">
+              <div className="no-scrollbar flex-1 scroll-py-2 overflow-y-auto px-4 pt-1">
                 {/* Gasto / Ingreso / Inversión */}
                 <div
                   role="radiogroup"
                   aria-label="Tipo de movimiento"
+                  tabIndex={-1}
+                  onKeyDown={(e) => moveWithArrows(e, { pick: true })}
                   className="grid h-10 grid-cols-3 rounded-[13px] bg-surface-3 p-[3px]"
                 >
                   {ACCIONES.map(({ value: v, icon: Icon }) => (
@@ -537,9 +586,11 @@ export function QuickAddSheet({
                       type="button"
                       role="radio"
                       aria-checked={accion === v}
+                      tabIndex={accion === v ? 0 : -1}
                       onClick={() => chooseAccion(v)}
                       className={cn(
                         'flex items-center justify-center gap-1.5 rounded-[10px] text-[14px] font-semibold tracking-[-0.01em] transition-colors',
+                        FOCUS_RING,
                         accion === v
                           ? 'bg-foreground text-background'
                           : 'text-subtle',
@@ -617,6 +668,7 @@ export function QuickAddSheet({
                   {que && (
                     <button
                       type="button"
+                      tabIndex={-1}
                       aria-label="Borrar qué"
                       onClick={() => {
                         setQue('');
@@ -631,9 +683,11 @@ export function QuickAddSheet({
                     type="button"
                     onClick={() => setShowNota((s) => !s)}
                     aria-pressed={showNota}
+                    tabIndex={0}
                     aria-label="Añadir nota"
                     className={cn(
                       'grid h-9 w-9 place-items-center rounded-[10px] transition-colors',
+                      FOCUS_RING,
                       showNota || nota
                         ? 'bg-surface-4 text-foreground'
                         : 'text-faint',
@@ -685,18 +739,11 @@ export function QuickAddSheet({
                     setDraft('');
                     setAdding('tipo');
                   }}
-                >
-                  {tipos.map((t) => (
-                    <Chip
-                      key={t}
-                      selected={t === tipo}
-                      onClick={() => setTipo(t)}
-                    >
-                      <CategoryTile name={t} size="sm" />
-                      {t}
-                    </Chip>
-                  ))}
-                </ChipRow>
+                  options={tipos}
+                  value={tipo}
+                  onPick={setTipo}
+                  renderIcon={(t) => <CategoryTile name={t} size="sm" />}
+                />
 
                 {/* Pago */}
                 <ChipRow
@@ -712,23 +759,18 @@ export function QuickAddSheet({
                     setDraft('');
                     setAdding('plataforma_pago');
                   }}
-                >
-                  {plataformas.map((p) => {
+                  options={plataformas}
+                  value={plataforma}
+                  onPick={setPlataforma}
+                  renderIcon={(p) => {
                     const Icon = paymentIcon(p);
                     return (
-                      <Chip
-                        key={p}
-                        selected={p === plataforma}
-                        onClick={() => setPlataforma(p)}
-                      >
-                        <span className="grid h-7 w-7 place-items-center rounded-[9px] bg-surface-4 text-subtle">
-                          <Icon className="h-3.5 w-3.5" strokeWidth={2} />
-                        </span>
-                        {p}
-                      </Chip>
+                      <span className="grid h-7 w-7 place-items-center rounded-[9px] bg-surface-4 text-subtle">
+                        <Icon className="h-3.5 w-3.5" strokeWidth={2} />
+                      </span>
                     );
-                  })}
-                </ChipRow>
+                  }}
+                />
 
                 {/* Keypad */}
                 <div className="mt-3 grid grid-cols-3 gap-1.5 pb-1">
@@ -749,6 +791,7 @@ export function QuickAddSheet({
                     <button
                       key={k}
                       type="button"
+                      tabIndex={-1}
                       onClick={() => press(k)}
                       aria-label={
                         k === 'back' ? 'Borrar' : k === ',' ? 'Coma decimal' : k
@@ -790,6 +833,7 @@ export function QuickAddSheet({
                   disabled={saving}
                   className={cn(
                     'flex h-14 w-full items-center justify-center gap-2.5 rounded-2xl text-[17px] font-bold [@media(max-height:720px)]:h-[52px] tracking-[-0.02em] transition-[background-color,transform] active:scale-[0.98]',
+                    FOCUS_RING,
                     missing
                       ? 'bg-surface-4 text-subtle'
                       : 'bg-primary text-primary-foreground',
@@ -817,22 +861,39 @@ export function QuickAddSheet({
   );
 }
 
+/** What Tab reaches in a row of chips: its name field, or the stop of the row. */
+function stopOf(row: HTMLElement | null) {
+  return row?.querySelector<HTMLElement>('input, button[tabindex="0"]') ?? null;
+}
+
 function Chip({
   selected,
-  onClick,
+  isStop,
+  onPick,
   children,
 }: {
   selected: boolean;
-  onClick: () => void;
+  isStop: boolean;
+  onPick: () => void;
   children: React.ReactNode;
 }) {
   return (
     <button
       type="button"
       aria-pressed={selected}
-      onClick={onClick}
+      tabIndex={isStop ? 0 : -1}
+      onClick={(e) => {
+        const chip = e.currentTarget;
+        // The chosen chip jumps to the front: scroll after that.
+        flushSync(onPick);
+        // A key press arrives as a click with detail 0.
+        if (e.detail === 0) {
+          chip.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        }
+      }}
       className={cn(
         'flex h-11 shrink-0 items-center gap-2 rounded-[14px] border pl-2 pr-3.5 text-[14px] font-semibold tracking-[-0.01em] transition-colors [@media(max-height:700px)]:h-10',
+        FOCUS_RING,
         selected
           ? 'border-foreground bg-foreground text-background'
           : 'border-hairline bg-surface-3',
@@ -853,10 +914,13 @@ function ChipRow({
   onDraft,
   onCommit,
   onAdd,
-  children,
+  options,
+  value,
+  onPick,
+  renderIcon,
 }: {
   label: string;
-  innerRef: React.Ref<HTMLDivElement>;
+  innerRef: React.RefObject<HTMLDivElement | null>;
   flashing: boolean;
   loading: boolean;
   adding: boolean;
@@ -864,8 +928,26 @@ function ChipRow({
   onDraft: (v: string) => void;
   onCommit: () => void;
   onAdd: () => void;
-  children: React.ReactNode;
+  options: string[];
+  value: string;
+  onPick: (v: string) => void;
+  renderIcon: (v: string) => React.ReactNode;
 }) {
+  const shownOptions = loading ? [] : options;
+  const stop = shownOptions.includes(value) ? value : shownOptions.at(0);
+
+  // The name field goes away with the cursor in it. Radix would put the focus
+  // on the window, so move it in the same commit.
+  const wasAdding = useRef(adding);
+  useLayoutEffect(() => {
+    const closed = wasAdding.current && !adding;
+    wasAdding.current = adding;
+    // The name field of the other row may have just opened.
+    if (closed && !(document.activeElement instanceof HTMLInputElement)) {
+      stopOf(innerRef.current)?.focus();
+    }
+  }, [adding, innerRef]);
+
   return (
     <div ref={innerRef} className="mt-2.5">
       {adding ? (
@@ -879,7 +961,7 @@ function ChipRow({
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault();
-                onCommit();
+                if (!e.repeat) onCommit();
               }
             }}
             maxLength={255}
@@ -889,7 +971,10 @@ function ChipRow({
           <button
             type="button"
             onClick={onCommit}
-            className="h-11 rounded-[14px] bg-foreground px-4 text-sm font-semibold text-background"
+            className={cn(
+              'h-11 rounded-[14px] bg-foreground px-4 text-sm font-semibold text-background',
+              FOCUS_RING,
+            )}
           >
             Usar
           </button>
@@ -910,19 +995,38 @@ function ChipRow({
           >
             {label}
           </span>
-          <div className="rail rail-end min-w-0 flex-1 py-0.5 pr-4">
-            {loading
-              ? [0, 1, 2].map((i) => (
-                  <span
-                    key={i}
-                    className="h-11 w-28 shrink-0 animate-pulse rounded-[14px] bg-surface-3"
-                  />
-                ))
-              : children}
+          {/* The rail cuts off what sticks out: 4px of room for the focus ring. */}
+          <div
+            role="presentation"
+            onKeyDown={moveWithArrows}
+            className="rail rail-end -my-0.5 -ml-1 min-w-0 flex-1 scroll-pl-1 scroll-pr-8 py-1 pl-1 pr-4 has-[:focus-visible]:pr-8"
+          >
+            {loading &&
+              [0, 1, 2].map((i) => (
+                <span
+                  key={i}
+                  className="h-11 w-28 shrink-0 animate-pulse rounded-[14px] bg-surface-3"
+                />
+              ))}
+            {shownOptions.map((option) => (
+              <Chip
+                key={option}
+                selected={option === value}
+                isStop={option === stop}
+                onPick={() => onPick(option)}
+              >
+                {renderIcon(option)}
+                {option}
+              </Chip>
+            ))}
             <button
               type="button"
+              tabIndex={stop === undefined ? 0 : -1}
               onClick={onAdd}
-              className="flex h-11 shrink-0 items-center gap-1.5 rounded-[14px] border border-dashed border-hairline-strong px-3.5 text-[14px] font-medium text-subtle"
+              className={cn(
+                'flex h-11 shrink-0 items-center gap-1.5 rounded-[14px] border border-dashed border-hairline-strong px-3.5 text-[14px] font-medium text-subtle',
+                FOCUS_RING,
+              )}
             >
               <Plus className="h-4 w-4" />
               Otra
