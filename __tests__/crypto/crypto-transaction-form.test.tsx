@@ -1,6 +1,14 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 
 import { CryptoTransactionForm } from '@/components/crypto/crypto-transaction-form';
+import { updateCryptoTransaction } from '@/lib/crypto-data';
+import type { CryptoTransaction } from '@/types/finance';
 
 jest.mock('next-auth/react', () => ({
   useSession: jest.fn(() => ({
@@ -46,6 +54,50 @@ describe('CryptoTransactionForm', () => {
 
     await waitFor(() => {
       expect(screen.getByText('Nueva transacción cripto')).toBeInTheDocument();
+    });
+  });
+
+  describe('the save button on its own page', () => {
+    const update = jest.mocked(updateCryptoTransaction);
+    const transaction = {
+      id: 't1',
+      transactionDate: '2026-01-15T00:00:00.000Z',
+      transactionType: 'deposit',
+      cryptoSymbol: 'BTC',
+      amount: 2,
+    } as unknown as CryptoTransaction;
+
+    async function save() {
+      render(<CryptoTransactionForm transaction={transaction} />);
+      const button = screen.getByRole('button', { name: 'Actualizar' });
+      fireEvent.click(button);
+      await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+      // Let the answer of the save arrive.
+      await act(async () => {});
+      return button;
+    }
+
+    it('stays off after a good save, until the next page is there', async () => {
+      update.mockResolvedValueOnce(transaction);
+      const button = await save();
+
+      expect(button).toBeDisabled();
+      fireEvent.click(button);
+      await act(async () => {});
+      expect(update).toHaveBeenCalledTimes(1);
+    });
+
+    it('comes back after a failed save', async () => {
+      const alert = jest.spyOn(window, 'alert').mockImplementation(() => {});
+      const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+      update.mockResolvedValueOnce(null);
+      const button = await save();
+
+      expect(alert).toHaveBeenCalledWith('Error al guardar la transacción');
+      expect(button).toBeEnabled();
+      expect(button).toHaveTextContent('Actualizar');
+      alert.mockRestore();
+      log.mockRestore();
     });
   });
 });

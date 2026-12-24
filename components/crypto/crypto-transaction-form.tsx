@@ -275,7 +275,7 @@ export function CryptoTransactionForm({
     } catch (error) {
       console.error('Error saving transaction:', error);
       alert('Error al guardar la transacción');
-    } finally {
+      // Only here: after a good save this page stays on screen until the next one loads.
       setIsSubmitting(false);
     }
   }

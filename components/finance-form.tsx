@@ -171,6 +171,8 @@ export function FinanceForm({
   }, []);
   const [optionsLoading, setOptionsLoading] = useState(true);
   const [saveError, setSaveError] = useState<string | null>(null);
+  // Stays true: the old page is still on screen while the next one loads.
+  const [saved, setSaved] = useState(false);
   // Resolved once per form session and used for both the fields shown and
   // the instant saved, so a zone change while the form is open (travel, a
   // manual change) cannot turn an untouched date into a different instant.
@@ -409,6 +411,7 @@ export function FinanceForm({
       );
       return;
     }
+    setSaved(true);
     router.push(returnTo);
     router.refresh();
   }
@@ -425,6 +428,13 @@ export function FinanceForm({
   const datoNote =
     datoError ?? (datoReading.kind === 'ok' ? `= ${datoReading.text}` : null);
   const isSubmitting = form.formState.isSubmitting;
+  // The save button loses the cursor when it turns off. Without a cursor the
+  // next letter typed would act on the page.
+  const saveRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (saveError && !isSubmitting && document.activeElement === document.body)
+      saveRef.current?.focus();
+  }, [saveError, isSubmitting]);
   const isReceipt = parsedData?.rcpt === '1';
   const showProvenance =
     Boolean(parsedData?.ai_text) ||
@@ -863,8 +873,9 @@ export function FinanceForm({
             Cancelar
           </Button>
           <Button
+            ref={saveRef}
             type="submit"
-            disabled={isSubmitting}
+            disabled={isSubmitting || saved}
             className="h-12 flex-1 text-[15px] md:h-11 md:flex-none md:px-8 md:text-sm"
           >
             {isSubmitting && <Loader2 className="animate-spin" />}

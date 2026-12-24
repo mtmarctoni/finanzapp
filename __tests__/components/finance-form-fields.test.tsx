@@ -174,6 +174,64 @@ describe('FinanceForm merchant field', () => {
   });
 });
 
+describe('FinanceForm save button', () => {
+  it('stays off after a save, until the next page is there', async () => {
+    await renderForm(<FinanceForm />);
+    fillNewEntry();
+    await create();
+    // The save has ended, but the old page is still on screen.
+    await act(async () => {});
+    expect(screen.getByRole('button', { name: 'Guardar' })).toBeDisabled();
+  });
+
+  it('is on again when the save failed', async () => {
+    createMock.mockRejectedValueOnce(new Error('offline'));
+    await renderForm(<FinanceForm />);
+    fillNewEntry();
+    await create();
+    expect(
+      await screen.findByText(/No se ha podido guardar/),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Guardar' })).toBeEnabled(),
+    );
+  });
+
+  describe('when the save failed', () => {
+    /** Presses the button with the cursor on `start`, and lets the save fail. */
+    async function failFrom(start: HTMLElement) {
+      let fail = () => {};
+      updateMock.mockReturnValueOnce(
+        new Promise<void>((_, reject) => {
+          fail = () => reject(new Error('offline'));
+        }),
+      );
+      const button = screen.getByRole('button', { name: 'Actualizar' });
+      act(() => start.focus());
+      fireEvent.click(button);
+      await waitFor(() => expect(button).toBeDisabled());
+      // A browser drops the cursor from a button that turns off. jsdom keeps it.
+      if (start === button) act(() => button.blur());
+      await act(async () => fail());
+      expect(button).toBeEnabled();
+    }
+
+    it('gives the cursor back to the button', async () => {
+      await renderForm(<FinanceForm entry={entry()} />);
+      const button = screen.getByRole('button', { name: 'Actualizar' });
+      await failFrom(button);
+      expect(button).toHaveFocus();
+    });
+
+    it('leaves the cursor in the field it was in', async () => {
+      await renderForm(<FinanceForm entry={entry()} />);
+      const amount = screen.getByLabelText('Cantidad');
+      await failFrom(amount);
+      expect(amount).toHaveFocus();
+    });
+  });
+});
+
 describe('FinanceForm tags', () => {
   it('shows the stored tags and saves them back', async () => {
     await renderForm(<FinanceForm entry={entry({ tags: ['GSX'] })} />);
