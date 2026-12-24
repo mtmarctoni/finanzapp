@@ -10,7 +10,7 @@ import { GO_KEYS, GO_WAIT_MS } from '@/config';
 import { useGoTo } from './page-change';
 import { trackInputMode } from './reached-with-keys';
 import { moveRow, pressRowAction, rememberPlace } from './rows';
-import { findTarget, isTyping, openWindow } from './targets';
+import { findTarget, isTyping, openWindow, pressButton } from './targets';
 
 /** Pressed alone, these are not keys of their own. */
 const MODIFIERS = new Set([
@@ -38,6 +38,15 @@ function isSaveKey(event: KeyboardEvent) {
   );
 }
 
+function isUndoKey(event: KeyboardEvent) {
+  return (
+    event.key.toLowerCase() === 'z' &&
+    (event.metaKey || event.ctrlKey) &&
+    !event.shiftKey &&
+    !event.altKey
+  );
+}
+
 function pressSave(event: KeyboardEvent) {
   const from = event.target instanceof Element ? event.target : null;
   if (from?.closest('a[href], [data-shortcuts="off"]')) return;
@@ -56,6 +65,12 @@ function isHeldEnter(event: KeyboardEvent) {
   const makesLines =
     event.target instanceof HTMLTextAreaElement && !isSaveKey(event);
   return event.key === 'Enter' && event.repeat && !makesLines;
+}
+
+function pressUndo(event: KeyboardEvent): boolean {
+  if (event.defaultPrevented || event.repeat) return false;
+  if (isTyping(event.target) || openWindow()) return false;
+  return pressButton(findTarget('undo'));
 }
 
 /** False when the key belongs to the browser or to where the focus is. */
@@ -151,7 +166,10 @@ export function KeyboardShortcuts(): null {
         pressSave(event);
         return;
       }
-      if (isOurs(event) && act(event, afterG)) event.preventDefault();
+      const done = isUndoKey(event)
+        ? pressUndo(event)
+        : isOurs(event) && act(event, afterG);
+      if (done) event.preventDefault();
     };
 
     const stopTracking = trackInputMode();

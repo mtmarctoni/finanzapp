@@ -135,7 +135,7 @@ export function usePendingDelete(options: PendingDeleteOptions): {
         description: message.description,
         duration: Infinity,
         action: (
-          <ToastAction altText="Deshacer" onClick={undo}>
+          <ToastAction data-shortcut="undo" altText="Deshacer" onClick={undo}>
             Deshacer
           </ToastAction>
         ),
