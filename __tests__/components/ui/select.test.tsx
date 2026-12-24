@@ -59,3 +59,7 @@ it("still runs the caller's own onKeyDown", () => {
   expect(onKeyDown).toHaveBeenCalledTimes(1);
   expect(trigger).toHaveAttribute('aria-expanded', 'false');
 });
+
+it('writes out its Tab stop, because Safari skips plain buttons', () => {
+  expect(renderSelect()).toHaveAttribute('tabindex', '0');
+});

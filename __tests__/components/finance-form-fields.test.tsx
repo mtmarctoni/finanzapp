@@ -90,6 +90,16 @@ beforeEach(() => {
   respondWith(OPTIONS);
 });
 
+afterEach(() => {
+  Reflect.deleteProperty(window, 'matchMedia');
+});
+
+function stubTouchScreen() {
+  window.matchMedia = jest.fn((query: string) => ({
+    matches: query === '(pointer: coarse)',
+  })) as unknown as typeof window.matchMedia;
+}
+
 function entry(overrides: Partial<Entry> = {}): Entry {
   return {
     id: 'e-1',
@@ -111,14 +121,19 @@ function entry(overrides: Partial<Entry> = {}): Entry {
 
 const valueInput = () => screen.queryByLabelText('Dato') as HTMLInputElement;
 const unitInput = () => screen.queryByLabelText('Unidad') as HTMLInputElement;
-/** Renders and lets the options request settle. */
-async function renderForm(ui: ReactElement) {
-  render(ui);
+
+async function settle() {
   await act(async () => {
     await new Promise<void>((resolve) => {
       setTimeout(resolve, 0);
     });
   });
+}
+
+/** Renders and lets the options request settle. */
+async function renderForm(ui: ReactElement) {
+  render(ui);
+  await settle();
 }
 
 function choose(label: string, value: string) {
@@ -259,6 +274,89 @@ describe('FinanceForm missing field', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Actualizar' }));
     await waitFor(() =>
       expect(screen.getByLabelText('Seleccionar comercio...')).toHaveFocus(),
+    );
+  });
+});
+
+describe('FinanceForm Tab order', () => {
+  it('makes the type one Tab stop that the arrows change', async () => {
+    await renderForm(<FinanceForm />);
+    const radios = screen.getAllByRole('radio');
+    expect(radios.map((radio) => radio.tabIndex)).toEqual([0, -1, -1]);
+    radios[0].focus();
+    fireEvent.keyDown(radios[0], { key: 'ArrowRight' });
+    expect(radios[1]).toHaveFocus();
+    expect(radios[1]).toHaveAttribute('aria-checked', 'true');
+    expect(radios.map((radio) => radio.tabIndex)).toEqual([-1, 0, -1]);
+  });
+
+  it('starts the type on the saved one', async () => {
+    await renderForm(<FinanceForm entry={entry({ accion: 'Inversión' })} />);
+    expect(screen.getAllByRole('radio').map((radio) => radio.tabIndex)).toEqual(
+      [-1, -1, 0],
+    );
+  });
+
+  it('keeps a Tab stop when the stored type is unknown', async () => {
+    await renderForm(<FinanceForm entry={entry({ accion: 'Otro' })} />);
+    expect(screen.getAllByRole('radio').map((radio) => radio.tabIndex)).toEqual(
+      [0, -1, -1],
+    );
+  });
+
+  it('moves the cursor to "Gasto" when the type is missing', async () => {
+    await renderForm(<FinanceForm />);
+    fireEvent.change(screen.getByLabelText('Cantidad'), {
+      target: { value: '30' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    await waitFor(() =>
+      expect(screen.getByRole('radio', { name: 'Gasto' })).toHaveFocus(),
+    );
+  });
+
+  it('puts Quién before Fecha for Tab', async () => {
+    await renderForm(<FinanceForm />);
+    const quien = screen.getByLabelText('Seleccionar quién pagó...');
+    const position = quien.compareDocumentPosition(
+      screen.getByLabelText('Fecha'),
+    );
+    expect(position & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
+describe('FinanceForm cursor around the dato', () => {
+  it('goes to the new field after "Añadir dato"', async () => {
+    await renderForm(<FinanceForm />);
+    fireEvent.click(screen.getByRole('button', { name: 'Añadir dato' }));
+    expect(valueInput()).toHaveFocus(); // at once: the next key belongs to it
+  });
+
+  it('stays out of the new field on a touch screen', async () => {
+    stubTouchScreen();
+    await renderForm(<FinanceForm />);
+    fireEvent.click(screen.getByRole('button', { name: 'Añadir dato' }));
+    await settle();
+    expect(valueInput()).not.toHaveFocus();
+  });
+
+  it('stays in the Qué when its hint opens the dato', async () => {
+    await renderForm(<FinanceForm />);
+    const que = screen.getByLabelText('Seleccionar qué...');
+    que.focus();
+    choose('Seleccionar qué...', 'Gasolina');
+    await waitFor(() => expect(valueInput()).not.toBeNull());
+    await settle();
+    expect(que).toHaveFocus();
+  });
+
+  it('goes to "Añadir dato" after "Quitar dato"', async () => {
+    await renderForm(
+      <FinanceForm entry={entry({ dato_valor: '172', dato_unidad: 'km' })} />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar dato' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Añadir dato' })).toHaveFocus(),
     );
   });
 });

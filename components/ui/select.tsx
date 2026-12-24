@@ -16,6 +16,8 @@ const SelectTrigger = React.forwardRef<
 >(({ className, children, onKeyDown, ...props }, ref) => (
   <SelectPrimitive.Trigger
     ref={ref}
+    // Safari skips plain buttons with Tab.
+    tabIndex={0}
     onKeyDown={(event) => {
       onKeyDown?.(event);
       // Cmd+Enter saves the form. Radix opens the list on every Enter it may handle.
