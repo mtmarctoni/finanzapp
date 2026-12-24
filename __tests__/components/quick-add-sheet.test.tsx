@@ -157,6 +157,15 @@ describe('Tab stops', () => {
     }
   });
 
+  it('has none on a box that scrolls, which Firefox would add', async () => {
+    await renderSheet();
+    act(() => que().focus());
+
+    const boxes = document.querySelectorAll('.rail, .overflow-y-auto');
+    expect(boxes).toHaveLength(4);
+    for (const box of boxes) expect(box).toHaveAttribute('tabindex', '-1');
+  });
+
   it('puts the one of a row on "Otra" while the options load', async () => {
     const never = new Promise<Response>(() => {});
     global.fetch = jest.fn(async () => await never);
@@ -185,6 +194,8 @@ describe('Tab stops', () => {
     press('ArrowRight');
     expect(category('Transporte')).toHaveFocus();
     expect(category('Transporte')).toHaveAttribute('aria-pressed', 'false');
+    // A browser leaves a chip that is only partly on screen where it is.
+    expect(scrollIntoView.mock.contexts.at(-1)).toBe(category('Transporte'));
     press('ArrowLeft');
     press('ArrowLeft');
     expect(category('Otra')).toHaveFocus();
@@ -260,5 +271,174 @@ describe('"Otra"', () => {
     click(category('Otra'));
 
     expect(nameField()).toHaveFocus();
+  });
+});
+
+describe('The suggestions under Qué', () => {
+  const list = () => screen.queryByRole('listbox', { name: 'Sugerencias' });
+  const highlighted = () =>
+    screen
+      .queryAllByRole('option')
+      .find((option) => option.getAttribute('aria-selected') === 'true');
+
+  async function typeQue(value: string) {
+    await renderSheet();
+    act(() => que().focus());
+    fireEvent.change(que(), { target: { value } });
+  }
+
+  it('takes one with the arrows and stays in Qué', async () => {
+    await typeQue('merc');
+    expect(list()).toBeInTheDocument();
+    expect(highlighted()).toBeUndefined();
+    expect(que()).not.toHaveAttribute('aria-activedescendant');
+
+    press('ArrowDown');
+    expect(highlighted()).toHaveTextContent('Mercadona');
+    expect(que()).toHaveAttribute('aria-activedescendant', highlighted()?.id);
+    expect(scrollIntoView.mock.contexts).toEqual([highlighted()]);
+
+    expect(press('Enter')).toBe(false);
+    expect(que()).toHaveValue('Mercadona');
+    expect(que()).toHaveFocus();
+    expect(list()).toBeNull();
+    expect(createMock).not.toHaveBeenCalled();
+  });
+
+  it('wraps round at both ends', async () => {
+    await typeQue('merc');
+    press('ArrowUp');
+    expect(highlighted()).toHaveTextContent('Mercado');
+    press('ArrowDown');
+    expect(highlighted()).toHaveTextContent('Mercadona');
+  });
+
+  it('are not Tab stops', async () => {
+    await typeQue('merc');
+    const options = within(
+      screen.getByRole('listbox', { name: 'Sugerencias' }),
+    ).getAllByRole('option');
+    expect(stops(options)).toEqual([-1, -1]);
+  });
+
+  it('saves the highlighted one with Cmd+Enter', async () => {
+    await typeQue('merc');
+    fireEvent.keyDown(sheet(), { key: '7' });
+    click(category('Comida'));
+    click(payment('Tarjeta'));
+    act(() => que().focus());
+
+    press('ArrowDown');
+    press('Enter', { metaKey: true });
+    await waitFor(() =>
+      expect(createMock).toHaveBeenCalledWith(
+        expect.objectContaining({ que: 'Mercadona' }),
+      ),
+    );
+  });
+
+  it('closes with Esc before the window does', async () => {
+    await typeQue('merc');
+
+    press('Escape');
+    expect(list()).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    press('Escape');
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets Esc close the window when nothing is suggested', async () => {
+    await typeQue('Cena');
+
+    press('Escape');
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens again with the arrow or by typing', async () => {
+    await typeQue('merc');
+    press('ArrowDown');
+    press('ArrowDown');
+    press('Escape');
+
+    press('ArrowDown');
+    expect(highlighted()).toHaveTextContent('Mercadona');
+    press('Escape');
+    fireEvent.change(que(), { target: { value: 'merca' } });
+    expect(list()).toBeInTheDocument();
+    expect(highlighted()).toBeUndefined();
+  });
+
+  it('takes a clicked one and leaves Qué', async () => {
+    await typeQue('gas');
+    // Radix sees another target than in a browser when jsdom blurs a field.
+    const blur = jest.spyOn(que(), 'blur');
+    fireEvent.click(screen.getByRole('option', { name: 'Gasolina' }), {
+      detail: 1,
+    });
+
+    expect(que()).toHaveValue('Gasolina');
+    expect(blur).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('A missing field', () => {
+  const missingButton = () => screen.getByRole('button', { name: /^Falta/ });
+
+  it('gets the cursor, and what gets it is scrolled into view', async () => {
+    await renderSheet();
+    click(missingButton());
+    expect(screen.getByLabelText(/^Importe/)).toHaveFocus();
+
+    press('7');
+    click(missingButton());
+    expect(que()).toHaveFocus();
+
+    fireEvent.change(que(), { target: { value: 'Cena' } });
+    click(missingButton());
+    expect(category('Comida')).toHaveFocus();
+    expect(scrollIntoView.mock.contexts.at(-1)).toBe(category('Comida'));
+
+    click(category('Ocio'));
+    click(missingButton());
+    expect(payment('Tarjeta')).toHaveFocus();
+  });
+
+  it.each([
+    ['Enter', { key: 'Enter' }],
+    ['Cmd+Enter', { key: 'Enter', metaKey: true }],
+  ])('is chosen by the Enter after %s in Qué', async (_, init) => {
+    await renderSheet();
+    fillAmountAndQue();
+    reachWithTab(que());
+
+    press(init.key, init);
+    await waitFor(() => expect(category('Comida')).toHaveFocus());
+    pressWithEnter();
+    expect(category('Comida')).toHaveAttribute('aria-pressed', 'true');
+
+    // The next Enter saves again: it goes to what is still missing.
+    expect(press('Enter')).toBe(false);
+    expect(payment('Tarjeta')).toHaveFocus();
+  });
+
+  it('is not chosen by Enter after a click on "Falta"', async () => {
+    await renderSheet();
+    fillAmountAndQue();
+    click(missingButton());
+
+    expect(press('Enter')).toBe(false);
+    expect(category('Comida')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('forgets the key after a click on the category', async () => {
+    await renderSheet();
+    fillAmountAndQue();
+    fireEvent.pointerDown(que());
+    act(() => que().focus());
+    press('Enter');
+
+    click(category('Comida'));
+    expect(press('Enter')).toBe(false);
+    expect(payment('Tarjeta')).toHaveFocus();
   });
 });
