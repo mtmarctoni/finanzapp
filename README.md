@@ -18,6 +18,10 @@ fuerte, Cripto, Perfil). Sign-in is restricted to the names in
 - **Quick-add sheet** (`components/quick-add/`): the main way to add an entry.
   It accepts a typed entry, a free-text line that AI parses into fields, or a
   receipt photo.
+- **Keyboard**: a record can be added and corrected without the mouse. `N` opens
+  the quick-add sheet and `⌘↵` (`Ctrl ↵`) saves any form. The keys and their
+  rules are in
+  [the design](docs/superpowers/specs/2026-12-24-keyboard-shortcuts-design.md).
 - **Receipts, filed the owner's way**: `POST /api/ai/parse-receipt` reads a
   receipt image with a vision model and prefills the form; the image is hashed
   for duplicate detection and never stored. Shop, category, concept and payment
