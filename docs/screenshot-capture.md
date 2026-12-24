@@ -51,7 +51,7 @@ Nothing is saved when:
 | foreign amount above 10 000 000 units of its currency    |                      |
 | No shop or counterparty                                  | `sin_comercio`       |
 | The exact same image again (SHA-256 of the bytes)        | status `duplicate`   |
-| Every free vision model failed                           | status `unavailable` |
+| The free vision model failed                             | status `unavailable` |
 
 Otherwise the capture is saved. It is `captura` when nothing below applies,
 and `captura_revisar:<codes>` with every reason that does:
@@ -152,8 +152,19 @@ Details:
   field falls back to its "not seen" value, which always leads to the
   cautious reading above.
 - **The image is never stored.** Only its hash, in `content_hash`.
-- **Only free models.** The race uses the free vision models in
-  `lib/ai/fallback.ts`; there is no paid fallback in this flow.
+- **One free model reads images: Groq's `qwen/qwen3.8-27b`.** There is no
+  paid fallback in this flow, and no other free model:
+  - _Privacy._ A screenshot can show an account number and people's names.
+    Other free models may log what they are sent or train on it, and
+    OpenRouter's free router picks one of them at random. Groq does not keep
+    requests by default.
+  - _Reliability._ Until December 2026 production relied on two free
+    OpenRouter models. Both were overloaded at the same time, and captures
+    failed.
+  - _Limits._ Groq's free plan allows a little under two images a minute and
+    100 a day. Over the limit it says how many seconds to wait; the app waits
+    and tries again, up to 50 s. After that the reply is "inténtalo en unos
+    minutos" and nothing is saved.
 
 The in-app receipt form (`/api/ai/parse-receipt`) uses the same reader but is
 a prefill a person checks field by field before saving, so it keeps lighter
@@ -241,7 +252,8 @@ Left as they are for now.
   A body whose `Content-Length` is already above that, plus room for the
   multipart wrapping, gets the 413 without being read.
 - Rate limit: 6 captures per minute per user.
-- Time: a read takes 7 to 25 seconds; `maxDuration` is 60 s.
+- Time: a read takes 1 to 3 seconds, or up to 50 when it has to wait for
+  Groq's limit; `maxDuration` is 60 s.
 
 Every response is JSON with `status` and a Spanish `message` ready to show:
 
@@ -251,7 +263,7 @@ Every response is JSON with `status` and a Spanish `message` ready to show:
 | 201  | `needs_review`  | Saved as `captura_revisar:<codes>` | `entry`, `review: [...]`, `model` |
 | 200  | `duplicate`     | Same image already saved           | `entry` (the existing one)        |
 | 422  | `unreadable`    | Nothing usable read                | `reason`                          |
-| 503  | `unavailable`   | Every free vision model failed     |                                   |
+| 503  | `unavailable`   | The free vision model failed       |                                   |
 | 401  | `unauthorized`  | Missing or invalid key             |                                   |
 | 429  | `rate_limited`  | Over the limit                     | `retryAfter` (seconds)            |
 | 400  | `invalid_image` | Not multipart, or no `image` field |                                   |
@@ -289,7 +301,7 @@ Example (`saved`):
     "confianza": 0.95
   },
   "review": [],
-  "model": "nvidia/nemotron-3.5-super-vl:free"
+  "model": "qwen/qwen3.8-27b"
 }
 ```
 
@@ -364,6 +376,22 @@ which returns to the list) or delete each one.
 
 ## Measured accuracy (December 2026)
 
+### Groq on real screenshots
+
+On 24 December 2026, `qwen/qwen3.8-27b` read 7 real payment screenshots from
+different bank and card apps, several times each. Not every run recorded every
+field:
+
+- Amount: right in 23 of 23 reads.
+- Shop as printed: right in 26 of 32 reads. Five errors were letters missing
+  or added; one was a label on the screen instead of the shop. So check the
+  shop's name before confirming.
+
+### Earlier runs on invented screens
+
+These runs used the free OpenRouter models that the app raced before it moved
+to Groq.
+
 Twelve synthetic 390x844 screens rendered from plain HTML (no bank logos or
 branding, bank names as text only): a Spanish card payment "Hoy, 14:32", an
 English USD payment with the euro charge shown, a GBP payment without euros, a
@@ -415,6 +443,4 @@ First run, before these rules, model by model:
 (saved, review reason, or refused list) all matched. Merchants come back as
 printed ("Uber Trip", "ZALANDO SE"). One wrong value was seen: a model named a
 bank that was not on screen; the prompt now asks for the bank only when its
-name is written. Every model in the race shares one OpenRouter free quota, so
-a busy day ends in "inténtalo en unos minutos" replies rather than wrong
-entries.
+name is written.
