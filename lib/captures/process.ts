@@ -1,5 +1,6 @@
 import { decideCapture, type UnreadableReason } from '@/lib/captures/decide';
 import {
+  dailyLimitMessage,
   duplicateMessage,
   halfNote,
   reviewMessage,
@@ -135,7 +136,9 @@ export async function processCapture(input: {
   if (!read.success) {
     return {
       status: 'unavailable',
-      message: UNAVAILABLE_MESSAGE,
+      message: read.dailyLimit
+        ? dailyLimitMessage(read.dailyLimit.retryAt)
+        : UNAVAILABLE_MESSAGE,
       attempts: read.attempts,
     };
   }

@@ -1,6 +1,7 @@
 import type { UnreadableReason } from '@/lib/captures/decide';
 import type { ReasonContext, ReviewReason } from '@/lib/captures/origen';
 import { addDays } from '@/lib/receipts/madrid-date';
+import { OWNER_TIME_ZONE } from '@/lib/utils';
 
 /**
  * The one line the Apple Shortcut shows as a notification. The Shortcut has
@@ -143,6 +144,25 @@ export function unreadableMessage(reason: UnreadableReason) {
 
 export const UNAVAILABLE_MESSAGE =
   'No he podido leer la captura: ningún modelo ha respondido. No se ha guardado nada; inténtalo en unos minutos o añádelo a mano.';
+
+const MADRID_TIME = new Intl.DateTimeFormat('es-ES', {
+  timeZone: OWNER_TIME_ZONE,
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+/**
+ * `retryAt` is when Groq has room for one more image, `null` when it did not
+ * say. That is about half an hour away at most, so the time needs no day,
+ * not even just before midnight.
+ */
+export function dailyLimitMessage(retryAt: Date | null) {
+  // Rounded up: with room from 17:20:18 on, 17:20 is still too early.
+  const when = retryAt
+    ? `a partir de las ${MADRID_TIME.format(Math.ceil(retryAt.getTime() / 60_000) * 60_000)}`
+    : 'más tarde';
+  return `Límite diario de capturas alcanzado. Inténtalo ${when} o añádelo a mano. No se ha guardado nada.`;
+}
 
 export const UNAUTHORIZED_MESSAGE =
   'Clave API no válida o ausente. Revisa la cabecera X-API-Key del atajo (FinanzApp > Perfil > Claves API).';

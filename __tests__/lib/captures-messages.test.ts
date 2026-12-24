@@ -1,4 +1,5 @@
 import {
+  dailyLimitMessage,
   duplicateMessage,
   invalidImageMessage,
   rateLimitedMessage,
@@ -84,6 +85,27 @@ describe('capture messages', () => {
 
   it('tells how long to wait when rate limited', () => {
     expect(rateLimitedMessage(42)).toContain('42 s');
+  });
+
+  it.each([
+    // At 17:20 it would still be 18 seconds too early.
+    ['rounded up to the minute', '2026-12-24T16:20:18Z', '17:21'],
+    ['as it is on the minute', '2026-12-24T16:20:00Z', '17:20'],
+    ['in summer time', '2026-07-24T16:20:00Z', '18:20'],
+    ['after midnight', '2026-12-24T23:10:00Z', '00:10'],
+  ])(
+    'says from what time in Madrid the daily limit has room again, %s',
+    (_label, retryAt, time) => {
+      expect(dailyLimitMessage(new Date(retryAt))).toBe(
+        `Límite diario de capturas alcanzado. Inténtalo a partir de las ${time} o añádelo a mano. No se ha guardado nada.`,
+      );
+    },
+  );
+
+  it('gives no time for the daily limit when there is none', () => {
+    expect(dailyLimitMessage(null)).toBe(
+      'Límite diario de capturas alcanzado. Inténtalo más tarde o añádelo a mano. No se ha guardado nada.',
+    );
   });
 
   it('explains each upload problem', () => {
