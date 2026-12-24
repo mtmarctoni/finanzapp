@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 
 import { type RecurringFormData } from '@/components/recurring/types';
 import { TagInput } from '@/components/tag-input';
@@ -92,6 +92,9 @@ export function RecordForm({
   onSubmit,
 }: RecordFormProps) {
   const id = useId();
+  const nameRef = useRef<HTMLInputElement>(null);
+  const amountRef = useRef<HTMLInputElement>(null);
+  const categoryRef = useRef<HTMLButtonElement>(null);
   // Categories come from the shared `categories` table, the same source the
   // /records form uses, so a category is never missing from one screen but
   // present on the other.
@@ -118,12 +121,19 @@ export function RecordForm({
     void fetchOptions();
   }, []);
 
+  const focusMissingField = () => {
+    if (!formData.name) nameRef.current?.focus();
+    else if (!formData.amount) amountRef.current?.focus();
+    else if (!formData.tipo) categoryRef.current?.focus();
+  };
+
   return (
     <form
       className="space-y-5"
       onSubmit={(event) => {
         event.preventDefault();
         onSubmit();
+        focusMissingField();
       }}
     >
       <h2 className="pr-10 text-[22px] font-semibold tracking-[-0.03em]">
@@ -160,6 +170,7 @@ export function RecordForm({
       <div className="grid grid-cols-2 gap-3">
         <Field label="Nombre" htmlFor={`${id}-name`} className="col-span-2">
           <Input
+            ref={nameRef}
             id={`${id}-name`}
             value={formData.name}
             onChange={(e) => onChange({ ...formData, name: e.target.value })}
@@ -170,6 +181,7 @@ export function RecordForm({
         <Field label="Importe" htmlFor={`${id}-amount`}>
           <div className="relative">
             <Input
+              ref={amountRef}
               id={`${id}-amount`}
               type="number"
               inputMode="decimal"
@@ -188,6 +200,7 @@ export function RecordForm({
 
         <Field label="Categoría">
           <Combobox
+            ref={categoryRef}
             options={categoryOptions}
             value={formData.tipo}
             onChange={(value) => onChange({ ...formData, tipo: value })}

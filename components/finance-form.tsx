@@ -89,7 +89,10 @@ const formSchema = z
     if (reading.kind === 'error') {
       ctx.addIssue({
         code: 'custom',
-        path: ['dato_valor'],
+        // The cursor goes to this field. Every other error is about the unit.
+        path: [
+          reading.message === INVALID_NUMBER ? 'dato_valor' : 'dato_unidad',
+        ],
         message: reading.message,
       });
     }
@@ -339,7 +342,7 @@ export function FinanceForm({
   const hideDato = () => {
     form.setValue('dato_valor', '');
     form.setValue('dato_unidad', '');
-    form.clearErrors('dato_valor');
+    form.clearErrors(['dato_valor', 'dato_unidad']);
     setDatoShownBy(null);
   };
 
@@ -566,6 +569,7 @@ export function FinanceForm({
                 <FormLabel className={LABEL}>Qué</FormLabel>
                 <FormControl>
                   <Combobox
+                    ref={field.ref}
                     options={queOptions}
                     value={field.value}
                     onChange={(value) => {
@@ -592,6 +596,7 @@ export function FinanceForm({
                 <FormLabel className={LABEL}>Categoría</FormLabel>
                 <FormControl>
                   <Combobox
+                    ref={field.ref}
                     options={tipoOptions}
                     value={field.value}
                     onChange={field.onChange}
@@ -614,6 +619,7 @@ export function FinanceForm({
                 <FormLabel className={LABEL}>Plataforma de pago</FormLabel>
                 <FormControl>
                   <Combobox
+                    ref={field.ref}
                     options={plataformaOptions}
                     value={field.value}
                     onChange={field.onChange}
@@ -686,6 +692,7 @@ export function FinanceForm({
                 <FormLabel className={LABEL}>Quién</FormLabel>
                 <FormControl>
                   <Combobox
+                    ref={field.ref}
                     options={quienOptions}
                     value={field.value}
                     onChange={field.onChange}
@@ -730,6 +737,7 @@ export function FinanceForm({
                 <FormLabel className={LABEL}>Comercio</FormLabel>
                 <FormControl>
                   <Combobox
+                    ref={field.ref}
                     options={comercioOptions}
                     value={field.value ?? ''}
                     onChange={field.onChange}
@@ -766,6 +774,8 @@ export function FinanceForm({
                 <FormField
                   control={form.control}
                   name="dato_valor"
+                  // Without a value no unit is missing.
+                  rules={{ deps: 'dato_unidad' }}
                   render={({ field }) => (
                     // `contents` puts the label, input and note on the
                     // grid. Spacing comes from the grid's row gap: a
@@ -810,14 +820,10 @@ export function FinanceForm({
                     <FormItem className="col-start-2 row-start-2">
                       <FormControl>
                         <Combobox
+                          ref={field.ref}
                           options={unidadOptions}
                           value={field.value}
-                          onChange={(value) => {
-                            field.onChange(value);
-                            if (form.formState.isSubmitted) {
-                              void form.trigger('dato_valor');
-                            }
-                          }}
+                          onChange={field.onChange}
                           placeholder="Unidad"
                           loading={optionsLoading}
                         />

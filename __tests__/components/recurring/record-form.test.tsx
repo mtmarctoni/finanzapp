@@ -16,15 +16,17 @@ jest.mock('@/components/ui/combobox', () => ({
     onChange,
     placeholder,
     loading,
+    ref,
   }: {
     options: string[];
     value: string;
     onChange: (value: string) => void;
     placeholder?: string;
     loading?: boolean;
+    ref?: React.Ref<HTMLButtonElement>;
   }) => (
     <div>
-      <button type="button" onClick={() => onChange('Salario')}>
+      <button ref={ref} type="button" onClick={() => onChange('Salario')}>
         {value || placeholder}
       </button>
       <span data-testid="combobox-loading">{String(Boolean(loading))}</span>
@@ -235,5 +237,58 @@ describe('RecordForm entry fields', () => {
     expect(onChange).toHaveBeenLastCalledWith(
       expect.objectContaining({ cuenta_pagos: true, plan_total: '1299' }),
     );
+  });
+});
+
+describe('RecordForm with a missing field', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    setOptions([]);
+  });
+
+  async function save(filled: Partial<typeof INITIAL_RECURRING_FORM>) {
+    const onSubmit = jest.fn();
+    render(
+      <RecordForm
+        {...props}
+        formData={{ ...INITIAL_RECURRING_FORM, ...filled }}
+        onSubmit={onSubmit}
+      />,
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId('combobox-loading')).toHaveTextContent('false'),
+    );
+    const button = screen.getByRole('button', { name: 'Añadir registro' });
+    button.focus();
+    fireEvent.click(button);
+    // The page shows the message, so it must hear about the save.
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    return button;
+  }
+
+  it('moves the cursor to an empty Nombre first', async () => {
+    await save({});
+    expect(screen.getByLabelText('Nombre')).toHaveFocus();
+  });
+
+  it('moves the cursor to an empty Importe when Nombre is filled', async () => {
+    await save({ name: 'Alquiler' });
+    expect(screen.getByLabelText('Importe')).toHaveFocus();
+  });
+
+  it('moves the cursor to Categoría when only that is empty', async () => {
+    await save({ name: 'Alquiler', amount: '700' });
+    expect(
+      screen.getByRole('button', { name: 'Seleccionar categoría' }),
+    ).toHaveFocus();
+  });
+
+  it('leaves the cursor alone when nothing is missing', async () => {
+    const button = await save({
+      name: 'Alquiler',
+      amount: '700',
+      tipo: 'Vivienda',
+    });
+    expect(button).toHaveFocus();
   });
 });

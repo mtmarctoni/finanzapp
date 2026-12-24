@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { createRef } from 'react';
 
 import { Combobox } from '@/components/ui/combobox';
 
@@ -221,5 +222,40 @@ describe('Cmd+Enter in an open list', () => {
     rerender(field(false));
     pressSave();
     expect(onChange).toHaveBeenCalledWith('Comida');
+  });
+});
+
+describe('the focus', () => {
+  // Radix gives the focus back in a timer.
+  const afterClosing = async () => {
+    await act(async () => {
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
+    });
+  };
+
+  it('can be put on the field through its ref', () => {
+    const ref = createRef<HTMLButtonElement>();
+    const field = renderField({ ref });
+    act(() => ref.current?.focus());
+    expect(field).toHaveFocus();
+  });
+
+  it('goes back to the field when the list closes', async () => {
+    const field = renderField({});
+    fireEvent.click(field);
+    fireEvent.keyDown(search(), { key: 'Escape' });
+    await afterClosing();
+    expect(field).toHaveFocus();
+  });
+
+  it('stays in another field that took it while the list was closing', async () => {
+    render(<input aria-label="Nota" />);
+    fireEvent.click(renderField({}));
+    fireEvent.keyDown(search(), { key: 'Enter', metaKey: true });
+    act(() => screen.getByLabelText('Nota').focus());
+    await afterClosing();
+    expect(screen.getByLabelText('Nota')).toHaveFocus();
   });
 });
