@@ -29,37 +29,36 @@ const PENDING: CaptureRow = {
   fecha: '2026-12-06T13:32:00.000Z',
   tipo: 'Transporte público',
   accion: 'Gasto',
-  que: 'Uber',
+  comercio: 'Uber',
+  que: 'Taxi',
   plataforma_pago: 'Revolut',
   cantidad: 12,
-  detalle1: null,
-  detalle2: 'Importe original: 13,00 USD',
-  confianza: 0.55,
   reasons: ['Lectura poco segura'],
-  original: '13,00 USD',
+  original: null,
+  notas: ['Importe original: 13,00 USD'],
 };
 
 const RECENT: CaptureRow = {
   ...PENDING,
   id: 'e-2',
-  que: 'Mercadona',
-  tipo: 'Supermercado',
+  comercio: 'Mercadona',
+  que: 'Supermercado',
+  tipo: 'Comida',
   cantidad: 43.2,
-  detalle2: null,
-  confianza: 0.95,
   reasons: [],
-  original: null,
+  notas: [],
 };
 
 /** A USD payment with no euros on screen, saved at 0 €. */
 const UNCONVERTED: CaptureRow = {
   ...PENDING,
   id: 'e-3',
-  que: 'Starbucks',
+  comercio: 'Starbucks',
+  que: 'Café',
   cantidad: 0,
-  detalle2: 'Importe original: 1.500,00 JPY',
   reasons: ['Falta el importe en euros'],
   original: '1.500,00 JPY',
+  notas: [],
 };
 
 beforeEach(() => {
@@ -74,7 +73,20 @@ describe('CaptureList', () => {
     const headings = screen.getAllByRole('heading').map((h) => h.textContent);
     expect(headings).toEqual(['Por revisar', 'Recientes']);
     expect(screen.getByText('Importe original: 13,00 USD')).toBeInTheDocument();
-    expect(screen.getByText('Confianza 55%')).toBeInTheDocument();
+    expect(screen.queryByText(/Confianza/)).toBeNull();
+  });
+
+  it('heads a row with the shop and shows how it is filed below', () => {
+    render(<CaptureList pending={[RECENT]} recent={[]} />);
+    expect(screen.getByText('Mercadona')).toBeInTheDocument();
+    expect(
+      screen.getByText('Comida · Supermercado · Revolut'),
+    ).toBeInTheDocument();
+  });
+
+  it('leaves Qué out when it only repeats the shop', () => {
+    render(<CaptureList pending={[{ ...RECENT, que: null }]} recent={[]} />);
+    expect(screen.getByText('Comida · Revolut')).toBeInTheDocument();
   });
 
   it('shows each stored review reason on its row', () => {
@@ -110,11 +122,10 @@ describe('CaptureList', () => {
     );
   });
 
-  it('marks a pending capture without stored reasons as pending', () => {
-    render(<CaptureList pending={[{ ...PENDING, reasons: [] }]} recent={[]} />);
-    expect(
-      screen.getByText('Por revisar', { selector: 'span' }),
-    ).toBeInTheDocument();
+  it('adds no chip to a pending capture with nothing to check', () => {
+    render(<CaptureList pending={[RECENT]} recent={[]} />);
+    expect(screen.queryByText('Por revisar', { selector: 'span' })).toBeNull();
+    expect(screen.getByLabelText('Confirmar Mercadona')).toBeEnabled();
   });
 
   it('offers confirm only on pending captures', () => {
@@ -139,7 +150,11 @@ describe('CaptureList', () => {
           answers.set(id, resolve);
         }),
     );
-    const SECOND: CaptureRow = { ...PENDING, id: 'e-4', que: 'Taxi' };
+    const SECOND: CaptureRow = {
+      ...PENDING,
+      id: 'e-4',
+      comercio: 'Taxi',
+    };
     render(<CaptureList pending={[PENDING, SECOND]} recent={[]} />);
 
     fireEvent.click(screen.getByLabelText('Confirmar Uber'));
