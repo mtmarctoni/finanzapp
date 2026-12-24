@@ -82,7 +82,8 @@ export function Combobox({
         align="start"
         collisionPadding={16}
       >
-        <Command>
+        {/* cmdk trims the values of its options. */}
+        <Command defaultValue={value.trim()}>
           <CommandInput
             placeholder="Buscar..."
             className="h-12 text-base md:text-[15px]"
