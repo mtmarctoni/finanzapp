@@ -7,12 +7,17 @@ import { NextRequest } from 'next/server';
 import { POST } from '@/app/api/ai/parse-receipt/route';
 import { raceFreeProviders } from '@/lib/ai/fallback';
 import { checkRateLimit } from '@/lib/ai/rate-limit';
+import {
+  listLastEntriesAt,
+  listUsedComercios,
+  listUsedPairs,
+  otherExpensesCategory,
+} from '@/lib/filing/repo';
 import { recordMerchantSeen } from '@/lib/merchants/repo';
 import {
   findEntryByContentHash,
   findSimilarReceiptEntry,
 } from '@/lib/receipts/dedupe';
-import { resolveMerchantClassification } from '@/lib/receipts/resolve';
 
 // `jest.mock('next-auth')` is a bare automock on purpose, and the auth route
 // module is deliberately NOT mocked:
@@ -39,8 +44,13 @@ jest.mock('@/lib/receipts/dedupe', () => ({
   findEntryByContentHash: jest.fn(),
   findSimilarReceiptEntry: jest.fn(),
 }));
-jest.mock('@/lib/receipts/resolve', () => ({
-  resolveMerchantClassification: jest.fn(),
+// Only what the ledger answers is faked; the filing rules are the real ones.
+jest.mock('@/lib/filing/repo', () => ({
+  listUsedPairs: jest.fn(),
+  listUsedComercios: jest.fn(),
+  listComerciosByPrintedName: jest.fn(async () => []),
+  listLastEntriesAt: jest.fn(),
+  otherExpensesCategory: jest.fn(),
 }));
 jest.mock('@/lib/logger', () => ({
   logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() },
@@ -64,8 +74,15 @@ const exactMock = findEntryByContentHash as jest.MockedFunction<
 const similarMock = findSimilarReceiptEntry as jest.MockedFunction<
   typeof findSimilarReceiptEntry
 >;
-const resolveMock = resolveMerchantClassification as jest.MockedFunction<
-  typeof resolveMerchantClassification
+const pairsMock = listUsedPairs as jest.MockedFunction<typeof listUsedPairs>;
+const comerciosMock = listUsedComercios as jest.MockedFunction<
+  typeof listUsedComercios
+>;
+const historyMock = listLastEntriesAt as jest.MockedFunction<
+  typeof listLastEntriesAt
+>;
+const otherMock = otherExpensesCategory as jest.MockedFunction<
+  typeof otherExpensesCategory
 >;
 // oxlint-disable-next-line typescript/no-deprecated -- mocks the call the code still makes
 const generateMock = generateObject as jest.MockedFunction<
@@ -86,11 +103,12 @@ const FACTS = {
   cantidad: 43.2,
   moneda: 'EUR',
   cantidad_eur: 43.2,
-  comercio: 'Mercadona',
+  comercio: 'MERCADONA S.A. 1234',
+  comercio_corto: 'Mercadona',
+  clase: 'Comida > Supermercado',
   direccion: 'gasto',
   signo: '',
   banco: '',
-  tipo: 'Supermercado',
   plataforma_pago: 'Visa',
   detalle1: 'Leche y pan',
   confianza: 0.92,
@@ -170,27 +188,24 @@ beforeEach(() => {
   } as never);
   exactMock.mockResolvedValue(null);
   similarMock.mockResolvedValue(null);
-  resolveMock.mockResolvedValue({
-    tipo: 'Supermercado',
-    plataforma_pago: 'Visa',
-    source: 'model',
-    merchantId: null,
-    trusted: false,
-    plataforma_recordada: '',
-  });
-  // The real upsert returns the row it touched, and the route stores its id as
-  // the entry's merchant_id. A default is required here: a mock resolving to
-  // `undefined` would make every success test fail on `seen.id`.
-  recordSeenMock.mockResolvedValue({
-    id: 'm-1',
-    canonical_name: 'Mercadona',
-    normalized_name: 'mercadona',
-    tipo: 'Supermercado',
-    plataforma_pago: 'Visa',
-    veces_visto: 1,
-    veces_confirmado: 0,
-    veces_corregido: 0,
-  });
+  pairsMock.mockResolvedValue([
+    {
+      tipo: 'Comida',
+      que: 'Supermercado',
+      deImagen: false,
+      comercio: null,
+      veces: 3,
+      orden: 1,
+    },
+  ]);
+  comerciosMock.mockResolvedValue([
+    { comercio: 'Mercadona', veces: 3, orden: 1 },
+  ]);
+  historyMock.mockResolvedValue([
+    { tipo: 'Comida', que: 'Supermercado', plataforma_pago: 'Revolut' },
+  ]);
+  otherMock.mockResolvedValue('Otros Gastos');
+  recordSeenMock.mockResolvedValue('m-1');
   succeedWith();
 });
 
@@ -279,6 +294,7 @@ describe('POST /api/ai/parse-receipt', () => {
     expect(body.duplicate).toBe(true);
     expect(body.duplicateKind).toBe('exact');
     expect(body.entry.id).toBe('e-1');
+    expect(body.entry.comercio).toBe('Mercadona');
     expect(generateMock).not.toHaveBeenCalled();
   });
 
@@ -315,13 +331,15 @@ describe('POST /api/ai/parse-receipt', () => {
     expect(body.duplicate).toBe(false);
     expect(body.parsedData).toMatchObject({
       fecha: '2026-09-20',
-      tipo: 'Supermercado',
+      tipo: 'Comida',
       accion: 'Gasto',
-      que: 'Mercadona',
+      que: 'Supermercado',
       plataforma_pago: 'Visa',
       cantidad: 43.2,
       detalle1: 'Leche y pan',
+      detalle2: 'Mercadona',
     });
+    expect(body.receipt.comercio).toBe('MERCADONA S.A. 1234');
     expect(body.receipt.confianza).toBe(0.92);
     expect(body.receipt.contentHash).toMatch(/^[0-9a-f]{64}$/);
   });
@@ -427,7 +445,7 @@ describe('POST /api/ai/parse-receipt', () => {
     const body = await res.json();
     expect(res.status).toBe(422);
     expect(body.field).toBe('documento');
-    expect(resolveMock).not.toHaveBeenCalled();
+    expect(comerciosMock).not.toHaveBeenCalled();
   });
 
   it('falls back to today in Madrid when no date is readable', async () => {
@@ -476,11 +494,11 @@ describe('POST /api/ai/parse-receipt', () => {
         fecha: '2026-09-20',
         tipo: 'Supermercado',
         accion: 'Gasto',
-        que: 'Mercadona',
+        que: 'Supermercado',
         plataforma_pago: 'Visa',
         cantidad: 43.2,
         detalle1: null,
-        detalle2: null,
+        detalle2: 'Mercadona',
         quien: 'Yo',
       },
       score: 1,
@@ -491,6 +509,7 @@ describe('POST /api/ai/parse-receipt', () => {
     expect(body.duplicate).toBe(true);
     expect(body.duplicateKind).toBe('similar');
     expect(body.entry.id).toBe('e-9');
+    expect(body.entry.comercio).toBe('Mercadona');
   });
 
   // Every lookup is keyed on the session, never on anything the client sent:
@@ -510,83 +529,85 @@ describe('POST /api/ai/parse-receipt', () => {
 
     expect(similarMock).toHaveBeenCalledTimes(1);
     expect(similarMock).toHaveBeenCalledWith(
-      expect.objectContaining({ comercio: 'Mercadona', cantidad: 43.2 }),
+      expect.objectContaining({
+        comercios: ['MERCADONA S.A. 1234', 'Mercadona'],
+        cantidad: 43.2,
+      }),
       'user-1',
       'Gasto',
     );
   });
 
-  it('resolves the category in the scope of the authenticated user', async () => {
+  // A ticket photo stops at a match, so the same Qué is not enough for one.
+  it('gives the duplicate check no Qué', async () => {
     await POST(multipartRequest(withImage()));
-    expect(resolveMock).toHaveBeenCalledWith({
-      userId: 'user-1',
-      comercio: 'Mercadona',
-      modelTipo: 'Supermercado',
-      modelPlataformaPago: 'Visa',
-    });
+    expect(similarMock.mock.calls[0]?.[0]).not.toHaveProperty('que');
   });
 
-  it('remembers the merchant so the next upload benefits', async () => {
+  it('reads the ledger in the scope of the authenticated user', async () => {
+    await POST(multipartRequest(withImageAndUserId()));
+    expect(pairsMock).toHaveBeenCalledWith('user-1', expect.any(Date));
+    expect(comerciosMock).toHaveBeenCalledWith('user-1');
+    expect(historyMock).toHaveBeenCalledWith(['Mercadona'], 'user-1', 'Gasto');
+  });
+
+  it('gives the reader the owner list', async () => {
     await POST(multipartRequest(withImage()));
+    const call = generateMock.mock.calls[0]?.[0] as { system: string };
+    expect(call.system.split('\n')).toContain('Comida > Supermercado');
+  });
+
+  it('files a new shop under its short name and the pick', async () => {
+    comerciosMock.mockResolvedValue([]);
+    succeedWith({
+      ...FACTS,
+      comercio: 'LIBRERIA SOL SL',
+      comercio_corto: 'Librería Sol',
+      clase: 'Ocio > Libros',
+    });
+    const body = await (await POST(multipartRequest(withImage()))).json();
+    expect(body.parsedData).toMatchObject({
+      tipo: 'Otros Gastos',
+      que: 'Librería Sol',
+      detalle2: 'Librería Sol',
+    });
+    // The form shows no warning about the shop or the category.
+    expect(body.receipt.reviewReasons).toEqual([]);
+  });
+
+  it('leaves Nota empty for a bank screen', async () => {
+    succeedWith({ ...FACTS, documento: 'movimiento', detalle1: 'Online' });
+    const body = await (await POST(multipartRequest(withImage()))).json();
+    expect(body.parsedData.detalle1).toBe('');
+  });
+
+  // The saved entry points at the printed name's row, which is how the next
+  // ticket with the same print finds the Comercio the owner saved.
+  it('hands the id of the printed name to the form', async () => {
+    const body = await (await POST(multipartRequest(withImage()))).json();
     expect(recordSeenMock).toHaveBeenCalledWith(
       'user-1',
-      'Mercadona',
-      'Supermercado',
-      'Visa',
+      'MERCADONA S.A. 1234',
     );
-  });
-
-  // The classification ran before the row existed, so its merchantId is null
-  // on a first sighting. The saved entry must still point at the row the
-  // upsert created, or provenance is lost exactly when a shop is new.
-  it('hands the created merchant id to the form', async () => {
-    resolveMock.mockResolvedValue({
-      tipo: 'Supermercado',
-      plataforma_pago: 'Visa',
-      source: 'model',
-      merchantId: null,
-      trusted: false,
-      plataforma_recordada: '',
-    });
-
-    const body = await (await POST(multipartRequest(withImage()))).json();
-
     expect(body.parsedData.merchant_id).toBe('m-1');
     expect(body.receipt.merchantId).toBe('m-1');
   });
 
-  it('keeps the already trusted id when the upsert fails', async () => {
-    resolveMock.mockResolvedValue({
-      tipo: 'Supermercado',
-      plataforma_pago: 'Visa',
-      source: 'memory',
-      merchantId: 'm-9',
-      trusted: true,
-      plataforma_recordada: '',
-    });
-    recordSeenMock.mockRejectedValue(new Error('db down'));
-
+  it('prefills the platform used at that shop when the ticket names none', async () => {
+    succeedWith({ ...FACTS, plataforma_pago: '' });
     const body = await (await POST(multipartRequest(withImage()))).json();
-
-    expect(body.parsedData.merchant_id).toBe('m-9');
+    expect(body.parsedData.plataforma_pago).toBe('Revolut');
+    expect(body.receipt.plataforma_pago).toBe('Revolut');
   });
 
   // `finance_entries.plataforma_pago` is NOT NULL and the form's zod schema
   // requires `min(1)`, so an unreadable platform still has to prefill
-  // *something*. This is a form placeholder, not a claim about the ticket —
+  // *something*. This is a form placeholder, not a claim about the ticket,
   // which is why the honest value is reported separately in `receipt`.
-  it('prefills a placeholder platform when the ticket and memory are both silent', async () => {
-    resolveMock.mockResolvedValue({
-      tipo: 'Supermercado',
-      plataforma_pago: '',
-      source: 'model',
-      merchantId: null,
-      trusted: false,
-      plataforma_recordada: '',
-    });
-
+  it('prefills a placeholder platform when the ticket and history are both silent', async () => {
+    comerciosMock.mockResolvedValue([]);
+    succeedWith({ ...FACTS, plataforma_pago: '' });
     const body = await (await POST(multipartRequest(withImage()))).json();
-
     expect(body.parsedData.plataforma_pago).toBe('Efectivo');
     expect(body.receipt.plataforma_pago).toBe('');
   });

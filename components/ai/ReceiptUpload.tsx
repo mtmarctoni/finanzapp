@@ -14,7 +14,13 @@ interface ReceiptPayload {
   success: boolean;
   duplicate?: boolean;
   duplicateKind?: 'exact' | 'similar';
-  entry?: { id: string; que: string; cantidad: number };
+  entry?: {
+    id: string;
+    que: string;
+    /** The shop to show: Comercio, or Qué for an entry that names none. */
+    comercio?: string;
+    cantidad: number;
+  };
   parsedData?: Record<string, unknown>;
   receipt?: {
     contentHash: string;
@@ -22,8 +28,7 @@ interface ReceiptPayload {
     needsReview?: boolean;
     reviewReasons?: string[];
     comercio: string;
-    categorySource?: string;
-    merchantId?: string | null;
+    merchantId?: string;
   };
   providerUsed?: string;
   modelUsed?: string;
@@ -62,7 +67,7 @@ export function ReceiptUpload() {
       if (data.duplicate && data.entry) {
         setUploadStatus('duplicate');
         setMessage(
-          `Ya tienes esta entrada: ${data.entry.que}, ${data.entry.cantidad}.`,
+          `Ya tienes esta entrada: ${data.entry.comercio ?? data.entry.que}, ${data.entry.cantidad}.`,
         );
         return;
       }

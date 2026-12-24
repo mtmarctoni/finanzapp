@@ -20,7 +20,8 @@ const FACTS: NormalizedFacts = {
   direccionDudosa: false,
   banco: 'Revolut',
   plataforma_pago: '',
-  tipo: 'Supermercado',
+  comercioCorto: 'Mercadona',
+  clase: 'Comida > Supermercado',
   detalle1: 'Compra semanal',
   confianza: 0.92,
 };
@@ -40,10 +41,9 @@ describe('decideCapture: confident read', () => {
       fecha: '2026-12-06T13:32:00.000Z',
       dia: '2026-12-06',
       accion: 'Gasto',
-      que: 'Mercadona',
       cantidad: 43.2,
-      detalle1: 'Compra semanal',
-      detalle2: '',
+      descripcion: '',
+      notas: [],
       confianza: 0.92,
       original: null,
     });
@@ -85,6 +85,39 @@ describe('decideCapture: confident read', () => {
   });
 });
 
+describe('decideCapture: the description for Nota', () => {
+  it('keeps what a paper receipt says was bought', () => {
+    expect(save({ documento: 'recibo' }).draft.descripcion).toBe(
+      'Compra semanal',
+    );
+  });
+
+  it.each(['movimiento', 'lista'] as const)(
+    'drops the description of a bank screen (%s)',
+    (documento) => {
+      expect(save({ documento, destacado: true }).draft.descripcion).toBe('');
+    },
+  );
+
+  it('keeps a bank screen description that names the shared account', () => {
+    expect(save({ detalle1: 'Cena Joyntlanda' }).draft.descripcion).toBe(
+      'Cena Joyntlanda',
+    );
+  });
+
+  it('cuts it to 150 characters, which leaves room for the notes', () => {
+    const decision = save({ documento: 'recibo', detalle1: 'a'.repeat(200) });
+    expect(decision.draft.descripcion).toBe('a'.repeat(150));
+  });
+
+  // The edit form decides the half again from the stored Nota, so a word that
+  // did not survive the cut must not decide it here either.
+  it('ignores a shared account named after the cut', () => {
+    const decision = save({ detalle1: `${'a'.repeat(150)} joyntlanda` });
+    expect(decision.draft.descripcion).toBe('');
+  });
+});
+
 describe('decideCapture: saved for review', () => {
   it('flags a read below the confidence threshold', () => {
     expect(save({ confianza: 0.6 }).review).toEqual(['confianza']);
@@ -110,7 +143,7 @@ describe('decideCapture: saved for review', () => {
     // Nothing proves the euro figure was on screen; confirming is one tap.
     expect(decision.review).toEqual(['moneda']);
     expect(decision.draft.cantidad).toBe(11.05);
-    expect(decision.draft.detalle2).toBe('Importe original: 12,00 USD');
+    expect(decision.draft.notas).toEqual(['Importe original: 12,00 USD']);
   });
 
   it('flags a euro read with a second, different euro amount', () => {
@@ -121,7 +154,7 @@ describe('decideCapture: saved for review', () => {
     });
     expect(decision.review).toEqual(['moneda']);
     expect(decision.draft.cantidad).toBe(23.8);
-    expect(decision.draft.detalle2).toBe('Otro importe leído: 21,95 EUR');
+    expect(decision.draft.notas).toEqual(['Otro importe leído: 21,95 EUR']);
   });
 
   it('saves a foreign amount with no euro charge at 0 €, keeping the original', () => {
@@ -133,7 +166,7 @@ describe('decideCapture: saved for review', () => {
     });
     expect(decision.review).toEqual(['moneda']);
     expect(decision.draft.cantidad).toBe(0);
-    expect(decision.draft.detalle2).toBe('Importe original: 1.500,00 JPY');
+    expect(decision.draft.notas).toEqual(['Importe original: 1.500,00 JPY']);
     expect(decision.draft.original).toBe('1.500,00 JPY');
   });
 
@@ -188,9 +221,9 @@ describe('decideCapture: what the reader did not recognise', () => {
     });
     expect(decision.review).toEqual(['sin_moneda']);
     expect(decision.draft.cantidad).toBe(0);
-    expect(decision.draft.detalle2).toBe(
+    expect(decision.draft.notas).toEqual([
       'Importe original: 12,50 (moneda no indicada)',
-    );
+    ]);
   });
 
   it('keeps an unrecognised currency as read, flagged', () => {

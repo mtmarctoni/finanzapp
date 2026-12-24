@@ -28,13 +28,19 @@ import { withClient } from '@/lib/db';
 import { isLocalConnectionString } from '@/lib/db-host.mjs';
 import { configureLocalDatabase } from '@/lib/db-local';
 import { promoteCapture, updateEntryById } from '@/lib/entries/repo';
+import { loadOwnerPairs } from '@/lib/filing/file-entry';
+import {
+  listLastEntriesAt,
+  listUsedComercios,
+  otherExpensesCategory,
+} from '@/lib/filing/repo';
 import {
   normalizeFacts,
   readPaymentImage,
   type PaymentFacts,
 } from '@/lib/receipts/extract';
 import type { GuardedImage } from '@/lib/receipts/image';
-import { getSummaryStats } from '@/lib/server-data';
+import { ensureCategory, getSummaryStats } from '@/lib/server-data';
 
 jest.mock('next-auth');
 jest.mock('next/cache', () => ({ revalidatePath: jest.fn() }));
@@ -96,7 +102,9 @@ const NOW = new Date('2026-12-06T13:40:00Z');
 const FACTS: PaymentFacts = {
   documento: 'movimiento',
   movimiento_destacado: false,
-  comercio: 'Mercadona',
+  comercio: 'MERCADONA AVDA DIAGONAL 0412',
+  comercio_corto: 'Mercadona',
+  clase: 'Comida > Supermercado',
   cantidad: 43.2,
   signo: '-',
   moneda: 'EUR',
@@ -107,7 +115,6 @@ const FACTS: PaymentFacts = {
   direccion: 'gasto',
   banco: 'Revolut',
   plataforma_pago: '',
-  tipo: 'Supermercado',
   detalle1: '',
   confianza: 0.95,
 };
@@ -155,7 +162,7 @@ async function settleAll(
 async function rows() {
   return await withClient(async (client) => {
     const result = await client.query(
-      `SELECT id, cantidad, origen, detalle2
+      `SELECT id, cantidad, origen, detalle1, detalle2
          FROM finance_entries WHERE user_id = $1 ORDER BY created_at`,
       [USER],
     );
@@ -163,6 +170,7 @@ async function rows() {
       id: string;
       cantidad: string;
       origen: string;
+      detalle1: string | null;
       detalle2: string | null;
     }[];
   });
@@ -182,10 +190,15 @@ async function cleanUp() {
 async function insertEntryRows(
   entries: {
     fecha: string;
-    que: string;
     cantidad: number;
+    que?: string;
+    tipo?: string;
+    accion?: string;
     plataforma_pago?: string;
     detalle1?: string;
+    detalle2?: string;
+    origen?: string;
+    merchant_id?: string;
   }[],
 ) {
   const params: unknown[] = [];
@@ -194,20 +207,25 @@ async function insertEntryRows(
     params.push(
       randomUUID(),
       entry.fecha,
-      entry.que,
+      entry.que ?? 'Supermercado',
       entry.plataforma_pago ?? 'Revolut',
       entry.cantidad,
       entry.detalle1 ?? '',
       USER,
+      entry.tipo ?? 'Comida',
+      entry.accion ?? 'Gasto',
+      entry.detalle2 ?? '',
+      entry.origen ?? 'manual',
+      entry.merchant_id ?? null,
     );
     const p = (i: number) => `$${n + i}`;
-    return `(${p(1)}, ${p(2)}::timestamptz, 'Supermercado', 'Gasto', ${p(3)}, ${p(4)}, ${p(5)}, ${p(6)}, '', 'Yo', ${p(7)})`;
+    return `(${p(1)}, ${p(2)}::timestamptz, ${p(8)}, ${p(9)}, ${p(3)}, ${p(4)}, ${p(5)}, ${p(6)}, ${p(10)}, 'Yo', ${p(7)}, ${p(11)}, ${p(12)})`;
   });
   await withClient(async (client) => {
     await client.query(
       `INSERT INTO finance_entries (
          id, fecha, tipo, accion, que, plataforma_pago, cantidad,
-         detalle1, detalle2, quien, user_id
+         detalle1, detalle2, quien, user_id, origen, merchant_id
        ) VALUES ${values.join(', ')}`,
       params,
     );
@@ -232,12 +250,15 @@ describeDb('captures on a real database', () => {
       ),
     );
 
-    const statuses = outcomes.map((outcome) => outcome.status).toSorted();
-    expect(statuses).toEqual(['needs_review', 'needs_review', 'saved']);
+    expect(outcomes.map((outcome) => outcome.status)).toEqual([
+      'needs_review',
+      'needs_review',
+      'needs_review',
+    ]);
     const stored = await rows();
     expect(stored).toHaveLength(3);
     const states = stored.map((row) => parseOrigen(row.origen));
-    expect(states.filter((state) => state.kind === 'reviewed')).toHaveLength(1);
+    expect(states.every((state) => state.kind === 'pending')).toBe(true);
     expect(
       states.filter(
         (state) =>
@@ -293,7 +314,11 @@ describeDb('captures on a real database', () => {
 
   it('flags a shared-account capture of a payment already stored in full', async () => {
     await insertEntryRows([
-      { fecha: '2026-12-06T09:00:00Z', que: 'Mercadona', cantidad: 43.2 },
+      {
+        fecha: '2026-12-06T09:00:00Z',
+        cantidad: 43.2,
+        detalle2: 'Mercadona',
+      },
     ]);
     readAs({ ...FACTS, detalle1: 'Cena joyntlanda' });
     const outcome = await processCapture({
@@ -317,13 +342,20 @@ describeDb('captures on a real database', () => {
     ]);
     expect(outcomes.map((outcome) => outcome.status).toSorted()).toEqual([
       'duplicate',
-      'saved',
+      'needs_review',
     ]);
     expect(await rows()).toHaveLength(1);
   });
 
   it('keeps an unconverted payment at 0 € until the owner enters the euros', async () => {
-    readAs({ ...FACTS, moneda: 'JPY', cantidad: 1500, cantidad_eur: 0 });
+    // No entries yet, so the reader picked from the standard categories.
+    readAs({
+      ...FACTS,
+      clase: 'Supermercado',
+      moneda: 'JPY',
+      cantidad: 1500,
+      cantidad_eur: 0,
+    });
     const outcome = await processCapture({
       userId: USER,
       image: image('yen'),
@@ -333,10 +365,11 @@ describeDb('captures on a real database', () => {
 
     const [row] = await rows();
     expect(Number(row.cantidad)).toBe(0);
-    expect(row.detalle2).toBe('Importe original: 1.500,00 JPY');
+    expect(row.detalle1).toBe('Importe original: 1.500,00 JPY');
+    expect(row.detalle2).toBe('Mercadona');
     expect(parseOrigen(row.origen)).toEqual({
       kind: 'pending',
-      reasons: ['moneda'],
+      reasons: ['moneda', 'comercio_nuevo'],
     });
 
     // It is listed and counted as pending.
@@ -353,7 +386,7 @@ describeDb('captures on a real database', () => {
     expect(body.categoryStats).toEqual([]);
 
     // Confirming it as it is is refused.
-    expect(await promoteCapture(row.id, USER)).toBeNull();
+    expect(await promoteCapture(row.id, USER)).toBe(false);
     expect(await countPendingCaptures(USER)).toBe(1);
 
     // After the euros are entered, it can be confirmed.
@@ -366,15 +399,13 @@ describeDb('captures on a real database', () => {
         que: 'Mercadona',
         plataforma_pago: 'Revolut',
         cantidad: 9.3,
-        detalle1: '',
+        detalle1: row.detalle1 ?? '',
         detalle2: row.detalle2 ?? '',
         quien: 'Yo',
       },
       USER,
     );
-    expect(await promoteCapture(row.id, USER)).toMatchObject({
-      que: 'Mercadona',
-    });
+    expect(await promoteCapture(row.id, USER)).toBe(true);
     const [after] = await rows();
     expect(after.origen).toBe('captura');
     expect(Number(after.cantidad)).toBe(9.3);
@@ -387,10 +418,10 @@ describeDb('captures on a real database', () => {
       image: image('midnight'),
       now: new Date('2026-12-01T00:05:00Z'),
     });
-    expect(outcome.status).toBe('saved');
+    expect(outcome.status).toBe('needs_review');
 
-    const { recent } = await listCaptures(USER);
-    expect(new Date(recent[0].fecha).toISOString()).toBe(
+    const { pending } = await listCaptures(USER);
+    expect(new Date(pending[0].fecha).toISOString()).toBe(
       '2026-12-01T00:00:00.000Z',
     );
 
@@ -405,41 +436,265 @@ describeDb('captures on a real database', () => {
     expect(temporalData[0].period).toMatch(/^2026-12-01T00:00:00/);
   });
 
-  it('teaches the merchant memory once, however often the capture is edited', async () => {
-    readAs({ ...FACTS, confianza: 0.4 });
-    const outcome = await processCapture({
-      userId: USER,
-      image: image('edit-twice'),
-      now: NOW,
-    });
-    expect(outcome.status).toBe('needs_review');
+  it('confirms a pending capture when the owner edits it', async () => {
+    readAs(FACTS);
+    await processCapture({ userId: USER, image: image('edit'), now: NOW });
     const [row] = await rows();
+    expect(parseOrigen(row.origen).kind).toBe('pending');
 
-    sessionMock.mockResolvedValue({ user: { id: USER } });
-    const edit = {
+    await updateEntry(row.id, {
       fecha: '2026-12-06T13:32:00.000Z',
-      tipo: 'Supermercado',
+      tipo: 'Comida',
       accion: 'Gasto',
-      que: 'Mercadona',
+      que: 'Supermercado',
       plataforma_pago: 'Revolut',
       cantidad: 43.2,
       detalle1: '',
-      detalle2: '',
+      detalle2: 'Mercadona',
       quien: 'Yo',
-    };
-    await updateEntry(row.id, edit);
-    await updateEntry(row.id, { ...edit, detalle1: 'Compra semanal' });
-    await updateEntry(row.id, { ...edit, detalle1: 'Compra de la semana' });
-
-    const confirmed = await withClient(async (client) => {
-      const result = await client.query(
-        'SELECT veces_confirmado FROM merchants WHERE user_id = $1',
-        [USER],
-      );
-      return result.rows.map((merchant) => Number(merchant.veces_confirmado));
     });
-    expect(confirmed).toEqual([1]);
     expect((await rows())[0].origen).toBe('captura');
+  });
+
+  describe('filing the way the owner does', () => {
+    /** Twelve purchases typed by hand, on days well before the capture. */
+    const TWELVE = Array.from({ length: 12 }, (_, i) => ({
+      fecha: `2026-11-${String(i + 1).padStart(2, '0')}T12:00:00Z`,
+      cantidad: 10 + i,
+      detalle2: 'Mercadona',
+    }));
+    /** No bank on screen. */
+    const NO_BANK = { ...FACTS, banco: '', plataforma_pago: '' };
+
+    async function capture(facts: PaymentFacts, seed = 'capture') {
+      readAs(facts, 0);
+      const outcome = await processCapture({
+        userId: USER,
+        image: image(seed),
+        now: NOW,
+      });
+      if (outcome.status !== 'saved' && outcome.status !== 'needs_review') {
+        throw new Error(`not saved: ${outcome.status}`);
+      }
+      return outcome;
+    }
+
+    it('saves a new payment at a known shop as the owner would have typed it', async () => {
+      await insertEntryRows(TWELVE);
+      const outcome = await capture(NO_BANK);
+
+      expect(outcome.status).toBe('saved');
+      expect(outcome.message).toBe(
+        'Guardado: 43,20 € en Mercadona (Supermercado, Revolut). Confírmalo en Registros > Capturas.',
+      );
+      // The reader was given the owner's own list.
+      expect(readMock.mock.calls.at(-1)?.[1].clases).toEqual([
+        'Comida > Supermercado',
+      ]);
+
+      const { pending } = await listCaptures(USER);
+      expect(pending).toHaveLength(1);
+      expect(pending[0]).toMatchObject({
+        id: outcome.entry.id,
+        accion: 'Gasto',
+        tipo: 'Comida',
+        que: 'Supermercado',
+        plataforma_pago: 'Revolut',
+        // An empty text is stored as NULL.
+        detalle1: null,
+        detalle2: 'Mercadona',
+        quien: 'Yo',
+        origen: 'captura_revisar',
+      });
+      expect(Number(pending[0].cantidad)).toBe(43.2);
+    });
+
+    it('remembers under which Comercio the owner confirmed a print', async () => {
+      const print = {
+        ...NO_BANK,
+        comercio: 'MKTP 0412 PACO E HIJOS',
+        comercio_corto: 'Mktp',
+      };
+      await insertEntryRows(TWELVE);
+      const first = await capture(print, 'first');
+      expect(first.review).toContain('comercio_nuevo');
+
+      // While it waits it is only the app's guess: the same print is new.
+      const second = await capture(
+        { ...print, cantidad: 9, cantidad_eur: 9 },
+        'second',
+      );
+      expect(second.review).toContain('comercio_nuevo');
+      expect(second.entry.detalle2).toBe('Mktp');
+
+      await updateEntry(first.entry.id, {
+        fecha: first.entry.fecha,
+        tipo: 'Comida',
+        accion: 'Gasto',
+        que: 'Fruta',
+        plataforma_pago: 'BBVA',
+        cantidad: 43.2,
+        detalle1: '',
+        detalle2: 'Frutería Paco',
+        quien: 'Yo',
+      });
+      const third = await capture(
+        { ...print, cantidad: 12, cantidad_eur: 12 },
+        'third',
+      );
+      expect(third.review).toEqual([]);
+      expect(third.entry).toMatchObject({
+        detalle2: 'Frutería Paco',
+        que: 'Fruta',
+        plataforma_pago: 'BBVA',
+      });
+    });
+
+    it('finds a payment typed by hand as Supermercado at Mercadona', async () => {
+      await insertEntryRows([
+        {
+          fecha: '2026-12-06T09:00:00Z',
+          cantidad: 43.2,
+          detalle2: 'Mercadona',
+        },
+      ]);
+      expect((await capture(FACTS)).review).toEqual(['duplicado']);
+    });
+
+    it('warns about the same Qué only when the entry names no shop', async () => {
+      await insertEntryRows([
+        ...TWELVE,
+        { fecha: '2026-12-06T09:00:00Z', cantidad: 43.2 },
+      ]);
+      expect((await capture(FACTS)).review).toEqual(['duplicado']);
+
+      await cleanUp();
+      await insertEntryRows([
+        ...TWELVE,
+        {
+          fecha: '2026-12-06T09:00:00Z',
+          cantidad: 43.2,
+          detalle2: 'Frutería Paco',
+        },
+      ]);
+      expect((await capture(FACTS, 'other')).review).toEqual([]);
+    });
+  });
+
+  describe('what the ledger says', () => {
+    it('lists the pairs of the last 24 months, confirmed entries only', async () => {
+      const at = '2026-11-01T12:00:00Z';
+      await insertEntryRows([
+        { fecha: at, cantidad: 1 },
+        { fecha: '2024-12-07T12:00:00Z', cantidad: 1, que: 'Dentro' },
+        { fecha: '2024-12-05T12:00:00Z', cantidad: 1, que: 'Antiguo' },
+        { fecha: at, cantidad: 1, que: 'Fondo', accion: 'Inversión' },
+        { fecha: at, cantidad: 1, que: 'Nómina', accion: 'Ingreso' },
+        {
+          fecha: at,
+          cantidad: 1,
+          que: 'Pendiente',
+          detalle2: 'Mercadona',
+          origen: 'captura_revisar:n',
+        },
+        { fecha: at, cantidad: 1, que: 'Mercadona', origen: 'captura' },
+        {
+          fecha: at,
+          cantidad: 1,
+          que: 'Lidl',
+          origen: 'receipt',
+          detalle2: 'mitad de 2,00 €',
+        },
+        {
+          fecha: at,
+          cantidad: 1,
+          que: 'Fruta',
+          origen: 'captura',
+          detalle2: 'Frutería Paco',
+        },
+      ]);
+      const pairs = await loadOwnerPairs(USER, NOW);
+      expect(pairs.map((pair) => pair.que).toSorted()).toEqual([
+        'Dentro',
+        'Fruta',
+        'Nómina',
+        'Supermercado',
+      ]);
+    });
+
+    it('reads the last 10 confirmed entries of a shop, in every spelling', async () => {
+      await insertEntryRows([
+        ...Array.from({ length: 12 }, (_, i) => ({
+          fecha: `2026-10-${String(i + 1).padStart(2, '0')}T12:00:00Z`,
+          cantidad: 1,
+          que: `q${i + 1}`,
+          detalle2: i % 2 === 0 ? 'Mercadona' : ' MERCADONA ',
+        })),
+        {
+          fecha: '2026-11-01T12:00:00Z',
+          cantidad: 1,
+          que: 'devolución',
+          accion: 'Ingreso',
+          detalle2: 'Mercadona',
+        },
+        {
+          fecha: '2026-11-02T12:00:00Z',
+          cantidad: 1,
+          que: 'pendiente',
+          detalle2: 'Mercadona',
+          origen: 'captura_revisar',
+        },
+      ]);
+      const spellings = ['Mercadona', 'MERCADONA'];
+      const ques = async (accion?: string) =>
+        (await listLastEntriesAt(spellings, USER, accion)).map(
+          (entry) => entry.que,
+        );
+      const latest = Array.from({ length: 10 }, (_, i) => `q${12 - i}`);
+      expect(await ques('Gasto')).toEqual(latest);
+      expect(await ques('Ingreso')).toEqual(['devolución']);
+      expect(await ques()).toEqual(['devolución', ...latest.slice(0, 9)]);
+
+      expect(await listUsedComercios(USER)).toEqual(
+        expect.arrayContaining([
+          { comercio: 'Mercadona', veces: 7, orden: 1 },
+          { comercio: 'MERCADONA', veces: 6, orden: 2 },
+        ]),
+      );
+    });
+
+    it('takes the entry created last when two are on the same moment', async () => {
+      const same = { fecha: '2026-11-01T00:00:00Z', cantidad: 1 };
+      await insertEntryRows([{ ...same, que: 'a', detalle2: 'Lidl' }]);
+      await insertEntryRows([{ ...same, que: 'b', detalle2: 'Lidl' }]);
+      const entries = await listLastEntriesAt(['Lidl'], USER);
+      expect(entries.map((entry) => entry.que)).toEqual(['b', 'a']);
+    });
+
+    it('spells Otros gastos as the categories do, else the entries, and adds nothing', async () => {
+      expect(await otherExpensesCategory(USER)).toBe('Otros gastos');
+      await insertEntryRows([
+        {
+          fecha: '2026-11-01T12:00:00Z',
+          cantidad: 1,
+          tipo: 'OTROS GASTOS',
+        },
+      ]);
+      expect(await otherExpensesCategory(USER)).toBe('OTROS GASTOS');
+
+      const categories = async () =>
+        await withClient(async (client) => {
+          const result = await client.query(
+            'SELECT name FROM categories WHERE user_id = $1',
+            [USER],
+          );
+          return result.rows.map((row) => row.name as string);
+        });
+      expect(await categories()).toEqual([]);
+      await ensureCategory(USER, 'Otros Gastos');
+      expect(await otherExpensesCategory(USER)).toBe('Otros Gastos');
+      expect(await categories()).toEqual(['Otros Gastos']);
+    });
   });
 
   describe('what counts in statistics', () => {

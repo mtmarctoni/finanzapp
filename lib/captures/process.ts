@@ -2,16 +2,18 @@ import { decideCapture, type UnreadableReason } from '@/lib/captures/decide';
 import {
   dailyLimitMessage,
   duplicateMessage,
-  halfNote,
   reviewMessage,
   savedMessage,
   UNAVAILABLE_MESSAGE,
   unreadableMessage,
 } from '@/lib/captures/messages';
+import { halfNote, joinNotes } from '@/lib/captures/notes';
 import { captureOrigen, type ReviewReason } from '@/lib/captures/origen';
 import { matchPaymentPlatform } from '@/lib/captures/platform';
 import { listPaymentPlatforms, withCaptureLock } from '@/lib/captures/repo';
 import { insertEntry, isUniqueViolation } from '@/lib/entries/repo';
+import { fileEntry, loadOwnerPairs } from '@/lib/filing/file-entry';
+import { pairLine } from '@/lib/filing/pairs';
 import { logger } from '@/lib/logger';
 import { recordMerchantSeen } from '@/lib/merchants/repo';
 import {
@@ -22,7 +24,6 @@ import {
 import { readPaymentImage } from '@/lib/receipts/extract';
 import type { GuardedImage } from '@/lib/receipts/image';
 import { madridClock, madridToday } from '@/lib/receipts/madrid-date';
-import { resolveMerchantClassification } from '@/lib/receipts/resolve';
 import { ensureCategory } from '@/lib/server-data';
 import { halfOf, shouldSplitTransaction } from '@/lib/utils';
 
@@ -31,20 +32,25 @@ import { halfOf, shouldSplitTransaction } from '@/lib/utils';
  *
  * 1. Exact image already saved (content hash): answer from the database,
  *    no model call, nothing saved.
- * 2. Read the image with the free vision model. It failed: nothing saved.
+ * 2. Read the image with the free vision model, which also picks from the
+ *    owner's own list of Categoría and Qué. It failed: nothing saved.
  * 3. Apply the saving rules (`decideCapture`). Unreadable: nothing saved.
- * 4. Resolve category and platform. On the shared account only the owner's
- *    half is kept, as the form does.
- * 5. Remember the merchant.
+ * 4. File it the way the owner files that shop (`fileEntry`), and find the
+ *    platform. On the shared account only the owner's half is kept, as the
+ *    form does.
+ * 5. Link it to the printed name, so that once the owner confirms the entry
+ *    the same print finds their Comercio.
  * 6. Under the user's capture lock, ask the database for a similar entry
- *    (same shop, stored amount, day) and insert. A similar entry does not
- *    stop the save; it marks the new one for review.
+ *    (same shop, whole amount, day) and insert. A similar entry does not
+ *    stop the save; it adds a reason to check.
+ *
+ * Every capture is stored as pending: the owner confirms each one.
  *
  * The image itself is never stored; only its SHA-256 goes into
  * `content_hash`, which is what makes step 1 work.
  */
 
-/** Used when neither the screen nor the merchant memory names a platform. */
+/** Used when neither the screen nor the shop's history names a platform. */
 const FALLBACK_PLATFORM = 'Tarjeta';
 
 interface SavedCapture {
@@ -58,7 +64,7 @@ interface SavedCapture {
   cantidad: number;
   detalle1: string;
   detalle2: string;
-  /** `captura`, or `captura_revisar:<codes>`; see `lib/captures/origen.ts`. */
+  /** `captura_revisar`, with codes when there is something to check. */
   origen: string;
   confianza: number;
 }
@@ -71,6 +77,7 @@ interface DuplicateCapture {
   que: string;
   plataforma_pago: string;
   cantidad: number;
+  detalle2: string | null;
 }
 
 export type CaptureOutcome =
@@ -96,6 +103,7 @@ function toDuplicate(entry: ExistingEntrySummary): DuplicateCapture {
     plataforma_pago: entry.plataforma_pago,
     // `numeric` comes back from the driver as a string.
     cantidad: Number(entry.cantidad),
+    detalle2: entry.detalle2,
   };
 }
 
@@ -129,8 +137,10 @@ export async function processCapture(input: {
     };
   }
 
+  const pairs = await loadOwnerPairs(userId, now);
   const read = await readPaymentImage(image, {
     endpoint: '/api/v1/captures',
+    clases: pairs.map(pairLine),
     now,
   });
   if (!read.success) {
@@ -164,15 +174,16 @@ export async function processCapture(input: {
     ? (matchPaymentPlatform(shown, await ownPlatforms(userId)) ?? shown)
     : '';
 
-  const classification = await resolveMerchantClassification({
+  const filing = await fileEntry({
     userId,
-    comercio: draft.que,
-    modelTipo: facts.tipo,
-    modelPlataformaPago: platformHint,
+    facts,
+    accion: draft.accion,
+    pairs,
   });
+  review.push(...filing.review);
   // `||`: an empty string means "not known", and the column is NOT NULL.
   const plataforma_pago =
-    classification.plataforma_pago.trim() || FALLBACK_PLATFORM;
+    platformHint || filing.plataformaHabitual || FALLBACK_PLATFORM;
 
   // The form's shared-account rule, with the form's invariant: the stored
   // platform decides the stored amount. The form doubles the amount of any
@@ -183,34 +194,40 @@ export async function processCapture(input: {
   // So the platform being stored decides: on the shared account (or naming
   // it in the description) only the owner's half is stored, exactly as the
   // form stores it; otherwise the full amount. Shown for review whenever it
-  // splits, because the rule is easy to miss, and whenever the shop's memory
+  // splits, because the rule is easy to miss, and whenever the shop's history
   // disagrees with the screenshot about the shared account, in either
   // direction: no bank screen prints the owner's own label for it, and the
-  // screenshot wins over memory. The wording says which way it went.
+  // screenshot wins over history. The wording says which way it went.
   const splits = (platform: string) =>
-    shouldSplitTransaction(platform, draft.detalle1, draft.accion);
-  const remembered = classification.plataforma_recordada.trim();
+    shouldSplitTransaction(platform, draft.descripcion, draft.accion);
+  const usual = filing.plataformaHabitual;
   const split = splits(plataforma_pago);
-  const memoryDisagrees = remembered !== '' && splits(remembered) !== split;
+  const historyDisagrees = usual !== '' && splits(usual) !== split;
   let cantidad = draft.cantidad;
-  let detalle2 = draft.detalle2;
+  const notes = [draft.descripcion, ...draft.notas];
   let total: number | undefined;
-  if (split || memoryDisagrees) review.push('compartido');
+  if (split || historyDisagrees) review.push('compartido');
   if (split && draft.cantidad > 0) {
     total = draft.cantidad;
     cantidad = halfOf(draft.cantidad);
-    detalle2 = [detalle2, halfNote(total)].filter(Boolean).join(' · ');
+    notes.push(halfNote(total));
   }
 
-  let merchantId = classification.merchantId;
+  const values = {
+    fecha: draft.fecha,
+    tipo: filing.tipo,
+    accion: draft.accion,
+    que: filing.que,
+    plataforma_pago,
+    cantidad,
+    detalle1: joinNotes(notes),
+    detalle2: filing.comercio,
+    confianza: draft.confianza,
+  };
+
+  let merchantId: string | undefined;
   try {
-    const seen = await recordMerchantSeen(
-      userId,
-      draft.que,
-      classification.tipo,
-      plataforma_pago,
-    );
-    merchantId = seen.id;
+    merchantId = await recordMerchantSeen(userId, facts.comercio);
   } catch (error) {
     logger.warn('[Capture] Merchant write failed', {
       error: error instanceof Error ? error.message : 'Unknown error',
@@ -233,7 +250,8 @@ export async function processCapture(input: {
           fecha: draft.dia,
           hora: clock.hora,
           minuto: clock.minuto,
-          comercio: draft.que,
+          comercios: [facts.comercio, filing.comercio],
+          que: filing.que,
           cantidad: draft.cantidad,
           plataforma_pago,
         },
@@ -246,19 +264,11 @@ export async function processCapture(input: {
       const stored = captureOrigen(review);
       const entryId = await insertEntry(
         {
-          fecha: draft.fecha,
-          tipo: classification.tipo,
-          accion: draft.accion,
-          que: draft.que,
-          plataforma_pago,
-          cantidad,
-          detalle1: draft.detalle1,
-          detalle2,
+          ...values,
           quien: 'Yo',
-          merchant_id: merchantId ?? undefined,
+          merchant_id: merchantId,
           content_hash: image.contentHash,
           origen: stored,
-          confianza: draft.confianza,
         },
         userId,
         db,
@@ -285,27 +295,14 @@ export async function processCapture(input: {
   // Same as a manual save: a new category becomes selectable in the forms.
   // Best-effort, the entry is already in the ledger.
   try {
-    await ensureCategory(userId, classification.tipo);
+    await ensureCategory(userId, filing.tipo);
   } catch (error) {
     logger.warn('[Capture] Category provisioning failed', {
       error: error instanceof Error ? error.message : 'Unknown error',
     });
   }
 
-  const entry: SavedCapture = {
-    id,
-    fecha: draft.fecha,
-    dia: draft.dia,
-    tipo: classification.tipo,
-    accion: draft.accion,
-    que: draft.que,
-    plataforma_pago,
-    cantidad,
-    detalle1: draft.detalle1,
-    detalle2,
-    origen,
-    confianza: draft.confianza,
-  };
+  const entry: SavedCapture = { id, dia: draft.dia, origen, ...values };
 
   return review.length > 0
     ? {

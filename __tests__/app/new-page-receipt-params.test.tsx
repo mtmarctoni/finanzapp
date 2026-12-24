@@ -71,6 +71,27 @@ describe('/new with a receipt prefill', () => {
     });
   });
 
+  // `normalizeCategory` turns "Comida" into "Restaurantes".
+  it('keeps the owner category of a receipt as given', () => {
+    params.set('rcpt', '1');
+    params.set('tipo', 'Comida');
+    params.set('que', 'Supermercado');
+    params.set('detalle2', 'Mercadona');
+    render(<NewEntryPage />);
+    expect(mockCaptured.parsedData).toMatchObject({
+      tipo: 'Comida',
+      que: 'Supermercado',
+      detalle2: 'Mercadona',
+    });
+  });
+
+  it('still canonicalises the category of a typed text', () => {
+    params.set('ai_text', 'comida 20 euros');
+    params.set('tipo', 'Comida');
+    render(<NewEntryPage />);
+    expect(mockCaptured.parsedData).toMatchObject({ tipo: 'Restaurantes' });
+  });
+
   it('passes on the review reasons it knows', () => {
     params.set('rcpt', '1');
     params.set('confianza', '0.4');

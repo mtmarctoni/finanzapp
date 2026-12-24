@@ -4,11 +4,16 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';
 import { checkRateLimit, getRateLimitHeaders } from '@/lib/ai/rate-limit';
 import type { ReceiptReviewReason } from '@/lib/definitions';
+import { shopName } from '@/lib/filing/comercio';
+import { fileEntry, loadOwnerPairs } from '@/lib/filing/file-entry';
+import { keptDescription } from '@/lib/filing/nota';
+import { pairLine } from '@/lib/filing/pairs';
 import { logger } from '@/lib/logger';
 import { recordMerchantSeen } from '@/lib/merchants/repo';
 import {
   findEntryByContentHash,
   findSimilarReceiptEntry,
+  type ExistingEntrySummary,
   type ReceiptCandidate,
 } from '@/lib/receipts/dedupe';
 import { readPaymentImage } from '@/lib/receipts/extract';
@@ -18,7 +23,6 @@ import {
   validateImageUpload,
 } from '@/lib/receipts/image';
 import { madridClock, madridToday } from '@/lib/receipts/madrid-date';
-import { resolveMerchantClassification } from '@/lib/receipts/resolve';
 
 /** A read can wait for Groq's limit; see the same setting on /api/v1/captures. */
 export const maxDuration = 60;
@@ -28,6 +32,12 @@ const RATE_LIMIT_CONFIG = { maxRequests: 3, windowMs: 60 * 1000 };
 
 /** Below this the form is pre-filled but flagged for the user to check. */
 const LOW_CONFIDENCE = 0.5;
+
+/** "Ya tienes esta entrada": the entry, with the shop's name to show. */
+const withShopName = (entry: ExistingEntrySummary) => ({
+  ...entry,
+  comercio: shopName(entry),
+});
 
 export async function POST(request: NextRequest) {
   const startTime = Date.now();
@@ -104,7 +114,12 @@ export async function POST(request: NextRequest) {
       entryId: exact.id,
     });
     return NextResponse.json(
-      { success: true, duplicate: true, duplicateKind: 'exact', entry: exact },
+      {
+        success: true,
+        duplicate: true,
+        duplicateKind: 'exact',
+        entry: withShopName(exact),
+      },
       { headers },
     );
   }
@@ -118,8 +133,10 @@ export async function POST(request: NextRequest) {
   // The same reader the screenshot capture endpoint uses, so a bank-app
   // screen dropped into the quick-add sheet is understood just as well.
   const now = new Date();
+  const pairs = await loadOwnerPairs(userId, now);
   const freeResult = await readPaymentImage(image, {
     endpoint: '/api/ai/parse-receipt',
+    clases: pairs.map(pairLine),
     now,
   });
 
@@ -211,11 +228,15 @@ export async function POST(request: NextRequest) {
       ? 'Ingreso'
       : 'Gasto';
 
+  // Filed before the duplicate check, which compares the shop as the owner
+  // calls it as well as the printed name.
+  const filing = await fileEntry({ userId, facts, accion, pairs });
+
   const candidate: ReceiptCandidate = {
     fecha,
     hora: clock.hora,
     minuto: clock.minuto,
-    comercio,
+    comercios: [comercio, filing.comercio],
     cantidad,
     plataforma_pago: facts.plataforma_pago,
   };
@@ -232,31 +253,20 @@ export async function POST(request: NextRequest) {
         success: true,
         duplicate: true,
         duplicateKind: 'similar',
-        entry: similar.entry,
+        entry: withShopName(similar.entry),
       },
       { headers },
     );
   }
 
-  const classification = await resolveMerchantClassification({
-    userId,
-    comercio,
-    modelTipo: facts.tipo,
-    modelPlataformaPago: facts.plataforma_pago,
-  });
+  const plataformaConocida = facts.plataforma_pago || filing.plataformaHabitual;
 
-  // Best-effort: a failed write must not cost the user their parse. When it
-  // does succeed, its id is what the saved entry points at — the classification
-  // could not know it, because on a first sighting the row did not exist yet.
-  let merchantId = classification.merchantId;
+  // Best-effort: a failed write must not cost the user their parse. The id is
+  // what the saved entry points at, so the next ticket with this print finds
+  // the Comercio the owner saved.
+  let merchantId: string | undefined;
   try {
-    const seen = await recordMerchantSeen(
-      userId,
-      comercio,
-      classification.tipo,
-      classification.plataforma_pago,
-    );
-    merchantId = seen.id;
+    merchantId = await recordMerchantSeen(userId, comercio);
   } catch (error) {
     logger.warn(`[Parse Receipt] Merchant write failed ${requestId}`, {
       userId,
@@ -274,7 +284,6 @@ export async function POST(request: NextRequest) {
     userId,
     provider: freeResult.provider,
     model: freeResult.model,
-    categorySource: classification.source,
     durationMs: Date.now() - startTime,
   });
 
@@ -287,20 +296,20 @@ export async function POST(request: NextRequest) {
         fecha,
         hora: clock.hora,
         minuto: clock.minuto,
-        tipo: classification.tipo,
+        tipo: filing.tipo,
         accion,
-        que: comercio,
+        que: filing.que,
         // Placeholder only. The column is NOT NULL and the form requires a
         // value, so the prefill cannot stay empty — but the truth is reported
         // in `receipt.plataforma_pago` so the UI can say it was not read.
         // `||`, not `??`: `''` here means "not printed on the receipt" and
         // must fall through to the placeholder. The rule does not ask for
         // `??` here because the operand is a plain, non-nullable `string`.
-        plataforma_pago: classification.plataforma_pago || 'Efectivo',
+        plataforma_pago: plataformaConocida || 'Efectivo',
         cantidad,
-        detalle1: facts.detalle1,
-        detalle2: '',
-        merchant_id: merchantId ?? undefined,
+        detalle1: keptDescription(facts.documento, facts.detalle1),
+        detalle2: filing.comercio,
+        merchant_id: merchantId,
       },
       receipt: {
         contentHash: image.contentHash,
@@ -310,11 +319,11 @@ export async function POST(request: NextRequest) {
         // and the form names each reason.
         needsReview: reviewReasons.length > 0,
         reviewReasons,
+        /** As printed. The shop it is filed under is `parsedData.detalle2`. */
         comercio,
-        categorySource: classification.source,
         merchantId,
-        /** What was actually known — `''` when neither ticket nor memory had it. */
-        plataforma_pago: classification.plataforma_pago,
+        /** What was actually known; `''` when neither ticket nor history had it. */
+        plataforma_pago: plataformaConocida,
       },
       providerUsed: freeResult.provider,
       modelUsed: freeResult.model,

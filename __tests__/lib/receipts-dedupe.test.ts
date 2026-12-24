@@ -4,7 +4,7 @@ import { withPool } from '@/lib/db';
 import {
   findEntryByContentHash,
   findSimilarReceiptEntry,
-  looksLikeSameReceipt,
+  receiptMatchScore,
   type ExistingEntrySummary,
   type ReceiptCandidate,
 } from '@/lib/receipts/dedupe';
@@ -23,7 +23,7 @@ const CANDIDATE: ReceiptCandidate = {
   fecha: '2026-09-26',
   hora: 12,
   minuto: 30,
-  comercio: 'MERCADONA S.A. 1234',
+  comercios: ['MERCADONA S.A. 1234'],
   cantidad: 43.2,
   plataforma_pago: 'Visa',
 };
@@ -46,46 +46,42 @@ function entry(
   };
 }
 
+const matches = (...args: Parameters<typeof receiptMatchScore>) =>
+  receiptMatchScore(...args) !== null;
+
 beforeEach(() => {
   jest.clearAllMocks();
 });
 
-describe('looksLikeSameReceipt', () => {
+describe('receiptMatchScore', () => {
   // Review Focus #2
   it('matches the same purchase', () => {
-    expect(looksLikeSameReceipt(CANDIDATE, entry())).toBe(true);
+    expect(matches(CANDIDATE, entry())).toBe(true);
   });
 
   it('matches when the merchant is spelled differently on the ticket', () => {
-    expect(
-      looksLikeSameReceipt(CANDIDATE, entry({ que: 'MERCADONA*DON' })),
-    ).toBe(true);
+    expect(matches(CANDIDATE, entry({ que: 'MERCADONA*DON' }))).toBe(true);
   });
 
   it('matches across one day, to absorb the local/UTC date difference', () => {
-    expect(
-      looksLikeSameReceipt(CANDIDATE, entry({ fecha: '2026-09-27' })),
-    ).toBe(true);
+    expect(matches(CANDIDATE, entry({ fecha: '2026-09-27' }))).toBe(true);
   });
 
   it('tolerates a one-cent rounding difference', () => {
     expect(
-      looksLikeSameReceipt(
-        { ...CANDIDATE, cantidad: 43.2 },
-        entry({ cantidad: 43.21 }),
-      ),
+      matches({ ...CANDIDATE, cantidad: 43.2 }, entry({ cantidad: 43.21 })),
     ).toBe(true);
   });
 
   it('reads an entry on the shared account as twice its stored half', () => {
     expect(
-      looksLikeSameReceipt(
+      matches(
         CANDIDATE,
         entry({ cantidad: 21.6, plataforma_pago: 'Joyntlanda' }),
       ),
     ).toBe(true);
     expect(
-      looksLikeSameReceipt(
+      matches(
         CANDIDATE,
         entry({ cantidad: 21.6, detalle1: 'Cena joyntlanda' }),
       ),
@@ -93,38 +89,95 @@ describe('looksLikeSameReceipt', () => {
   });
 
   it('does not take a half on another platform for the whole payment', () => {
-    expect(looksLikeSameReceipt(CANDIDATE, entry({ cantidad: 21.6 }))).toBe(
-      false,
-    );
+    expect(matches(CANDIDATE, entry({ cantidad: 21.6 }))).toBe(false);
   });
 
   it('accepts the amount as the driver returns it, a string', () => {
-    expect(
-      looksLikeSameReceipt(CANDIDATE, entry({ cantidad: '43.20' as never })),
-    ).toBe(true);
-  });
-
-  it('rejects a different amount at the same shop', () => {
-    expect(looksLikeSameReceipt(CANDIDATE, entry({ cantidad: 18.55 }))).toBe(
-      false,
+    expect(matches(CANDIDATE, entry({ cantidad: '43.20' as never }))).toBe(
+      true,
     );
   });
 
+  it('rejects a different amount at the same shop', () => {
+    expect(matches(CANDIDATE, entry({ cantidad: 18.55 }))).toBe(false);
+  });
+
   it('rejects the same amount at a different shop', () => {
-    expect(looksLikeSameReceipt(CANDIDATE, entry({ que: 'Lidl' }))).toBe(false);
+    expect(matches(CANDIDATE, entry({ que: 'Lidl' }))).toBe(false);
   });
 
   it('rejects the same shop and amount two days apart', () => {
-    expect(
-      looksLikeSameReceipt(CANDIDATE, entry({ fecha: '2026-09-28' })),
-    ).toBe(false);
+    expect(matches(CANDIDATE, entry({ fecha: '2026-09-28' }))).toBe(false);
   });
 
   it('rejects a malformed candidate date instead of matching everything', () => {
     expect(
-      looksLikeSameReceipt(
+      matches(
         { ...CANDIDATE, fecha: 'no-date' },
         entry({ fecha: 'also-not-a-date' }),
+      ),
+    ).toBe(false);
+  });
+});
+
+describe('receiptMatchScore: which names count', () => {
+  const FILED: ReceiptCandidate = {
+    ...CANDIDATE,
+    comercios: ['MKTPLACE 0412 AVDA DIAGONAL', 'Mercadona'],
+  };
+
+  it('finds the shop in Comercio when Qué says something else', () => {
+    expect(
+      matches(CANDIDATE, entry({ que: 'Supermercado', detalle2: 'Mercadona' })),
+    ).toBe(true);
+  });
+
+  it('compares the shop it is filed under as well as the printed name', () => {
+    const typed = entry({ que: 'Supermercado', detalle2: 'Mercadona' });
+    expect(matches(FILED, typed)).toBe(true);
+    expect(matches({ ...FILED, comercios: [FILED.comercios[0]] }, typed)).toBe(
+      false,
+    );
+  });
+
+  it('ignores a Comercio that holds one of the app notes', () => {
+    expect(
+      matches(
+        { ...CANDIDATE, comercios: ['Importe original'] },
+        entry({ que: 'Lidl', detalle2: 'Importe original: 12,00 USD' }),
+      ),
+    ).toBe(false);
+  });
+
+  const SCREENSHOT = { ...CANDIDATE, que: 'Panadería' };
+
+  it('matches the same Qué on an entry that names no shop', () => {
+    expect(receiptMatchScore(SCREENSHOT, entry({ que: ' panaderia ' }))).toBe(
+      0,
+    );
+    expect(
+      matches(SCREENSHOT, entry({ que: 'panaderia', detalle2: '12' })),
+    ).toBe(true);
+  });
+
+  it('does not match on Qué when the entry names another shop', () => {
+    expect(
+      matches(
+        SCREENSHOT,
+        entry({ que: 'Panadería', detalle2: 'Frutería Paco' }),
+      ),
+    ).toBe(false);
+  });
+
+  it('needs a name to match a ticket photo, which gives no Qué', () => {
+    expect(matches(CANDIDATE, entry({ que: 'Panadería' }))).toBe(false);
+  });
+
+  it('never matches on an empty Qué or a name of only digits', () => {
+    expect(
+      matches(
+        { ...CANDIDATE, comercios: ['24/7'], que: '' },
+        entry({ que: '' }),
       ),
     ).toBe(false);
   });
@@ -183,6 +236,18 @@ describe('findSimilarReceiptEntry', () => {
     await expect(
       findSimilarReceiptEntry(CANDIDATE, 'user-1'),
     ).resolves.toBeNull();
+  });
+
+  it('prefers a match by name over one by Qué alone', async () => {
+    mockRead([
+      entry({ id: 'e-que', que: 'Supermercado' }),
+      entry({ id: 'e-name', que: 'Comida', detalle2: 'Mercadona' }),
+    ]);
+    const found = await findSimilarReceiptEntry(
+      { ...CANDIDATE, que: 'Supermercado' },
+      'user-1',
+    );
+    expect(found?.entry.id).toBe('e-name');
   });
 
   it('asks only for the user own expenses around that date', async () => {

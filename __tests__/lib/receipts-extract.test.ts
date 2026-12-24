@@ -26,7 +26,8 @@ const BASE: PaymentFacts = {
   direccion: 'gasto',
   banco: 'Revolut',
   plataforma_pago: '',
-  tipo: 'Supermercado',
+  comercio_corto: ' Mercadona ',
+  clase: ' Comida > Supermercado ',
   detalle1: '',
   confianza: 0.9,
 };
@@ -340,14 +341,14 @@ describe('readPaymentImage', () => {
   });
 
   it("caps the answer so that three reads a minute fit Groq's 1000 free output tokens", async () => {
-    await readPaymentImage(IMAGE, { endpoint: 'test' });
+    await readPaymentImage(IMAGE, { endpoint: 'test', clases: [] });
 
     const [options] = generateMock.mock.calls[0];
     expect(options.maxOutputTokens).toBeLessThanOrEqual(333);
   });
 
   it('asks for the likeliest answer, so one picture reads the same twice', async () => {
-    await readPaymentImage(IMAGE, { endpoint: 'test' });
+    await readPaymentImage(IMAGE, { endpoint: 'test', clases: [] });
 
     const [options] = generateMock.mock.calls[0];
     expect(options.temperature).toBe(0);
@@ -360,6 +361,7 @@ describe('readPaymentImage', () => {
     } as never);
 
     const read = await readPaymentImage(IMAGE, {
+      clases: [],
       endpoint: 'test',
       now: new Date('2026-12-08T09:05:00Z'),
     });
