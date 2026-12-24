@@ -3,8 +3,9 @@
 Right after paying, the owner takes a screenshot of the movement in whatever
 bank app they used and shares it with an Apple Shortcut. The Shortcut posts the
 image to `POST /api/v1/captures`, FinanzApp reads the shop, amount and date
-with a free vision model, saves the entry, and the Shortcut shows the reply as
-a notification. The app is not opened on the happy path.
+with a free vision model, files the entry the way the owner files that shop,
+and the Shortcut shows the reply as a notification. Every capture then waits in
+Registros > Capturas until the owner confirms it.
 
 iOS does not let a web app appear in the share sheet, so the Shortcut is the
 way in. It is built once by hand; the steps are below and on `/user` under
@@ -25,15 +26,19 @@ way in. It is built once by hand; the steps are below and on `/user` under
   load and went stale on a long-lived server.
 - **The saving rules are a pure function** (`lib/captures/decide.ts`); the
   database checks around it live in `lib/captures/process.ts`.
-- **Review is a value of `origen`.** No schema change: confident captures are
-  `captura`; doubtful ones are `captura_revisar:<codes>`, one letter per
-  reason, in the existing `VARCHAR(32)` column. `lib/captures/origen.ts` is
-  the only code that writes or parses these values. Confirming a capture, or
-  saving it through the edit form with an amount above zero, turns it into
-  `captura` (which clears the reasons) and teaches the merchant memory once,
-  the same way a corrected receipt does. A capture saved at 0 € stays pending
-  until it is saved with its euros. Later edits of a reviewed capture teach
-  nothing.
+- **The owner's own entries are the only memory.** `lib/filing/` looks up how
+  the owner filed the shop before; nothing is learned or stored apart. So the
+  owner corrects the app by correcting an entry. See "Shop, category and
+  platform".
+- **Every capture waits for the owner.** The state is a value of `origen`, so
+  there is no schema change: a new capture is `captura_revisar`, plus
+  `:<codes>` with one letter per reason when there is something to check, in
+  the existing `VARCHAR(32)` column. `lib/captures/origen.ts` is the only code
+  that writes or parses these values. Confirming a capture, or saving it
+  through the edit form with an amount above zero, turns it into `captura`,
+  which clears the reasons. A capture saved at 0 € stays pending until it is
+  saved with its euros. Captures saved before December 2026 keep the state they
+  had: those without a doubt were stored as `captura` straight away.
 - **It fails closed.** Anything the reader does not positively recognise (a
   currency, a direction, a document label, a sign) becomes a review reason;
   it is never mapped to the common case.
@@ -53,24 +58,27 @@ Nothing is saved when:
 | The exact same image again (SHA-256 of the bytes)        | status `duplicate`   |
 | The free vision model failed                             | status `unavailable` |
 
-Otherwise the capture is saved. It is `captura` when nothing below applies,
-and `captura_revisar:<codes>` with every reason that does:
+Otherwise the capture is saved and waits for the owner. It is a bare
+`captura_revisar` when nothing below applies, and `captura_revisar:<codes>`
+with every reason that does:
 
-| Reason         | Code | Shown on the row       | When                                                                        |
-| -------------- | ---- | ---------------------- | --------------------------------------------------------------------------- |
-| `confianza`    | `c`  | Lectura poco segura    | The model's confidence is below 0.7 (0 when it gave none)                   |
-| `duplicado`    | `d`  | Posible duplicado      | Same shop, stored amount and direction within a day of an existing entry    |
-| `moneda`       | `m`  | see below              | Any recognised foreign currency, or a euro read with two different amounts  |
-| `sin_moneda`   | `u`  | Moneda no indicada     | No currency read, or one not recognised                                     |
-| `fecha`        | `f`  | Fecha dudosa           | Date missing or in the future (today is used), or older than 60 days (kept) |
-| `lista`        | `l`  | Elegido de una lista   | A list of movements with one highlighted                                    |
-| `documento`    | `k`  | Tipo de captura dudoso | The document label is not one of the known ones                             |
-| `direccion`    | `r`  | Gasto o ingreso dudoso | The direction is not recognised, or the printed sign contradicts it         |
-| `importe_alto` | `a`  | Importe alto           | The euro amount is above 1000 €                                             |
-| `compartido`   | `s`  | see below              | The shared-account rule applies, or the read and the shop's memory disagree |
+| Reason           | Code | Shown on the row       | When                                                                                      |
+| ---------------- | ---- | ---------------------- | ----------------------------------------------------------------------------------------- |
+| `confianza`      | `c`  | Lectura poco segura    | The model's confidence is below 0.7 (0 when it gave none)                                 |
+| `duplicado`      | `d`  | Posible duplicado      | Same shop, whole amount and direction within a day of an existing entry; see "Duplicates" |
+| `moneda`         | `m`  | see below              | Any recognised foreign currency, or a euro read with two different amounts                |
+| `sin_moneda`     | `u`  | Moneda no indicada     | No currency read, or one not recognised                                                   |
+| `fecha`          | `f`  | Fecha dudosa           | Date missing or in the future (today is used), or older than 60 days (kept)               |
+| `lista`          | `l`  | Elegido de una lista   | A list of movements with one highlighted                                                  |
+| `documento`      | `k`  | Tipo de captura dudoso | The document label is not one of the known ones                                           |
+| `direccion`      | `r`  | Gasto o ingreso dudoso | The direction is not recognised, or the printed sign contradicts it                       |
+| `importe_alto`   | `a`  | Importe alto           | The euro amount is above 1000 €                                                           |
+| `compartido`     | `s`  | see below              | The shared-account rule applies, or the read and the shop's history disagree              |
+| `comercio_nuevo` | `n`  | Comercio nuevo         | No entry in the ledger is from this shop                                                  |
+| `categoria`      | `t`  | Comprueba la categoría | See "Shop, category and platform"                                                         |
 
-A bare `captura_revisar`, from before reasons were stored, still counts as
-pending and shows "Por revisar".
+On the row, the shop is the title, and "Comida · Supermercado · Revolut" is
+below it. A capture with no reason shows nothing more than that.
 
 Two reasons are worded by the entry they are on, on the row and in the
 notification:
@@ -79,8 +87,8 @@ notification:
   "Comprueba el importe en euros" when a euro amount was stored.
 - `compartido`: "Cuenta compartida: guardada la mitad" when it was stored
   on the shared account (as its half), "¿Cuenta compartida? Guardado entero"
-  when it was stored in full under another platform that the shop's memory
-  disagrees with.
+  when it was stored in full under another platform than the shop's history
+  suggests.
 
 Details:
 
@@ -88,15 +96,15 @@ Details:
   euros. No exchange rate is ever computed.
   - In euros, the shown amount is stored. If the read also carries a second
     euro amount more than a cent away, the capture is flagged `moneda` and
-    the other figure kept in `detalle2` ("Otro importe leído: 21,95 EUR"):
+    the other figure kept in Nota ("Otro importe leído: 21,95 EUR"):
     two euro figures usually mean a foreign amount labelled EUR.
   - In a recognised foreign currency with a euro charge read, the euro charge
-    is stored with the original in `detalle2` ("Importe original: 23,80
-    USD"), and the capture is always flagged `moneda`: nothing proves the
-    euro figure was on screen rather than worked out by the model.
-    Confirming it is one tap on Confirmar.
+    is stored with the original in Nota ("Importe original: 23,80 USD"), and
+    the capture is always flagged `moneda`: nothing proves the euro figure was
+    on screen rather than worked out by the model. Confirming it is one tap on
+    Confirmar.
   - Without a euro amount, or with no currency at all, the entry is saved
-    with `cantidad` 0 and the shown amount only in `detalle2` ("Importe
+    with `cantidad` 0 and the shown amount only in Nota ("Importe
     original: 1.500,00 JPY", or "18,90 (moneda no indicada)"). The review
     list heads that row with the original amount and keeps Confirmar disabled
     until a euro amount above 0 is entered through Editar.
@@ -118,20 +126,32 @@ Details:
   The form doubles the amount of every entry on the shared account for
   display and halves it again on save, so such an entry must hold the half.
   - Stored on the shared account (or with a description naming it): the half
-    is stored, exactly as the form stores it, with "mitad de 40,00 €" in the
-    note and the notification. Always flagged `compartido`.
+    is stored, exactly as the form stores it, with "mitad de 40,00 €" in
+    Nota and the notification. Always flagged `compartido`.
   - Stored under any other platform: the full amount.
-  - The duplicate check compares whole payments: the amount on screen, and
-    twice the stored amount of an existing entry on the shared account. So
-    the same payment is found whichever platform each copy is stored under,
-    including entries typed by hand.
   - No bank screen prints the owner's label for the shared account, and the
-    platform read off the screen wins over the shop's memory, so the two can
-    disagree: memory says the shop is paid from the shared account and the
+    platform read off the screen wins over the shop's history, so the two can
+    disagree: history says the shop is paid from the shared account and the
     screen says "BBVA" (stored in full under BBVA), or the reverse (stored as
     the half on the shared account). Either way the capture is flagged
     `compartido`, worded by which way it went, and the owner can switch the
     platform in the edit form, which then stores the right amount.
+- **Nota.** Empty for a bank screen: its description would only say "Online
+  transaction". A paper receipt keeps its description, and so does a screen
+  whose description names the shared account, because that word makes the app
+  store the half. The app's own notes ("Importe original: ...", "Otro importe
+  leído: ...", "mitad de ...") go after it, joined with " · ". Nota holds 255
+  characters, so the description is cut to 150 first and a note never is.
+  `lib/captures/notes.ts` writes and reads these notes. Captures saved before
+  December 2026 have them in Comercio, so readers look there second.
+- **Duplicates.** The printed name and the shop it is filed under are compared
+  with an entry's Comercio and with its Qué, and the best similarity counts.
+  An entry that names no shop also matches when its Qué is the same as the
+  capture's: only a warning, so weak evidence is enough. Whole payments are
+  compared: the amount on screen, and twice the stored amount of an entry on
+  the shared account. So the same payment is found whichever platform each copy
+  is stored under, including entries typed by hand. Pending captures count
+  here: two screenshots of one payment find each other.
 - **Concurrent captures.** The duplicate check and the insert run in one
   transaction holding a per-user advisory lock, so two different screenshots
   of one payment sent together are checked one after the other and the
@@ -149,9 +169,8 @@ Details:
   owner's existing `plataforma_pago` values when one clearly corresponds
   ("CaixaBank" to "Caixa", "BBVA" to "Tarjeta BBVA"), otherwise the bank's own
   name. A paper receipt uses the printed method (Visa, Efectivo...). With
-  neither, merchant memory, then `Tarjeta`.
-- **Category.** Merchant memory first, then the model's proposal from the
-  closed category list, as for receipts (`lib/receipts/resolve.ts`).
+  neither, the platform used most in the shop's last 10 confirmed entries, then
+  `Tarjeta`.
 - **What the model must return.** Only the shop and the amount. Every other
   field falls back to its "not seen" value, which always leads to the
   cautious reading above.
@@ -172,8 +191,9 @@ Details:
     200,000 tokens, and it counts about 4,000 for one image. Once those are
     used up, room for one more image comes back every half hour.
 
-The in-app receipt form (`/api/ai/parse-receipt`) uses the same reader but is
-a prefill a person checks field by field before saving, so it keeps lighter
+The in-app receipt form (`/api/ai/parse-receipt`) uses the same reader and the
+same filing rules, so it opens with Comercio, Qué and Categoría filled in. It
+is a prefill a person checks field by field before saving, so it keeps lighter
 rules than the unattended endpoint:
 
 - A receipt that prints no currency ("TOTAL 12,50") is taken as euros, as it
@@ -181,10 +201,63 @@ rules than the unattended endpoint:
 - It prefills `Gasto` unless the read is a recognised, uncontradicted income,
   and does not warn about the direction.
 - It uses a time printed on the receipt when its date was read.
+- It says nothing about a new shop or a doubtful category, and it writes none
+  of the app's own notes in Nota.
+- "Ya tienes esta entrada" stops the form, so it needs the shop's name to match;
+  the same Qué is not enough.
+- With no payment method printed and no history, the platform is `Efectivo`.
 - It shows one warning line per reason, naming it (`receipt.reviewReasons`):
   a confidence below 0.5 ("La IA no estaba segura del importe"), a foreign
   currency ("El ticket no está en euros"), or two different euro amounts
   ("La IA ha leído dos importes en euros distintos").
+
+## Shop, category and platform
+
+The rules are in `lib/filing/file-entry.ts`. Comercio is the column `detalle2`,
+Qué is `que`, Categoría is `tipo`. Only confirmed entries say how the owner
+files something; a pending capture is the app's own guess. "Latest" means by
+date, then by when it was saved.
+
+**A usable Comercio** (`usableComercio`) is not empty, not only a number, and
+not one of the app's own notes. An entry without one names no shop, and the
+screens and messages then show its Qué.
+
+**What the reader gets.** The prompt lists the owner's pairs of Categoría and
+Qué, one per line ("Comida > Supermercado"): the pairs used on expenses and
+income in the last 24 months, most used first. The list has at most 60 lines
+and 1,600 characters, so a read stays within Groq's limit per minute. Only
+these names are sent, no amounts and no shops. The reader answers with the shop
+as printed, its short name, and one line of the list copied exactly. An owner
+with no entries gets the standard categories instead.
+
+**The shop.** The first rule that applies wins:
+
+1. A confirmed entry came from an image with the same printed name: its
+   Comercio, exactly as written there. The `merchants` table holds one row per
+   printed name, and `finance_entries.merchant_id` links to it.
+2. The printed name, or else the short one, is a Comercio in the ledger. Of
+   several spellings, the one used most.
+3. All words of a Comercio are in the printed name, and the reader picked the
+   Categoría the owner uses there. "Carrefour" is found in "CARREFOUR EXPRESS".
+   "Amazon" is not found in "Amazon Prime" when the reader picks a
+   subscription.
+4. A new shop: the short name, with the reason `comercio_nuevo`.
+
+**Categoría and Qué.**
+
+1. A known shop: the pair used most in its last 10 entries of the same kind
+   (expense or income); on a tie, the latest. When fewer than half of them
+   agree, the reason `categoria` is added.
+2. A known shop with no entry of this kind, such as a first refund: the
+   reader's pair, always with the reason `categoria`.
+3. A new shop: the reader's pair.
+4. When the reader's answer is not on the list: the owner's "Otros gastos", the
+   shop as Qué, and the reason `categoria`.
+
+For example, the ledger holds 12 entries at Mercadona, filed as Comida and
+Supermercado and paid with Revolut. A screenshot prints "MERCADONA AVDA
+DIAGONAL 0412", 43,20 € and no bank. It is saved as Comercio "Mercadona",
+Categoría "Comida", Qué "Supermercado" and Plataforma "Revolut".
 
 ## Editing an existing entry
 
@@ -270,24 +343,24 @@ Left as they are for now.
 
 Every response is JSON with `status` and a Spanish `message` ready to show:
 
-| HTTP | `status`        | When                               | Extra fields                      |
-| ---- | --------------- | ---------------------------------- | --------------------------------- |
-| 201  | `saved`         | Saved as `captura`                 | `entry`, `review: []`, `model`    |
-| 201  | `needs_review`  | Saved as `captura_revisar:<codes>` | `entry`, `review: [...]`, `model` |
-| 200  | `duplicate`     | Same image already saved           | `entry` (the existing one)        |
-| 422  | `unreadable`    | Nothing usable read                | `reason`                          |
-| 503  | `unavailable`   | The free vision model failed       |                                   |
-| 401  | `unauthorized`  | Missing or invalid key             |                                   |
-| 429  | `rate_limited`  | Over the limit                     | `retryAfter` (seconds)            |
-| 400  | `invalid_image` | Not multipart, or no `image` field |                                   |
-| 413  | `invalid_image` | Larger than 4 MB                   |                                   |
-| 415  | `invalid_image` | Not an image                       |                                   |
-| 500  | `error`         | Unexpected failure, no entry saved |                                   |
+| HTTP | `status`        | When                                  | Extra fields                      |
+| ---- | --------------- | ------------------------------------- | --------------------------------- |
+| 201  | `saved`         | Saved, nothing in particular to check | `entry`, `review: []`, `model`    |
+| 201  | `needs_review`  | Saved, with reasons to check          | `entry`, `review: [...]`, `model` |
+| 200  | `duplicate`     | Same image already saved              | `entry` (the existing one)        |
+| 422  | `unreadable`    | Nothing usable read                   | `reason`                          |
+| 503  | `unavailable`   | The free vision model failed          |                                   |
+| 401  | `unauthorized`  | Missing or invalid key                |                                   |
+| 429  | `rate_limited`  | Over the limit                        | `retryAfter` (seconds)            |
+| 400  | `invalid_image` | Not multipart, or no `image` field    |                                   |
+| 413  | `invalid_image` | Larger than 4 MB                      |                                   |
+| 415  | `invalid_image` | Not an image                          |                                   |
+| 500  | `error`         | Unexpected failure, no entry saved    |                                   |
 
-On a 500 no entry is saved, but the shop's memory may already have been
-updated: the shop is recorded before the entry is written, so a new shop can
-be remembered with the category and platform read, and a known shop counts
-one more sighting.
+Both 201 answers mean that the entry waits in Registros > Capturas.
+
+On a 500 no entry is saved. The printed name may already have its row in
+`merchants`, which changes nothing: it only counts through a confirmed entry.
 
 `review` holds any of the reasons in the table above. `reason` is one of
 `no_es_pago`, `varios_movimientos`, `sin_importe`, `importe_imposible`,
@@ -298,19 +371,19 @@ Example (`saved`):
 ```json
 {
   "status": "saved",
-  "message": "Guardado: 43,20 € en Mercadona (Supermercado).",
+  "message": "Guardado: 43,20 € en Mercadona (Supermercado, Revolut). Confírmalo en Registros > Capturas.",
   "entry": {
     "id": "3f9c...",
     "fecha": "2026-12-06T13:32:00.000Z",
     "dia": "2026-12-06",
-    "tipo": "Supermercado",
+    "tipo": "Comida",
     "accion": "Gasto",
-    "que": "Mercadona",
+    "que": "Supermercado",
     "plataforma_pago": "Revolut",
     "cantidad": 43.2,
     "detalle1": "",
-    "detalle2": "",
-    "origen": "captura",
+    "detalle2": "Mercadona",
+    "origen": "captura_revisar",
     "confianza": 0.95
   },
   "review": [],
@@ -326,7 +399,8 @@ Example (`needs_review`):
   "message": "Guardado para revisar (falta el importe en euros): 1.500,00 JPY en Lawson, ayer. Revísalo en Registros > Capturas.",
   "entry": {
     "cantidad": 0,
-    "detalle2": "Importe original: 1.500,00 JPY",
+    "detalle1": "Importe original: 1.500,00 JPY",
+    "detalle2": "Lawson",
     "origen": "captura_revisar:m"
   },
   "review": ["moneda"]
@@ -384,10 +458,56 @@ copy. With the movement on screen, two taps on the back take the screenshot
 and send it.
 
 **Reviewing.** Open the installed app, then Registros > Capturas (the
-Registros tab shows the number waiting). Confirm, edit (the normal edit form,
-which returns to the list) or delete each one.
+Registros tab shows the number waiting). Every capture waits there. Confirm,
+edit (the normal edit form, which returns to the list) or delete each one.
+
+## Checking the reader on real pictures
+
+`pnpm captures:check` reads real screenshots with the real reader and compares
+the answers with what a person wrote down. Run it after a change to the prompt
+or the model:
+
+```bash
+pnpm captures:check <folder> [--pairs <file>] [--today YYYY-MM-DD] [--only 1.jpg,3.jpg] [--wait <seconds>]
+```
+
+- It needs `GROQ_API_KEY` in `.env.local`. Every picture costs one of the
+  about 50 reads a day that production also uses. It waits 35 seconds between
+  two pictures unless told otherwise.
+- The pictures are private. Keep the folder outside this public repository.
+- `<folder>/expected.json` holds the right answers. An empty text means "not on
+  the screen"; a field left out is not checked; unknown keys are ignored:
+
+  ```json
+  {
+    "rows": [
+      {
+        "file": "1.jpg",
+        "impreso": "MERCADONA AVDA DIAGONAL 0412",
+        "comercio": "Mercadona",
+        "cantidad": 43.2,
+        "fecha": "2026-12-06",
+        "hora": "14:32",
+        "categoria": "Comida",
+        "que": "Supermercado"
+      }
+    ]
+  }
+  ```
+
+- `cantidad` is what the app stores: the euro charge when the screen shows one.
+- `--pairs` is a JSON list of `{ "categoria": "...", "que": "..." }` to offer to
+  the reader. Without it, the pairs of `expected.json` are used.
+- `--today` is the day the pictures are read as if they arrived. It decides the
+  year of a date printed without one.
+- It prints what differs for each picture and a total per field. The pair is
+  shown but not counted: for a known shop the ledger decides. It ends with code
+  1 when a counted field differs or a read fails, and it writes no file.
 
 ## Measured accuracy (December 2026)
+
+These tables are history. The outcomes in them follow the rules of the day they
+were measured.
 
 ### Groq on real screenshots
 

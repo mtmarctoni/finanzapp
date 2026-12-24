@@ -26,9 +26,13 @@ Qué, Categoría, Plataforma, Quién, the amount and the date are unchanged.
   working as before.
 - **Nota still switches on the split.** The word "joyntlanda" in Nota halves
   the amount, as before. That rule did not change.
+- **The app writes in Nota too.** An entry saved from a screenshot keeps the
+  app's own notes there, such as "Importe original: 23,80 USD" or "mitad de
+  40,00 €". Captures saved before December 2026 have them in Comercio.
 - **Comercio** offers the merchants the owner already used, most used first.
   Values that are only a number are left out of the suggestions. Free text is
-  allowed.
+  allowed. It also decides how the next screenshot or ticket of that shop is
+  filed; see [screenshot-capture.md](screenshot-capture.md).
 - **Etiquetas** are stored trimmed, without empty or repeated values. Two
   tags that differ only in case or accents are the same tag, and the spelling
   the owner already has is kept. An entry holds at most 20 tags of up to 40

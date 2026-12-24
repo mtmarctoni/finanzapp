@@ -18,15 +18,16 @@ fuerte, Cripto, Perfil). Sign-in is restricted to the names in
 - **Quick-add sheet** (`components/quick-add/`): the main way to add an entry.
   It accepts a typed entry, a free-text line that AI parses into fields, or a
   receipt photo.
-- **Receipts with merchant memory**: `POST /api/ai/parse-receipt` reads a
+- **Receipts, filed the owner's way**: `POST /api/ai/parse-receipt` reads a
   receipt image with a vision model and prefills the form; the image is hashed
-  for duplicate detection and never stored. A category confirmed or corrected
-  for a shop is remembered (`lib/merchants/`) and reused next time. The memory
-  can be reviewed on `/user`.
+  for duplicate detection and never stored. Shop, category, concept and payment
+  platform come from how the owner's own entries file that shop
+  (`lib/filing/`), so correcting an entry is how the app is corrected.
 - **Screenshot capture from the iPhone**: an Apple Shortcut in the share sheet
   sends a bank-app screenshot to `POST /api/v1/captures`, which reads it with a
-  free vision model and saves the entry; doubtful ones wait for review at
-  `/records/captures`. See [docs/screenshot-capture.md](docs/screenshot-capture.md).
+  free vision model and files the entry the same way; every one waits at
+  `/records/captures` until the owner confirms it. See
+  [docs/screenshot-capture.md](docs/screenshot-capture.md).
 - **Recurring records** (`/recurring`): bills, salary and other repeating
   entries.
 - **Analytics** (`/analytics`): summary cards, trends, spending breakdown,
