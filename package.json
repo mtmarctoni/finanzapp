@@ -34,6 +34,7 @@
     "db:reset": "tsx --env-file-if-exists=.env.local scripts/db/cli.ts reset && pnpm db:seed",
     "seed:dev": "pnpm db:seed",
     "reset:test": "tsx scripts/reset-test-user-data.ts",
+    "captures:check": "tsx --env-file-if-exists=.env.local scripts/check-captures.ts",
     "setup:hooks": "git config core.hooksPath .githooks",
     "release": "semantic-release",
     "release:dry": "semantic-release --dry-run",
