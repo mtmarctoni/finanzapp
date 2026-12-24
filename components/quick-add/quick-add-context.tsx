@@ -29,9 +29,19 @@ export function QuickAddProvider({ children }: { children: React.ReactNode }) {
   const close = useCallback(() => setIsOpen(false), []);
   const pathname = usePathname();
 
-  // The AI and receipt shortcuts hand off to the /new review page.
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- close on navigation
-  useEffect(() => setIsOpen(false), [pathname]);
+  // The AI and receipt shortcuts hand off to the /new review page. Any other
+  // page was asked for before the window opened and only arrives late: closing
+  // for it would throw away what is typed.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- close on navigation
+    if (pathname === '/new') setIsOpen(false);
+  }, [pathname]);
+
+  // The back button leaves the page the window was opened on.
+  useEffect(() => {
+    window.addEventListener('popstate', close);
+    return () => window.removeEventListener('popstate', close);
+  }, [close]);
 
   return (
     <QuickAddContext.Provider value={{ open, close, isOpen }}>
