@@ -141,6 +141,10 @@ Details:
   hour after midnight, two in summer). Then, as without a time, the entry is
   date-only at UTC midnight of its Madrid day, which every list, analytics
   bucket and the edit form read as that day.
+- **A date without a year.** Many bank apps print "29 nov". The model reports
+  whether the year was printed, and when it was not the app takes the most
+  recent year in which that day has come. The model's own year is not used:
+  it was seen to be a year off.
 - **Platform.** The bank or card named on screen, matched to one of the
   owner's existing `plataforma_pago` values when one clearly corresponds
   ("CaixaBank" to "Caixa", "BBVA" to "Tarjeta BBVA"), otherwise the bank's own
@@ -386,6 +390,9 @@ field:
 - Shop as printed: right in 26 of 32 reads. Five errors were letters missing
   or added; one was a label on the screen instead of the shop. So check the
   shop's name before confirming.
+- Day and month: right in 21 of 21 reads. The year was wrong in 2 of the
+  first 14, both on a screen that prints no year. "A date without a year"
+  above is the fix, and the 7 reads after it were all right.
 
 ### Earlier runs on invented screens
 
