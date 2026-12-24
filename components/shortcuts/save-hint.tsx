@@ -1,17 +1,10 @@
 'use client';
 
-import { useSyncExternalStore } from 'react';
-
-const subscribe = () => () => {};
-
-const isMac = () =>
-  // oxlint-disable-next-line typescript/no-deprecated -- its successor, userAgentData, exists only in Chromium
-  navigator.platform.startsWith('Mac');
+import { useIsMac } from './use-is-mac';
 
 /** The keys that save, shown inside a save button. Not on phones and tablets. */
 export function SaveHint(): React.JSX.Element {
-  // The server does not know the platform, so the first render assumes a Mac.
-  const mac = useSyncExternalStore(subscribe, isMac, () => true);
+  const mac = useIsMac();
   return (
     <kbd
       aria-hidden

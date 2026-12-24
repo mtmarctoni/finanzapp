@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  Keyboard,
   LogOut,
   MessageCircle,
   Moon,
@@ -15,6 +16,7 @@ import { usePathname } from 'next/navigation';
 
 import { openChat } from '@/components/ai/chat-events';
 import { useQuickAdd } from '@/components/quick-add/quick-add-context';
+import { openShortcuts } from '@/components/shortcuts/shortcut-events';
 import { APP_NAME, NAV_ITEMS, isActivePath } from '@/config';
 import { usePendingCaptures } from '@/hooks/use-pending-captures';
 import { cn } from '@/lib/utils';
@@ -107,6 +109,14 @@ export function Sidebar() {
         >
           <MessageCircle className="h-[18px] w-[18px]" strokeWidth={1.8} />
           Asistente
+        </button>
+        <button
+          type="button"
+          onClick={openShortcuts}
+          className="flex h-10 items-center gap-3 rounded-xl px-3 text-sm font-medium text-subtle transition-colors hover:bg-surface hover:text-foreground"
+        >
+          <Keyboard className="h-[18px] w-[18px]" strokeWidth={1.8} />
+          Atajos
         </button>
         <button
           type="button"
