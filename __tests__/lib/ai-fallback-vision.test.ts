@@ -28,17 +28,15 @@ describe('free model selection', () => {
     expect(bigPickle?.requiresVision).toBeUndefined();
   });
 
-  it('excludes every text-only model from a vision race', async () => {
+  it('reads images with Groq only', async () => {
     const { selectFreeModels } = await import('@/lib/ai/fallback');
-    const vision = selectFreeModels(true);
-    expect(vision.length).toBeGreaterThan(0);
-    expect(vision.every((m) => m.requiresVision === true)).toBe(true);
-    expect(vision.map((m) => m.modelId)).not.toContain('big-pickle');
+    expect(selectFreeModels(true).map((m) => m.provider)).toEqual(['groq']);
   });
 
-  it('puts the first free vision model ahead of the other vision models', async () => {
+  it('keeps the image model out of a text race, so typed entries do not use up its quota', async () => {
     const { selectFreeModels } = await import('@/lib/ai/fallback');
-    expect(selectFreeModels(true)[0].modelId).toBe('mimo-v2.5-free');
+    const [imageModel] = selectFreeModels(true);
+    expect(selectFreeModels(false)).not.toContain(imageModel);
   });
 
   it('keeps every text model available for a text race', async () => {
@@ -48,6 +46,8 @@ describe('free model selection', () => {
     expect(ids).toContain('llama-3.3-70b-versatile');
     expect(ids).toContain('gemma2-9b-it');
     expect(ids).toContain('google/gemma-3-27b-it:free');
+    // The two that still answered in production in December 2026.
+    expect(ids).toContain('nvidia/nemotron-3.5-super-vl:free');
     expect(ids).toContain('openrouter/free');
   });
 
@@ -69,19 +69,21 @@ describe('free model selection', () => {
     expect(result.success && result.model).toBe('big-pickle');
   });
 
-  it('does not call big-pickle for a vision race', async () => {
+  it('sends an image to Groq and to nobody else, even with every key set', async () => {
+    process.env.OPENROUTER_API_KEY = 'test-key';
+    process.env.GROQ_API_KEY = 'test-key';
     const { raceFreeProviders } = await import('@/lib/ai/fallback');
     const seen: string[] = [];
 
     const result = await raceFreeProviders(
       async (_model, config) => {
-        seen.push(config.modelId);
+        seen.push(config.provider);
         return { result: config.modelId };
       },
       { endpoint: 'test', visionOnly: true },
     );
 
-    expect(seen).not.toContain('big-pickle');
-    expect(result.success && result.model).toBe('mimo-v2.5-free');
+    expect(seen).toEqual(['groq']);
+    expect(result.success && result.model).toBe('qwen/qwen3.8-27b');
   });
 });

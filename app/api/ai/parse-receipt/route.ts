@@ -20,7 +20,7 @@ import {
 import { madridClock, madridToday } from '@/lib/receipts/madrid-date';
 import { resolveMerchantClassification } from '@/lib/receipts/resolve';
 
-/** Vision reads take 7 to 20 s; see the same setting on /api/v1/captures. */
+/** A read can wait for Groq's limit; see the same setting on /api/v1/captures. */
 export const maxDuration = 60;
 
 /** Images cost more than text, so the budget is tighter than parse-for-form. */
@@ -124,7 +124,7 @@ export async function POST(request: NextRequest) {
   });
 
   if (!freeResult.success) {
-    logger.warn(`[Parse Receipt] All vision models failed ${requestId}`, {
+    logger.warn(`[Parse Receipt] The vision model failed ${requestId}`, {
       userId,
       attempts: freeResult.attempts,
     });

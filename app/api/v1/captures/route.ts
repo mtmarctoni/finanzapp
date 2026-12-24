@@ -32,9 +32,10 @@ import {
  */
 
 /**
- * Free vision models answer in 7 to 20 seconds and the race waits for each
- * up to its own timeout (25 s at most), so the platform default of 10 s on a
- * plan without fluid compute would cut every capture off.
+ * A read takes 1 to 3 seconds, but over Groq's limit per minute it first
+ * waits the seconds Groq asks for (50 s at most, see `lib/ai/fallback.ts`),
+ * so the platform default of 10 s on a plan without fluid compute would cut
+ * those captures off.
  */
 export const maxDuration = 60;
 
