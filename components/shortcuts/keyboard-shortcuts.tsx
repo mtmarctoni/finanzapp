@@ -10,6 +10,7 @@ import { GO_KEYS, GO_WAIT_MS } from '@/config';
 import { useGoTo } from './page-change';
 import { trackInputMode } from './reached-with-keys';
 import { moveRow, pressRowAction, rememberPlace } from './rows';
+import { focusSearch } from './search';
 import { findTarget, isTyping, openWindow, pressButton } from './targets';
 
 /** Pressed alone, these are not keys of their own. */
@@ -75,14 +76,25 @@ function pressUndo(event: KeyboardEvent): boolean {
 
 /** False when the key belongs to the browser or to where the focus is. */
 function isOurs(event: KeyboardEvent) {
-  return !(
+  if (
     event.defaultPrevented ||
     event.isComposing ||
     event.altKey ||
     event.metaKey ||
     event.ctrlKey ||
-    (event.repeat && !event.key.startsWith('Arrow')) ||
-    isTyping(event.target)
+    (event.repeat && !event.key.startsWith('Arrow'))
+  ) {
+    return false;
+  }
+  return !isTyping(event.target) || leavesSearch(event);
+}
+
+/** The one key that works in a field: from the search field down to the rows. */
+function leavesSearch(event: KeyboardEvent) {
+  return (
+    event.key === 'ArrowDown' &&
+    event.target instanceof Element &&
+    event.target.matches('[data-shortcut="search"]')
   );
 }
 
@@ -141,10 +153,22 @@ export function KeyboardShortcuts(): null {
           return true;
         case 'g':
           return startGo();
+        case 'b':
+        case '/':
+          return focusSearch();
         case 'arrowdown':
-          return !event.shiftKey && moveRow(1);
+          return !event.shiftKey && moveRow(1, leavesSearch(event));
         case 'arrowup':
           return !event.shiftKey && moveRow(-1);
+        case 'arrowleft':
+        case 'arrowright':
+          return (
+            event.shiftKey &&
+            !event.repeat &&
+            pressButton(
+              findTarget(key === 'arrowleft' ? 'page-prev' : 'page-next'),
+            )
+          );
         default:
           return false;
       }

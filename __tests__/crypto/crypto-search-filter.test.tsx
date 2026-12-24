@@ -15,6 +15,17 @@ jest.mock('@/lib/crypto-data', () => ({
     .mockResolvedValue({ cryptoSymbols: [], transactionTypes: [] }),
 }));
 
+it('marks the search field for the keyboard', async () => {
+  await act(async () => {
+    render(<CryptoSearchFilter />);
+  });
+
+  expect(screen.getByLabelText('Buscar transacciones')).toHaveAttribute(
+    'data-shortcut',
+    'search',
+  );
+});
+
 it('marks the page while the result of a search loads', async () => {
   await act(async () => {
     render(<CryptoSearchFilter />);

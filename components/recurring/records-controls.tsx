@@ -76,6 +76,7 @@ export function RecordsControls({
           onChange={(e) => onSearchChange(e.target.value)}
           placeholder="Buscar recurrentes"
           aria-label="Buscar recurrentes"
+          data-shortcut="search"
           className="rounded-xl border-transparent pl-10"
         />
         {search && (

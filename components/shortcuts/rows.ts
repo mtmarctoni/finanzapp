@@ -32,9 +32,9 @@ function nextIndex(rows: HTMLElement[], step: 1 | -1): number {
 }
 
 /** Moves the focus to a row. False when it did not move. */
-export function moveRow(step: 1 | -1): boolean {
+export function moveRow(step: 1 | -1, fromTop = false): boolean {
   const rows = rowsOnScreen();
-  const index = nextIndex(rows, step);
+  const index = fromTop ? 0 : nextIndex(rows, step);
   if (index < 0 || index >= rows.length) return false;
   const row = rows[index];
   const button = row.querySelector<HTMLElement>(

@@ -709,6 +709,21 @@ describe('FinanceTable', () => {
         button.closest('tr')?.querySelectorAll(`[data-shortcut="${mark}"]`),
       ).toHaveLength(1);
     });
+
+    it('marks the buttons for the previous and the next page', async () => {
+      (getFinanceEntries as jest.Mock).mockResolvedValue({
+        ...mockEntries,
+        totalPages: 3,
+      });
+      render(<FinanceTable searchParams={{ page: '2' }} />);
+
+      expect(
+        await screen.findByRole('button', { name: 'Página anterior' }),
+      ).toHaveAttribute('data-shortcut', 'page-prev');
+      expect(
+        screen.getByRole('button', { name: 'Página siguiente' }),
+      ).toHaveAttribute('data-shortcut', 'page-next');
+    });
   });
 
   describe('on mobile', () => {

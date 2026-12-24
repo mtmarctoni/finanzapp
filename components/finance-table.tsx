@@ -957,6 +957,7 @@ function Pagination({
       </p>
       <div className="flex items-center gap-1">
         <PageButton
+          data-shortcut="page-prev"
           aria-label="Página anterior"
           disabled={page <= 1}
           onClick={() => onPage(page - 1)}
@@ -964,6 +965,7 @@ function Pagination({
           <ChevronLeft />
         </PageButton>
         <PageButton
+          data-shortcut="page-next"
           aria-label="Página siguiente"
           disabled={page >= totalPages}
           onClick={() => onPage(page + 1)}

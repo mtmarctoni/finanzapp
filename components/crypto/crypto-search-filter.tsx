@@ -134,6 +134,7 @@ export function CryptoSearchFilter() {
           <Input
             placeholder="Buscar en notas, wallets..."
             aria-label="Buscar transacciones"
+            data-shortcut="search"
             value={filters.search}
             onChange={(e) => setFilters({ ...filters, search: e.target.value })}
             className="border-transparent pl-10"

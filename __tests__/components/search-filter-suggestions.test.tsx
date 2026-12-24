@@ -193,6 +193,28 @@ describe('SearchFilter tag suggestions', () => {
     );
   });
 
+  it('leaves ↓ alone when that search is already applied', () => {
+    withUrl('search=ga');
+    render(<SearchFilter tagOptions={TAGS} />);
+
+    expect(fireEvent.keyDown(box(), { key: 'ArrowDown' })).toBe(true);
+    expect(list()).not.toBeInTheDocument();
+  });
+
+  it('leaves ↓ alone after a submit, before the address has the search', () => {
+    render(<SearchFilter tagOptions={TAGS} />);
+    type('ga');
+    fireEvent.submit(screen.getByRole('search'));
+
+    expect(fireEvent.keyDown(box(), { key: 'ArrowDown' })).toBe(true);
+    expect(list()).not.toBeInTheDocument();
+
+    type('gas');
+    fireEvent.keyDown(box(), { key: 'Escape' });
+    expect(fireEvent.keyDown(box(), { key: 'ArrowDown' })).toBe(false);
+    expect(list()).toBeInTheDocument();
+  });
+
   it('shows nothing once 20 tags are picked', () => {
     const picked = Array.from({ length: 20 }, (_, i) => `tag=t${i}`).join('&');
     withUrl(picked);
