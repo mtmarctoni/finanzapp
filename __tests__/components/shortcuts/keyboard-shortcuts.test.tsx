@@ -216,6 +216,23 @@ describe('Cmd+Enter with windows', () => {
   });
 });
 
+describe('Enter held down', () => {
+  const HELD = { key: 'Enter', repeat: true };
+
+  it('presses the button under the cursor only once', () => {
+    renderPage(<button type="button">Editar</button>);
+    expect(press(screen.getByRole('button'), { key: 'Enter' })).toBe(true);
+    // False: the browser does not press what has the cursor now.
+    expect(press(screen.getByRole('button'), HELD)).toBe(false);
+  });
+
+  it('still makes new lines in a long text, but not with Cmd', () => {
+    renderPage(<textarea aria-label="Nota" />);
+    expect(press(note(), HELD)).toBe(true);
+    expect(press(note(), { ...HELD, metaKey: true })).toBe(false);
+  });
+});
+
 it('follows whether the keys or a click brought the focus to a button', () => {
   renderPage(<button type="button">Gasto</button>);
   press(document.body, { key: 'Tab' });
