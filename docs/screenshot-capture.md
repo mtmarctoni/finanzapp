@@ -165,10 +165,12 @@ Details:
   - _Reliability._ Until December 2026 production relied on two free
     OpenRouter models. Both were overloaded at the same time, and captures
     failed.
-  - _Limits._ Groq's free plan allows a little under two images a minute and
-    100 a day. Over the limit it says how many seconds to wait; the app waits
-    and tries again, up to 50 s. After that the reply is "inténtalo en unos
-    minutos" and nothing is saved.
+  - _Limits._ Groq's free plan allows a little under two images a minute.
+    Over the limit it says how many seconds to wait; the app waits and tries
+    again, up to 50 s. After that the reply is "inténtalo en unos minutos" and
+    nothing is saved. It allows about 50 images a day: 100 requests, but only
+    200,000 tokens, and it counts about 4,000 for one image. Once those are
+    used up, room for one more image comes back every half hour.
 
 The in-app receipt form (`/api/ai/parse-receipt`) uses the same reader but is
 a prefill a person checks field by field before saving, so it keeps lighter
@@ -258,6 +260,13 @@ Left as they are for now.
 - Rate limit: 6 captures per minute per user.
 - Time: a read takes 1 to 3 seconds, or up to 50 when it has to wait for
   Groq's limit; `maxDuration` is 60 s.
+- Daily limit: over Groq's limit per day the app does not try again. The reply
+  is a 503 `unavailable` at once, and `message` gives the time, in Madrid, from
+  which there is room for one more image: "Límite diario de capturas alcanzado.
+  Inténtalo a partir de las 17:21 o añádelo a mano. No se ha guardado nada."
+  The time comes from the wait Groq sends; without one it says "más tarde". A
+  wait of 45 s or less is waited out like any other. Ticket photos and test
+  reads use up the same limit.
 
 Every response is JSON with `status` and a Spanish `message` ready to show:
 

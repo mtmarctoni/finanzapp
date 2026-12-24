@@ -57,9 +57,10 @@ Two things were wrong in December 2026:
 ## Constraints
 
 - **Groq's free plan.** The image model takes a little under 2 pictures a
-  minute (7,000 input tokens; one picture costs about 3,650) and 100 a day.
-  The text model has its own limit: 8,000 tokens a minute and 100 requests a
-  day.
+  minute (7,000 input tokens; one picture costs about 3,650) and about 50 a
+  day (200,000 tokens). The text model has its own limits: 8,000 tokens a
+  minute, and 100 requests and 200,000 tokens a day. All of them are for the
+  whole Groq account.
 - **The repository is public.** Real screenshots, card digits, account
   numbers and names never go into code, tests, docs, commits or pull requests.
 - **Production data.** A schema change needs the owner's go-ahead at that
