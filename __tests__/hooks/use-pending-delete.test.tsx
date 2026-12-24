@@ -10,7 +10,7 @@ jest.mock('@/hooks/use-toast', () => ({
 import { UNDO_WINDOW_MS, usePendingDelete } from '@/hooks/use-pending-delete';
 
 interface ToastCall {
-  action: { props: { onClick: () => void } };
+  action: { props: { onClick: () => void; 'data-shortcut'?: string } };
 }
 
 function undoFromToast(call = 0) {
@@ -73,6 +73,17 @@ describe('usePendingDelete', () => {
     expect(onCommitted).toHaveBeenCalledWith(['1']);
     expect(mockDismiss).toHaveBeenCalled();
     expect(result.current.pendingIds.size).toBe(0);
+  });
+
+  it('marks the undo button for the keyboard', () => {
+    const { result } = render();
+
+    act(() => {
+      result.current.schedule(['1'], { title: 'Registro eliminado' });
+    });
+
+    const [toast] = mockToast.mock.calls[0] as unknown as [ToastCall];
+    expect(toast.action.props['data-shortcut']).toBe('undo');
   });
 
   it('undo brings the ids back and never commits', async () => {

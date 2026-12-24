@@ -753,6 +753,82 @@ describe('rows', () => {
   });
 });
 
+describe('Cmd+Z', () => {
+  const undo = jest.fn();
+  const message = (
+    <button type="button" data-shortcut="undo" onClick={() => undo()}>
+      Deshacer
+    </button>
+  );
+
+  beforeEach(() => undo.mockReset());
+
+  it.each([{ metaKey: true }, { ctrlKey: true }])(
+    'presses Deshacer with %p',
+    (modifier) => {
+      renderPage(message);
+      expect(tap('z', modifier)).toBe(false);
+      expect(undo).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each([
+    {},
+    { metaKey: true, shiftKey: true },
+    { metaKey: true, altKey: true },
+    { metaKey: true, repeat: true },
+  ])('does nothing with %p', (init) => {
+    renderPage(message);
+    expect(tap('z', init)).toBe(true);
+    expect(undo).not.toHaveBeenCalled();
+  });
+
+  it('leaves the key to a field, and to a window', () => {
+    const { rerender } = renderPage(
+      <>
+        <input aria-label="Nota" />
+        {message}
+      </>,
+    );
+    note().focus();
+    expect(tap('z', { metaKey: true })).toBe(true);
+    rerender(
+      <>
+        <div role="dialog" data-state="open" />
+        {message}
+        <KeyboardShortcuts />
+      </>,
+    );
+    expect(tap('z', { metaKey: true })).toBe(true);
+    expect(undo).not.toHaveBeenCalled();
+  });
+
+  it('leaves the key to the browser when there is nothing to undo', () => {
+    renderPage(null);
+    expect(tap('z', { metaKey: true })).toBe(true);
+  });
+});
+
+it('presses no button that is not on screen', () => {
+  // While a page loads, React keeps a second copy of it in a hidden box.
+  const hidden = jest.fn();
+  const shown = jest.fn();
+  renderPage(
+    <>
+      <button type="button" data-shortcut="undo" onClick={hidden}>
+        Copia
+      </button>
+      <button type="button" data-shortcut="undo" onClick={shown}>
+        Deshacer
+      </button>
+    </>,
+  );
+  screen.getByText('Copia').checkVisibility = () => false;
+  tap('z', { metaKey: true });
+  expect(hidden).not.toHaveBeenCalled();
+  expect(shown).toHaveBeenCalledTimes(1);
+});
+
 it('survives a key event without a key, as some browser extensions send', () => {
   const onError = jest.fn((event: ErrorEvent) => event.preventDefault());
   window.addEventListener('error', onError);
