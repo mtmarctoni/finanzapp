@@ -6,6 +6,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
+import { useState } from 'react';
 
 import { QuickAddSheet } from '@/components/quick-add/quick-add-sheet';
 import { KeyboardShortcuts } from '@/components/shortcuts/keyboard-shortcuts';
@@ -440,5 +441,50 @@ describe('A missing field', () => {
     click(category('Comida'));
     expect(press('Enter')).toBe(false);
     expect(payment('Tarjeta')).toHaveFocus();
+  });
+});
+
+describe('The window', () => {
+  function Page() {
+    const [open, setOpen] = useState(false);
+    return (
+      <>
+        <button type="button" onClick={() => setOpen(true)}>
+          Abrir
+        </button>
+        <QuickAddSheet open={open} onClose={() => setOpen(false)} />
+      </>
+    );
+  }
+  const openFromPage = async () => {
+    const opener = screen.getByRole('button', { name: 'Abrir' });
+    act(() => opener.focus());
+    fireEvent.click(opener);
+    await screen.findByRole('button', { name: 'Comida' });
+    return opener;
+  };
+
+  it('gives the focus back to the button that opened it', async () => {
+    render(<Page />);
+    const opener = await openFromPage();
+    act(() => que().focus());
+
+    press('Escape');
+    press('Escape');
+    await waitFor(() => expect(opener).toHaveFocus());
+  });
+
+  it('also does so when "Otra" was open the last time', async () => {
+    render(<Page />);
+    await openFromPage();
+    click(category('Otra'));
+    press('Escape');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    const opener = await openFromPage();
+    act(() => que().focus());
+    press('Escape');
+    press('Escape');
+    await waitFor(() => expect(opener).toHaveFocus());
   });
 });

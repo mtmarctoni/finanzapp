@@ -571,8 +571,6 @@ export default function FinanceTable({
             <Button
               variant="secondary"
               onClick={() => setConfirmingBulk(false)}
-              // oxlint-disable-next-line jsx-a11y/no-autofocus -- focus the safe choice in the delete confirmation
-              autoFocus
             >
               Cancelar
             </Button>
