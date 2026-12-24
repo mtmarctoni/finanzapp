@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useSession } from 'next-auth/react';
 import { use, useState } from 'react';
 
+import { OPEN_CHAT_EVENT } from '@/components/ai/chat-events';
 import { KeyboardShortcuts } from '@/components/shortcuts/keyboard-shortcuts';
 import { PageChangeProvider } from '@/components/shortcuts/page-change';
 import { reachedWithKeys } from '@/components/shortcuts/reached-with-keys';
@@ -513,6 +514,28 @@ describe('G and a letter', () => {
     expect(tap('g')).toBe(true);
     tap('r');
     expect(mockPush).not.toHaveBeenCalled();
+  });
+});
+
+describe('A', () => {
+  const opened = jest.fn();
+
+  beforeEach(() => {
+    opened.mockReset();
+    window.addEventListener(OPEN_CHAT_EVENT, opened);
+  });
+  afterEach(() => window.removeEventListener(OPEN_CHAT_EVENT, opened));
+
+  it('opens the Asistente, without the letter in its field', () => {
+    renderPage(null);
+    expect(tap('a')).toBe(false);
+    expect(opened).toHaveBeenCalledTimes(1);
+  });
+
+  it('does nothing while a window is open', () => {
+    renderPage(<div role="dialog" data-state="open" />);
+    expect(tap('a')).toBe(true);
+    expect(opened).not.toHaveBeenCalled();
   });
 });
 
