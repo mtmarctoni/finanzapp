@@ -28,3 +28,22 @@ export function findTarget(name: ShortcutName): HTMLElement | null {
     `[data-shortcut="${name}"]`,
   );
 }
+
+/** Where letters belong to what has the focus. A tick box takes no letters. */
+const TAKES_LETTERS = [
+  'form',
+  'input:not([type="checkbox"])',
+  'textarea',
+  'select',
+  '[contenteditable="true"]',
+  '[role="combobox"]',
+  '[role="listbox"]',
+  '[role="option"]',
+  POPOVER,
+  '[data-shortcuts="off"]',
+].join(',');
+
+/** True when letters belong to where the focus is. */
+export function isTyping(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest(TAKES_LETTERS) !== null;
+}
