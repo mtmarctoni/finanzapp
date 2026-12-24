@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 
 import { type RecurringFormData } from '@/components/recurring/types';
+import { moveWithArrows } from '@/components/shortcuts/move-with-arrows';
 import { TagInput } from '@/components/tag-input';
 import { Button } from '@/components/ui/button';
 import { Combobox } from '@/components/ui/combobox';
@@ -127,6 +128,8 @@ export function RecordForm({
     else if (!formData.tipo) categoryRef.current?.focus();
   };
 
+  const typeStop = formData.accion || transactionOptions[0];
+
   return (
     <form
       className="space-y-5"
@@ -143,6 +146,8 @@ export function RecordForm({
       <div
         role="radiogroup"
         aria-label="Tipo de transacción"
+        tabIndex={-1}
+        onKeyDown={(event) => moveWithArrows(event, { pick: true })}
         className="grid grid-cols-3 gap-1 rounded-[14px] bg-surface-2 p-1"
       >
         {transactionOptions.map((option) => {
@@ -153,9 +158,10 @@ export function RecordForm({
               type="button"
               role="radio"
               aria-checked={active}
+              tabIndex={option === typeStop ? 0 : -1}
               onClick={() => onChange({ ...formData, accion: option })}
               className={cn(
-                'h-10 rounded-[10px] text-[13px] font-semibold transition-colors',
+                'h-10 rounded-[10px] text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
                 active
                   ? 'bg-surface-4 text-foreground shadow-sm'
                   : 'text-subtle hover:text-foreground',

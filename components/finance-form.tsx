@@ -16,6 +16,7 @@ import {
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useForm, useWatch, type Resolver } from 'react-hook-form';
 import { z } from 'zod';
 
@@ -26,6 +27,8 @@ import {
   localFields,
   savedInstant,
 } from '@/components/entry-date';
+import { isTouchScreen } from '@/components/shortcuts/first-field';
+import { moveWithArrows } from '@/components/shortcuts/move-with-arrows';
 import { TagInput } from '@/components/tag-input';
 import { Button } from '@/components/ui/button';
 import { Combobox } from '@/components/ui/combobox';
@@ -338,12 +341,16 @@ export function FinanceForm({
   const datoValor = useWatch({ control: form.control, name: 'dato_valor' });
   const datoUnidad = useWatch({ control: form.control, name: 'dato_unidad' });
 
+  const addDatoRef = useRef<HTMLButtonElement>(null);
   const showDato = () => setDatoShownBy('user');
   const hideDato = () => {
     form.setValue('dato_valor', '');
     form.setValue('dato_unidad', '');
     form.clearErrors(['dato_valor', 'dato_unidad']);
-    setDatoShownBy(null);
+    // The pressed button goes away. `flushSync` puts "Añadir dato" back on the
+    // page, so that it can take the cursor.
+    flushSync(() => setDatoShownBy(null));
+    addDatoRef.current?.focus();
   };
 
   async function onSubmit(values: z.infer<typeof formSchema>) {
@@ -525,39 +532,50 @@ export function FinanceForm({
           <FormField
             control={form.control}
             name="accion"
-            render={({ field }) => (
-              <FormItem className="mx-auto mt-6 max-w-md space-y-0">
-                <div
-                  role="radiogroup"
-                  aria-label="Acción"
-                  className="grid h-11 grid-cols-3 rounded-[14px] bg-surface-2 p-[3px]"
-                >
-                  {ACCIONES.map(({ value, icon: Icon }) => (
-                    <button
-                      key={value}
-                      type="button"
-                      role="radio"
-                      aria-checked={field.value === value}
-                      onClick={() => field.onChange(value)}
-                      className={cn(
-                        'flex items-center justify-center gap-1.5 rounded-[11px] text-[14px] font-semibold tracking-[-0.01em] transition-colors',
-                        field.value === value
-                          ? 'bg-foreground text-background'
-                          : 'text-subtle hover:text-foreground',
-                      )}
-                    >
-                      <Icon className="h-4 w-4" strokeWidth={2.2} />
-                      {value}
-                    </button>
-                  ))}
-                </div>
-                <FormMessage className="mt-2 text-center text-[13px] text-negative" />
-              </FormItem>
-            )}
+            render={({ field }) => {
+              const chosen = ACCIONES.findIndex((a) => a.value === field.value);
+              const tabStop = Math.max(chosen, 0);
+              return (
+                <FormItem className="mx-auto mt-6 max-w-md space-y-0">
+                  <div
+                    role="radiogroup"
+                    aria-label="Acción"
+                    tabIndex={-1}
+                    onKeyDown={(event) => moveWithArrows(event, { pick: true })}
+                    className="grid h-11 grid-cols-3 rounded-[14px] bg-surface-2 p-[3px]"
+                  >
+                    {ACCIONES.map(({ value, icon: Icon }, index) => (
+                      <button
+                        key={value}
+                        ref={index === tabStop ? field.ref : undefined}
+                        type="button"
+                        role="radio"
+                        aria-checked={index === chosen}
+                        tabIndex={index === tabStop ? 0 : -1}
+                        onClick={() => field.onChange(value)}
+                        className={cn(
+                          'flex items-center justify-center gap-1.5 rounded-[11px] text-[14px] font-semibold tracking-[-0.01em] transition-colors',
+                          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+                          index === chosen
+                            ? 'bg-foreground text-background'
+                            : 'text-subtle hover:text-foreground',
+                        )}
+                      >
+                        <Icon className="h-4 w-4" strokeWidth={2.2} />
+                        {value}
+                      </button>
+                    ))}
+                  </div>
+                  <FormMessage className="mt-2 text-center text-[13px] text-negative" />
+                </FormItem>
+              );
+            }}
           />
         </section>
 
         {/* Details */}
+        {/* The code follows the order on a computer, which is also the order
+            of Tab. A phone shows Fecha and Hora before Quién. */}
         <section className="grid grid-cols-2 gap-x-3 gap-y-4 rounded-[20px] border border-hairline bg-surface p-4 md:gap-x-4 md:gap-y-5 md:p-6">
           <FormField
             control={form.control}
@@ -634,9 +652,35 @@ export function FinanceForm({
 
           <FormField
             control={form.control}
+            name="quien"
+            render={({ field }) => (
+              <FormItem
+                className={cn(
+                  FIELD,
+                  'order-2 col-span-2 md:order-4 md:col-span-1',
+                )}
+              >
+                <FormLabel className={LABEL}>Quién</FormLabel>
+                <FormControl>
+                  <Combobox
+                    ref={field.ref}
+                    options={quienOptions}
+                    value={field.value}
+                    onChange={field.onChange}
+                    placeholder="Seleccionar quién pagó..."
+                    loading={optionsLoading}
+                  />
+                </FormControl>
+                <FormMessage className={MESSAGE} />
+              </FormItem>
+            )}
+          />
+
+          <FormField
+            control={form.control}
             name="fecha"
             render={({ field }) => (
-              <FormItem className={cn(FIELD, 'col-span-1 md:order-5')}>
+              <FormItem className={cn(FIELD, 'order-1 col-span-1 md:order-5')}>
                 <FormLabel className={LABEL}>Fecha</FormLabel>
                 <FormControl>
                   <Input type="date" {...field} className={INPUT} />
@@ -651,7 +695,7 @@ export function FinanceForm({
             control={form.control}
             name="hora"
             render={({ field }) => (
-              <FormItem className={cn(FIELD, 'col-span-1 md:order-6')}>
+              <FormItem className={cn(FIELD, 'order-1 col-span-1 md:order-6')}>
                 <FormLabel className={LABEL}>Hora</FormLabel>
                 <FormControl>
                   <Input
@@ -684,33 +728,13 @@ export function FinanceForm({
 
           <FormField
             control={form.control}
-            name="quien"
-            render={({ field }) => (
-              <FormItem
-                className={cn(FIELD, 'col-span-2 md:order-4 md:col-span-1')}
-              >
-                <FormLabel className={LABEL}>Quién</FormLabel>
-                <FormControl>
-                  <Combobox
-                    ref={field.ref}
-                    options={quienOptions}
-                    value={field.value}
-                    onChange={field.onChange}
-                    placeholder="Seleccionar quién pagó..."
-                    loading={optionsLoading}
-                  />
-                </FormControl>
-                <FormMessage className={MESSAGE} />
-              </FormItem>
-            )}
-          />
-
-          <FormField
-            control={form.control}
             name="detalle1"
             render={({ field }) => (
               <FormItem
-                className={cn(FIELD, 'col-span-2 md:order-7 md:col-span-1')}
+                className={cn(
+                  FIELD,
+                  'order-3 col-span-2 md:order-7 md:col-span-1',
+                )}
               >
                 <FormLabel className={LABEL}>Nota</FormLabel>
                 <FormControl>
@@ -732,7 +756,10 @@ export function FinanceForm({
             name="detalle2"
             render={({ field }) => (
               <FormItem
-                className={cn(FIELD, 'col-span-2 md:order-8 md:col-span-1')}
+                className={cn(
+                  FIELD,
+                  'order-3 col-span-2 md:order-8 md:col-span-1',
+                )}
               >
                 <FormLabel className={LABEL}>Comercio</FormLabel>
                 <FormControl>
@@ -755,7 +782,7 @@ export function FinanceForm({
             control={form.control}
             name="tags"
             render={({ field }) => (
-              <FormItem className={cn(FIELD, 'col-span-2 md:order-9')}>
+              <FormItem className={cn(FIELD, 'order-3 col-span-2 md:order-9')}>
                 <FormLabel className={LABEL}>Etiquetas</FormLabel>
                 <FormControl>
                   <TagInput
@@ -768,7 +795,7 @@ export function FinanceForm({
             )}
           />
 
-          <div className="col-span-2 md:order-10">
+          <div className="order-3 col-span-2 md:order-10">
             {datoShownBy ? (
               <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-x-3 gap-y-1.5">
                 <FormField
@@ -789,6 +816,8 @@ export function FinanceForm({
                       <FormControl>
                         <Input
                           {...field}
+                          // oxlint-disable-next-line jsx-a11y/no-autofocus -- the field appears after pressing add
+                          autoFocus={datoShownBy === 'user' && !isTouchScreen()}
                           type="text"
                           inputMode="decimal"
                           autoComplete="off"
@@ -842,6 +871,7 @@ export function FinanceForm({
               </div>
             ) : (
               <button
+                ref={addDatoRef}
                 type="button"
                 onClick={showDato}
                 className="-mx-1 inline-flex h-9 items-center gap-1.5 rounded-lg px-1 text-[13px] font-medium text-subtle transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"

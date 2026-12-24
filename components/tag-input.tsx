@@ -1,8 +1,9 @@
 'use client';
 
 import { X } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 
+import { isTouchScreen } from '@/components/shortcuts/first-field';
 import { normalizeTags, tagKey } from '@/lib/entries/tags';
 import { cn } from '@/lib/utils';
 
@@ -23,6 +24,7 @@ const MAX_SUGGESTIONS = 6;
  */
 export function TagInput({ value, onChange, suggestions, id }: TagInputProps) {
   const errorId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
 
@@ -39,9 +41,15 @@ export function TagInput({ value, onChange, suggestions, id }: TagInputProps) {
     }
   };
 
+  /** For a button that goes away when it is pressed. */
+  const focusInput = () => {
+    if (!isTouchScreen()) inputRef.current?.focus();
+  };
+
   const remove = (tag: string) => {
     onChange(value.filter((current) => current !== tag));
     setError(null);
+    focusInput();
   };
 
   const handleChange = (text: string) => {
@@ -84,6 +92,7 @@ export function TagInput({ value, onChange, suggestions, id }: TagInputProps) {
           </span>
         ))}
         <input
+          ref={inputRef}
           id={id}
           value={draft}
           onChange={(e) => handleChange(e.target.value)}
@@ -111,10 +120,13 @@ export function TagInput({ value, onChange, suggestions, id }: TagInputProps) {
             <button
               key={tag}
               type="button"
+              // Tab adds the typed text, and then this button is gone.
+              tabIndex={-1}
               // Keep focus in the input so its blur does not add the draft.
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => {
                 if (add([tag])) setDraft('');
+                focusInput();
               }}
               className={cn(
                 'h-7 rounded-full border border-hairline px-2.5 text-[13px] text-subtle transition-colors',

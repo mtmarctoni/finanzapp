@@ -98,6 +98,59 @@ describe('TagInput', () => {
     expect(chips()).toEqual(['Viaje']);
   });
 
+  describe('the cursor', () => {
+    afterEach(() => {
+      Reflect.deleteProperty(window, 'matchMedia');
+    });
+
+    function stubTouchScreen() {
+      window.matchMedia = jest.fn((query: string) => ({
+        matches: query === '(pointer: coarse)',
+      })) as unknown as typeof window.matchMedia;
+    }
+
+    function removeCasa() {
+      const button = screen.getByRole('button', {
+        name: 'Quitar etiqueta Casa',
+      });
+      button.focus();
+      fireEvent.click(button);
+    }
+
+    function pressSuggestion() {
+      fireEvent.change(input(), { target: { value: 'vi' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Viaje' }));
+    }
+
+    it('goes to the text box after a tag is removed', () => {
+      render(<Harness initial={['Casa']} />);
+      removeCasa();
+      expect(input()).toHaveFocus();
+    });
+
+    it('goes to the text box after a suggested tag is pressed', () => {
+      render(<Harness suggestions={['Viaje']} />);
+      pressSuggestion();
+      expect(chips()).toEqual(['Viaje']);
+      expect(input()).toHaveFocus();
+    });
+
+    it('stays out of the text box on a touch screen', () => {
+      stubTouchScreen();
+      render(<Harness initial={['Casa']} suggestions={['Viaje']} />);
+      removeCasa();
+      expect(input()).not.toHaveFocus();
+      pressSuggestion();
+      expect(input()).not.toHaveFocus();
+    });
+
+    it('skips the suggested tags with Tab', () => {
+      render(<Harness suggestions={['Viaje']} />);
+      fireEvent.change(input(), { target: { value: 'vi' } });
+      expect(screen.getByRole('button', { name: 'Viaje' }).tabIndex).toBe(-1);
+    });
+  });
+
   it('keeps the tags and shows the reason when a tag is too long', () => {
     const onChange = jest.fn();
     render(<Harness initial={['Casa']} onChange={onChange} />);

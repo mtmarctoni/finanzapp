@@ -292,3 +292,53 @@ describe('RecordForm with a missing field', () => {
     expect(button).toHaveFocus();
   });
 });
+
+describe('RecordForm type', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    setOptions([]);
+  });
+
+  const stops = () =>
+    screen.getAllByRole('radio').map((radio) => radio.tabIndex);
+
+  it('moves to the next type with an arrow', async () => {
+    const onChange = jest.fn();
+    render(<RecordForm {...props} onChange={onChange} />);
+    await waitFor(() =>
+      expect(screen.getByTestId('combobox-loading')).toHaveTextContent('false'),
+    );
+
+    const gasto = screen.getByRole('radio', { name: 'Gasto' });
+    gasto.focus();
+    fireEvent.keyDown(gasto, { key: 'ArrowRight' });
+
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith({
+      ...INITIAL_RECURRING_FORM,
+      accion: 'Ingreso',
+    });
+    expect(screen.getByRole('radio', { name: 'Ingreso' })).toHaveFocus();
+  });
+
+  it('is one Tab stop: the chosen type, or the first one', async () => {
+    const { rerender } = render(
+      <RecordForm
+        {...props}
+        formData={{ ...INITIAL_RECURRING_FORM, accion: 'Inversión' }}
+      />,
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId('combobox-loading')).toHaveTextContent('false'),
+    );
+    expect(stops()).toEqual([-1, -1, 0]);
+
+    rerender(
+      <RecordForm
+        {...props}
+        formData={{ ...INITIAL_RECURRING_FORM, accion: '' }}
+      />,
+    );
+    expect(stops()).toEqual([0, -1, -1]);
+  });
+});
