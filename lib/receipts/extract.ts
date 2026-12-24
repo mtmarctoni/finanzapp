@@ -394,6 +394,10 @@ export async function readPaymentImage(
             ],
           },
         ],
+        // Copying facts wants the likeliest answer. Left unset, Groq varies
+        // it: one screenshot gave another shop, or another day, when read
+        // again.
+        temperature: 0,
         maxOutputTokens: MAX_ANSWER_TOKENS,
         maxRetries: MAX_RETRIES,
       });

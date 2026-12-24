@@ -346,6 +346,13 @@ describe('readPaymentImage', () => {
     expect(options.maxOutputTokens).toBeLessThanOrEqual(333);
   });
 
+  it('asks for the likeliest answer, so one picture reads the same twice', async () => {
+    await readPaymentImage(IMAGE, { endpoint: 'test' });
+
+    const [options] = generateMock.mock.calls[0];
+    expect(options.temperature).toBe(0);
+  });
+
   it('works out a missing year from the day the capture arrives', async () => {
     generateMock.mockResolvedValue({
       object: { ...BASE, fecha: '2025-11-29', anio_visible: false },
