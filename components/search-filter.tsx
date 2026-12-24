@@ -205,6 +205,11 @@ export function SearchFilter({
   // closed on blur, Escape, submit and after a pick.
   const [suggestOpen, setSuggestOpen] = useState(false);
   const [highlight, setHighlight] = useState(-1);
+  // The search just sent; the address has it only once the next page arrives.
+  const [sentSearch, setSentSearch] = useState<string | null>(null);
+  const searchApplied =
+    filters.search === (searchParams.get('search') ?? '') ||
+    filters.search === sentSearch;
   const listboxId = useId();
   const suggestions = suggestOpen
     ? suggestTags(filters.search, tagOptions, selectedTags)
@@ -214,6 +219,7 @@ export function SearchFilter({
 
   const apply = (next: Filters) => {
     setFilters(next);
+    setSentSearch(next.search);
     const { search, accion, fromDate, toDate } = next;
     if (onSearch) {
       onSearch({ search, accion, from: fromDate, to: toDate });
@@ -275,6 +281,7 @@ export function SearchFilter({
     const search = dropTypedWord(filters.search);
     closeSuggestions();
     setFilters((prev) => ({ ...prev, search }));
+    setSentSearch(search);
     pushTags([...selectedTags, tag], tagMatch, search);
   };
 
@@ -291,9 +298,11 @@ export function SearchFilter({
     } else if (
       e.key === 'ArrowDown' &&
       !suggestOpen &&
+      !searchApplied &&
       suggestTags(filters.search, tagOptions, selectedTags).length > 0
     ) {
-      // Closed after Escape or a blur: ArrowDown opens it again.
+      // Closed after Escape or a blur: ArrowDown opens it again. After a
+      // search it is left alone, so that it can go to the first row.
       e.preventDefault();
       setSuggestOpen(true);
       setHighlight(0);
@@ -402,6 +411,7 @@ export function SearchFilter({
               type="search"
               role="combobox"
               enterKeyHint="search"
+              data-shortcut="search"
               aria-label="Buscar registros"
               aria-autocomplete="list"
               aria-expanded={suggestions.length > 0}
@@ -412,6 +422,7 @@ export function SearchFilter({
               value={filters.search}
               onChange={(e) => {
                 setFilters((prev) => ({ ...prev, search: e.target.value }));
+                setSentSearch(null);
                 setSuggestOpen(true);
                 setHighlight(-1);
               }}

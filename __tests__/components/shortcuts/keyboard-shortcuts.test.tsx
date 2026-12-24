@@ -751,6 +751,81 @@ describe('rows', () => {
     expect(onEdit).not.toHaveBeenCalled();
     expect(mockPush.mock.calls).toEqual([['/recurring']]);
   });
+
+  describe('from the search field', () => {
+    const search = (
+      props: React.InputHTMLAttributes<HTMLInputElement> = {},
+    ) => (
+      <form role="search">
+        <input
+          type="search"
+          aria-label="Buscar"
+          data-shortcut="search"
+          defaultValue="cena"
+          {...props}
+        />
+      </form>
+    );
+    const field = () => screen.getByLabelText<HTMLInputElement>('Buscar');
+
+    it('goes with ↓ to the first row, not to the remembered one', () => {
+      renderPage(
+        <>
+          {search()}
+          <Rows names={['A', 'B']} />
+        </>,
+      );
+      tap('ArrowDown');
+      tap('ArrowDown');
+      field().focus();
+      expect(tap('ArrowDown')).toBe(false);
+      expect(row('A')).toHaveFocus();
+    });
+
+    it('leaves ↓ to the field when the field used it', () => {
+      renderPage(
+        <>
+          {search({ onKeyDown: (event) => event.preventDefault() })}
+          <Rows names={['A']} />
+        </>,
+      );
+      field().focus();
+      tap('ArrowDown');
+      expect(field()).toHaveFocus();
+    });
+
+    it.each([
+      ['another field', { key: 'ArrowDown' }, 'Nota'],
+      ['↑', { key: 'ArrowUp' }, 'Buscar'],
+      ['⇧↓', { key: 'ArrowDown', shiftKey: true }, 'Buscar'],
+    ])('does not leave the field for %s', (_, init, label) => {
+      renderPage(
+        <>
+          {search()}
+          <input aria-label="Nota" />
+          <Rows names={['A']} />
+        </>,
+      );
+      screen.getByLabelText(label).focus();
+      expect(tap(init.key, init)).toBe(true);
+      expect(screen.getByLabelText(label)).toHaveFocus();
+    });
+
+    it.each([{ key: 'b' }, { key: 'B' }, { key: '/', shiftKey: true }])(
+      'goes to the field with %p and selects its text',
+      ({ key, ...init }) => {
+        renderPage(search());
+        expect(tap(key, init)).toBe(false);
+        expect(field()).toHaveFocus();
+        expect([field().selectionStart, field().selectionEnd]).toEqual([0, 4]);
+      },
+    );
+
+    it('does nothing with B on a page without a search field', () => {
+      renderPage(<Rows names={['A']} />);
+      expect(tap('b')).toBe(true);
+    });
+  });
 });
 
 describe('Cmd+Z', () => {
@@ -806,6 +881,55 @@ describe('Cmd+Z', () => {
   it('leaves the key to the browser when there is nothing to undo', () => {
     renderPage(null);
     expect(tap('z', { metaKey: true })).toBe(true);
+  });
+});
+
+describe('pages', () => {
+  const previous = jest.fn();
+  const next = jest.fn();
+  const pages = (
+    <nav aria-label="Paginación">
+      <button type="button" data-shortcut="page-prev" onClick={previous}>
+        Anterior
+      </button>
+      <button type="button" data-shortcut="page-next" onClick={next}>
+        Siguiente
+      </button>
+    </nav>
+  );
+
+  beforeEach(() => {
+    previous.mockReset();
+    next.mockReset();
+  });
+
+  it('changes the page with Shift and an arrow, not with the arrow alone', () => {
+    renderPage(pages);
+    expect(tap('ArrowRight')).toBe(true);
+    expect(next).not.toHaveBeenCalled();
+    expect(tap('ArrowRight', { shiftKey: true })).toBe(false);
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(tap('ArrowLeft', { shiftKey: true })).toBe(false);
+    expect(previous).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts a page key that is held down once', () => {
+    renderPage(pages);
+    tap('ArrowRight', { shiftKey: true });
+    tap('ArrowRight', { shiftKey: true, repeat: true });
+    expect(next).toHaveBeenCalledTimes(1);
+  });
+
+  it('selects text in a field, as always', () => {
+    renderPage(
+      <>
+        <input aria-label="Nota" />
+        {pages}
+      </>,
+    );
+    note().focus();
+    expect(tap('ArrowRight', { shiftKey: true })).toBe(true);
+    expect(next).not.toHaveBeenCalled();
   });
 });
 

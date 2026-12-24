@@ -174,6 +174,15 @@ describe('moveRow', () => {
     expect(button('A')).toHaveFocus();
   });
 
+  it('goes to the first row when asked, not to the remembered one', () => {
+    render(<List names={['A', 'B', 'C']} />);
+    key('ArrowDown');
+    key('ArrowDown');
+    button('B').blur();
+    expect(moveRow(1, true)).toBe(true);
+    expect(button('A')).toHaveFocus();
+  });
+
   it('skips a row that is being saved', () => {
     const { rerender } = render(<List names={['A', 'B', 'C']} />);
     key('ArrowDown');

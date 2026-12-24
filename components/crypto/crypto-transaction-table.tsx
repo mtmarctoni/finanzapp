@@ -631,6 +631,7 @@ export default function CryptoTransactionTable({
               href={createPageUrl(currentPage - 1)}
               disabled={currentPage <= 1}
               label="Página anterior"
+              shortcut="page-prev"
             >
               <ChevronLeft className="h-4 w-4" />
             </PageLink>
@@ -641,6 +642,7 @@ export default function CryptoTransactionTable({
               href={createPageUrl(currentPage + 1)}
               disabled={currentPage >= totalPages}
               label="Página siguiente"
+              shortcut="page-next"
             >
               <ChevronRight className="h-4 w-4" />
             </PageLink>
@@ -672,11 +674,13 @@ function PageLink({
   href,
   disabled,
   label,
+  shortcut,
   children,
 }: {
   href: string;
   disabled: boolean;
   label: string;
+  shortcut: 'page-prev' | 'page-next';
   children: React.ReactNode;
 }) {
   const className =
@@ -690,7 +694,12 @@ function PageLink({
     );
   }
   return (
-    <GoLink href={href} className={className} aria-label={label}>
+    <GoLink
+      href={href}
+      className={className}
+      aria-label={label}
+      data-shortcut={shortcut}
+    >
       {children}
     </GoLink>
   );

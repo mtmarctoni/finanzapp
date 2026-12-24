@@ -62,6 +62,16 @@ describe('SearchFilter', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('marks only the search field for the keyboard', () => {
+    render(<SearchFilter />);
+
+    expect(screen.getByPlaceholderText(PLACEHOLDER)).toHaveAttribute(
+      'data-shortcut',
+      'search',
+    );
+    expect(document.querySelectorAll('[data-shortcut]')).toHaveLength(1);
+  });
+
   it('initializes with search params values', () => {
     withParams({ search: 'test search', accion: 'Ingreso' });
 

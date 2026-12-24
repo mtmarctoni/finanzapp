@@ -323,4 +323,28 @@ describe('CryptoTransactionTable', () => {
     fireEvent.click(phoneRow);
     expectActionMarks(screen.getByRole('dialog'));
   });
+
+  it.each([
+    { current: '1', link: 'Página siguiente', mark: 'page-next' },
+    { current: '2', link: 'Página anterior', mark: 'page-prev' },
+  ])(
+    'marks only the page link that works on page $current',
+    async ({ current, link, mark }) => {
+      mockGet.mockResolvedValue({
+        ...page(['one'], Number(current)),
+        totalPages: 2,
+      });
+      const { container } = render(
+        <CryptoTransactionTable searchParams={{ page: current }} />,
+      );
+
+      expect(await screen.findByRole('link', { name: link })).toHaveAttribute(
+        'data-shortcut',
+        mark,
+      );
+      expect(
+        container.querySelectorAll('[data-shortcut^="page-"]').length,
+      ).toBe(1);
+    },
+  );
 });

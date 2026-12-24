@@ -63,6 +63,15 @@ beforeEach(() => {
 });
 
 describe('recurring records search', () => {
+  it('marks the search field for the keyboard', () => {
+    render(<RecurringRecords />);
+
+    expect(screen.getByLabelText('Buscar recurrentes')).toHaveAttribute(
+      'data-shortcut',
+      'search',
+    );
+  });
+
   it('ignores accents and case', () => {
     render(<RecurringRecords />);
     searchFor('cafe');
