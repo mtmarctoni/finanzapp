@@ -5,7 +5,7 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
-import type { ReactElement } from 'react';
+import type { ReactElement, Ref } from 'react';
 
 import { FinanceForm } from '@/components/finance-form';
 import { createEntry, updateEntry } from '@/lib/actions';
@@ -31,14 +31,20 @@ jest.mock('@/components/ui/combobox', () => ({
     onChange,
     placeholder,
     preferTyped,
+    ref,
+    'aria-invalid': ariaInvalid,
   }: {
     value: string;
     onChange: (value: string) => void;
     placeholder?: string;
     preferTyped?: boolean;
+    ref?: Ref<HTMLInputElement>;
+    'aria-invalid'?: boolean;
   }) => (
     <input
+      ref={ref}
       aria-label={placeholder}
+      aria-invalid={ariaInvalid}
       data-prefer-typed={preferTyped}
       value={value}
       onChange={(e) => onChange(e.target.value)}
@@ -195,6 +201,65 @@ describe('FinanceForm lists', () => {
         (name) => screen.getByLabelText(name).dataset.preferTyped === 'true',
       ),
     ).toEqual(['Seleccionar qué...', 'Seleccionar comercio...']);
+  });
+});
+
+describe('FinanceForm missing field', () => {
+  it.each([
+    'Seleccionar qué...',
+    'Seleccionar categoría...',
+    'Seleccionar plataforma...',
+    'Seleccionar quién pagó...',
+  ])(
+    'moves the cursor to the first field that is missing: %s',
+    async (name) => {
+      await renderForm(<FinanceForm />);
+      fillNewEntry();
+      choose(name, '');
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+      await waitFor(() => expect(screen.getByLabelText(name)).toHaveFocus());
+      expect(createMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it('moves the cursor there in a form filled by the AI too', async () => {
+    await renderForm(
+      <FinanceForm
+        parsedData={{
+          cantidad: 12,
+          accion: 'Gasto',
+          que: 'Mercadona',
+          plataforma_pago: 'BBVA',
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    await waitFor(() =>
+      expect(screen.getByLabelText('Seleccionar categoría...')).toHaveFocus(),
+    );
+  });
+
+  it('moves the cursor to the unit when a value has none', async () => {
+    await renderForm(
+      <FinanceForm entry={entry({ dato_valor: '172', dato_unidad: 'km' })} />,
+    );
+    choose('Unidad', '');
+    fireEvent.click(screen.getByRole('button', { name: 'Actualizar' }));
+    await waitFor(() => expect(unitInput()).toHaveFocus());
+    expect(unitInput()).toBeInvalid();
+
+    // Without a value no unit is missing.
+    fireEvent.change(valueInput(), { target: { value: '' } });
+    await waitFor(() => expect(unitInput()).toBeValid());
+  });
+
+  it('moves the cursor to a merchant that is too long', async () => {
+    await renderForm(<FinanceForm entry={entry()} />);
+    choose('Seleccionar comercio...', 'm'.repeat(256));
+    fireEvent.click(screen.getByRole('button', { name: 'Actualizar' }));
+    await waitFor(() =>
+      expect(screen.getByLabelText('Seleccionar comercio...')).toHaveFocus(),
+    );
   });
 });
 

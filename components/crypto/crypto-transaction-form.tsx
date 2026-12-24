@@ -345,6 +345,7 @@ export function CryptoTransactionForm({
                 </FormLabel>
                 <FormControl>
                   <Combobox
+                    ref={field.ref}
                     options={cryptoSymbols}
                     value={field.value}
                     onChange={field.onChange}
@@ -472,6 +473,7 @@ export function CryptoTransactionForm({
                     </FormLabel>
                     <FormControl>
                       <Combobox
+                        ref={field.ref}
                         options={cryptoSymbols}
                         value={field.value ?? ''}
                         onChange={field.onChange}
@@ -524,6 +526,7 @@ export function CryptoTransactionForm({
                     </FormLabel>
                     <FormControl>
                       <Combobox
+                        ref={field.ref}
                         options={wallets}
                         value={field.value ?? ''}
                         onChange={field.onChange}
@@ -545,6 +548,7 @@ export function CryptoTransactionForm({
                     </FormLabel>
                     <FormControl>
                       <Combobox
+                        ref={field.ref}
                         options={wallets}
                         value={field.value ?? ''}
                         onChange={field.onChange}
@@ -587,6 +591,7 @@ export function CryptoTransactionForm({
                 </FormLabel>
                 <FormControl>
                   <Combobox
+                    ref={field.ref}
                     options={cryptoSymbols}
                     value={field.value ?? ''}
                     onChange={field.onChange}

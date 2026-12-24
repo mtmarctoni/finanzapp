@@ -45,6 +45,7 @@ interface ComboboxProps {
   preferTyped?: boolean;
   loading?: boolean;
   id?: string;
+  ref?: React.Ref<HTMLButtonElement>;
   'aria-invalid'?: boolean;
   'aria-describedby'?: string;
 }
@@ -58,6 +59,7 @@ export function Combobox({
   preferTyped = false,
   loading = false,
   id,
+  ref,
   'aria-invalid': ariaInvalid,
   'aria-describedby': ariaDescribedBy,
 }: ComboboxProps) {
@@ -120,6 +122,7 @@ export function Combobox({
     <Popover open={open} onOpenChange={changeOpen}>
       <PopoverTrigger asChild>
         <button
+          ref={ref}
           type="button"
           id={id}
           // Safari skips plain buttons with Tab.
@@ -143,6 +146,10 @@ export function Combobox({
         className="w-[var(--radix-popover-trigger-width)] min-w-[220px] overflow-hidden p-0"
         align="start"
         collisionPadding={16}
+        onCloseAutoFocus={(event) => {
+          const focused = document.activeElement;
+          if (focused && focused !== document.body) event.preventDefault();
+        }}
         onOpenAutoFocus={(event) => {
           // Radix would select the text, and the next letter would replace it.
           event.preventDefault();

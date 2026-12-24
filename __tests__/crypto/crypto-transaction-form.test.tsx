@@ -57,6 +57,18 @@ describe('CryptoTransactionForm', () => {
     });
   });
 
+  it('moves the cursor to a missing coin', async () => {
+    render(<CryptoTransactionForm />);
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('Criptomoneda')).toHaveFocus(),
+    );
+    expect(
+      screen.getByText('El símbolo de la cripto es requerido'),
+    ).toBeInTheDocument();
+  });
+
   describe('the save button on its own page', () => {
     const update = jest.mocked(updateCryptoTransaction);
     const transaction = {
