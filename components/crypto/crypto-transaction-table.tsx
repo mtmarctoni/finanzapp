@@ -500,8 +500,9 @@ export default function CryptoTransactionTable({
                   return (
                     <tr
                       key={transaction.id}
+                      data-shortcut-row
                       data-state={selected ? 'selected' : undefined}
-                      className="group border-t border-hairline first:border-t-0 transition-colors hover:bg-surface-2/50 data-[state=selected]:bg-surface-2"
+                      className="group border-t border-hairline first:border-t-0 transition-colors hover:bg-surface-2/50 has-[:focus-visible]:bg-surface-2 data-[state=selected]:bg-surface-2"
                     >
                       <td className="py-2.5 pl-4">
                         <Checkbox

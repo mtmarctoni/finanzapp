@@ -84,6 +84,7 @@ beforeEach(() => {
   save.mockReset();
   mockOpenQuickAdd.mockReset();
   mockPush.mockReset();
+  Element.prototype.scrollIntoView = jest.fn();
   useSessionMock.mockReturnValue({ data: { user: { id: 'u-1' } } });
 });
 
@@ -536,6 +537,71 @@ describe('A', () => {
     renderPage(<div role="dialog" data-state="open" />);
     expect(tap('a')).toBe(true);
     expect(opened).not.toHaveBeenCalled();
+  });
+});
+
+describe('rows', () => {
+  let address = 0;
+
+  function Rows({ names }: { names: string[] }) {
+    return (
+      <ul>
+        {names.map((name) => (
+          <li key={name} data-shortcut-row>
+            <button type="button">{name}</button>
+          </li>
+        ))}
+      </ul>
+    );
+  }
+
+  const row = (name: string) => screen.getByRole('button', { name });
+
+  beforeEach(() => {
+    // The place of a row belongs to an address: a new one for each test.
+    address += 1;
+    window.history.pushState(null, '', `/teclas-${address}`);
+    fireEvent.pointerDown(document.body);
+  });
+
+  it('moves with the arrows, also while one is held down', () => {
+    renderPage(<Rows names={['A', 'B', 'C']} />);
+    expect(tap('ArrowDown')).toBe(false);
+    expect(row('A')).toHaveFocus();
+    tap('ArrowDown', { repeat: true });
+    tap('ArrowDown', { repeat: true });
+    expect(row('C')).toHaveFocus();
+    tap('ArrowUp');
+    expect(row('B')).toHaveFocus();
+  });
+
+  it('leaves the arrow to the page where there is no next row', () => {
+    renderPage(<Rows names={['A']} />);
+    tap('ArrowDown');
+    expect(tap('ArrowDown')).toBe(true);
+    expect(tap('ArrowUp')).toBe(true);
+  });
+
+  it.each([
+    { shiftKey: true },
+    { metaKey: true },
+    { ctrlKey: true },
+    { altKey: true },
+  ])('leaves an arrow with %p alone', (init) => {
+    renderPage(<Rows names={['A']} />);
+    expect(tap('ArrowDown', init)).toBe(true);
+    expect(document.body).toHaveFocus();
+  });
+
+  it('does not move while a window is open', () => {
+    renderPage(
+      <>
+        <Rows names={['A']} />
+        <div role="dialog" data-state="open" />
+      </>,
+    );
+    expect(tap('ArrowDown')).toBe(true);
+    expect(document.body).toHaveFocus();
   });
 });
 

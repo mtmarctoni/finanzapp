@@ -22,10 +22,13 @@ interface RecordsListProps {
 function RecordRow({
   record,
   isSelected,
+  selectOnFocus,
   onSelect,
 }: {
   record: RecurringRecord;
   isSelected: boolean;
+  /** The detail panel beside the list follows the arrow keys. */
+  selectOnFocus: boolean;
   onSelect: () => void;
 }) {
   const subtitle = [
@@ -42,10 +45,11 @@ function RecordRow({
     <button
       type="button"
       onClick={onSelect}
+      onFocus={selectOnFocus ? onSelect : undefined}
       aria-pressed={isSelected}
       aria-label={`Ver ${record.name}`}
       className={cn(
-        'group -mx-2 flex h-16 w-[calc(100%+1rem)] items-center gap-3 rounded-[14px] px-2 text-left transition-colors hover:bg-surface-2/60',
+        'group -mx-2 flex h-16 w-[calc(100%+1rem)] items-center gap-3 rounded-[14px] px-2 text-left transition-colors hover:bg-surface-2/60 focus-visible:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
         isSelected && 'bg-surface-2 hover:bg-surface-2',
       )}
     >
@@ -112,11 +116,16 @@ export function RecordsList({
       {records.map((record, index) => (
         <li
           key={record.id}
-          className={cn(index > 0 && 'border-t border-hairline')}
+          data-shortcut-row
+          className={cn(
+            'max-md:scroll-mb-24',
+            index > 0 && 'border-t border-hairline',
+          )}
         >
           <RecordRow
             record={record}
             isSelected={showSelection && record.id === selectedRecordId}
+            selectOnFocus={showSelection}
             onSelect={() => onSelectRecord(record.id)}
           />
         </li>
