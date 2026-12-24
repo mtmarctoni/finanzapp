@@ -8,6 +8,7 @@ import {
   type SafeboxMovementFormMode,
   SafeboxMovementForm,
 } from '@/components/safebox/safebox-movement-form';
+import { focusFirstField } from '@/components/shortcuts/first-field';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 
 /**
@@ -77,7 +78,7 @@ export function SafeboxFormSheet() {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent
         aria-describedby={undefined}
-        onOpenAutoFocus={(event) => event.preventDefault()}
+        onOpenAutoFocus={focusFirstField}
         className="sm:max-w-md"
       >
         <DialogTitle className="sr-only">{MODE_TITLES[mode]}</DialogTitle>

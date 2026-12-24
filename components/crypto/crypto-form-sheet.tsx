@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
 import { CryptoTransactionForm } from '@/components/crypto/crypto-transaction-form';
+import { focusFirstField } from '@/components/shortcuts/first-field';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import type { CryptoTransaction } from '@/types/finance';
@@ -59,7 +60,7 @@ export function CryptoFormSheet() {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent
         aria-describedby={undefined}
-        onOpenAutoFocus={(event) => event.preventDefault()}
+        onOpenAutoFocus={focusFirstField}
         className="sm:max-w-xl"
       >
         <DialogTitle className="sr-only">

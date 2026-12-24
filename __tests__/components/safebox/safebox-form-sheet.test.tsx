@@ -11,7 +11,8 @@ import {
   SafeboxFormSheet,
   type SafeboxFormMode,
 } from '@/components/safebox/safebox-form-sheet';
-import { createSafeboxMovement } from '@/lib/safebox-data';
+import { createSafeboxMovement, getSafeboxSummary } from '@/lib/safebox-data';
+import type { SafeboxSummary } from '@/types/finance';
 
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ refresh: jest.fn() }),
@@ -22,12 +23,28 @@ jest.mock('@/lib/safebox-data', () => ({
   getSafeboxSummary: jest.fn(),
 }));
 
+/** A device whose main pointer is a finger. */
+function setTouchScreen() {
+  window.matchMedia = jest.fn((query: string) => ({
+    matches: query === '(pointer: coarse)',
+  })) as unknown as typeof window.matchMedia;
+}
+
 function open(mode: SafeboxFormMode) {
   render(<SafeboxFormSheet />);
   act(() => openSafeboxForm(mode));
 }
 
+afterEach(() => {
+  Reflect.deleteProperty(window, 'matchMedia');
+});
+
 describe('the window for a movement', () => {
+  it('starts in Cantidad', () => {
+    open('deposit');
+    expect(screen.getByLabelText('Cantidad')).toHaveFocus();
+  });
+
   it('saves once when its button is pressed twice in a row', async () => {
     open('deposit');
     fireEvent.change(screen.getByLabelText('Cantidad'), {
@@ -40,5 +57,37 @@ describe('the window for a movement', () => {
     await waitFor(() => expect(createSafeboxMovement).toHaveBeenCalled());
     await act(async () => {});
     expect(createSafeboxMovement).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the cash count', () => {
+  let answer: (summary: SafeboxSummary) => void;
+
+  beforeEach(() => {
+    jest.mocked(getSafeboxSummary).mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+  });
+
+  async function load() {
+    await act(async () => answer({ balance: 100 } as SafeboxSummary));
+    return screen.getByLabelText('Efectivo contado');
+  }
+
+  it('puts the cursor in Efectivo contado when it has loaded', async () => {
+    open('count');
+    expect(screen.getByRole('dialog')).toHaveFocus();
+
+    expect(await load()).toHaveFocus();
+  });
+
+  it('leaves the cursor on the window on a touch screen', async () => {
+    setTouchScreen();
+    open('count');
+
+    expect(await load()).not.toHaveFocus();
+    expect(screen.getByRole('dialog')).toHaveFocus();
   });
 });

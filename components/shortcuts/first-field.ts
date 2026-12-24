@@ -6,3 +6,18 @@ export function isTouchScreen(): boolean {
     window.matchMedia('(pointer: coarse)').matches
   );
 }
+
+/**
+ * For the `onOpenAutoFocus` of a window. The cursor starts in the field marked
+ * `data-first-field`, with its text selected. On a phone, or without such a
+ * field, the window itself gets the focus.
+ */
+export function focusFirstField(event: Event): void {
+  event.preventDefault();
+  const opened = event.currentTarget as HTMLElement;
+  const field = isTouchScreen()
+    ? null
+    : opened.querySelector<HTMLElement>('[data-first-field]');
+  (field ?? opened).focus();
+  if (field instanceof HTMLInputElement) field.select();
+}

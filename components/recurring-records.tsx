@@ -29,6 +29,7 @@ import {
   calculateMonthlyIncome,
   nextOccurrence,
 } from '@/components/recurring/utils';
+import { focusFirstField } from '@/components/shortcuts/first-field';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
@@ -306,7 +307,7 @@ export default function RecurringRecords() {
       >
         <DialogContent
           aria-describedby={undefined}
-          onOpenAutoFocus={(event) => event.preventDefault()}
+          onOpenAutoFocus={focusFirstField}
         >
           {selectedRecord && (
             <RecordDetail
@@ -326,7 +327,7 @@ export default function RecurringRecords() {
       >
         <DialogContent
           aria-describedby={undefined}
-          onOpenAutoFocus={(event) => event.preventDefault()}
+          onOpenAutoFocus={focusFirstField}
           className="sm:max-w-xl"
         >
           <DialogTitle className="sr-only">

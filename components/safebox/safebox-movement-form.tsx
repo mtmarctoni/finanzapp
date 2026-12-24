@@ -144,6 +144,7 @@ export function SafeboxMovementForm({
                   <FormControl>
                     <Input
                       {...field}
+                      data-first-field
                       value={shown}
                       onChange={(event) =>
                         field.onChange(sanitizeAmount(event.target.value))

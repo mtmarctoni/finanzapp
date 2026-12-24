@@ -178,6 +178,7 @@ export function RecordForm({
           <Input
             ref={nameRef}
             id={`${id}-name`}
+            data-first-field
             value={formData.name}
             onChange={(e) => onChange({ ...formData, name: e.target.value })}
             placeholder="Ej: Alquiler"

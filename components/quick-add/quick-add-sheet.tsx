@@ -34,6 +34,7 @@ import { flushSync } from 'react-dom';
 
 import { QuickEntryBar } from '@/components/ai/QuickEntryBar';
 import { ReceiptUpload } from '@/components/ai/ReceiptUpload';
+import { focusFirstField } from '@/components/shortcuts/first-field';
 import { moveWithArrows } from '@/components/shortcuts/move-with-arrows';
 import { reachedWithKeys } from '@/components/shortcuts/reached-with-keys';
 import { useReturnFocus } from '@/components/ui/dialog';
@@ -474,7 +475,7 @@ export function QuickAddSheet({
           aria-describedby={undefined}
           onOpenAutoFocus={(e) => {
             rememberOpener();
-            e.preventDefault();
+            focusFirstField(e);
           }}
           onCloseAutoFocus={returnFocus}
           onEscapeKeyDown={(e) => {
@@ -667,6 +668,7 @@ export function QuickAddSheet({
                 {/* Amount */}
                 <div
                   ref={amountRef}
+                  data-first-field
                   tabIndex={-1}
                   aria-live="polite"
                   aria-label={`Importe ${shown.int}${shown.dec} euros`}

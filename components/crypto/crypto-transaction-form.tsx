@@ -296,7 +296,7 @@ export function CryptoTransactionForm({
                   Fecha
                 </FormLabel>
                 <FormControl>
-                  <Input type="date" {...field} />
+                  <Input type="date" data-first-field {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
