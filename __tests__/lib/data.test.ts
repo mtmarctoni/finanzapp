@@ -74,7 +74,7 @@ describe('Data fetching functions', () => {
       expect(result).toEqual(mockResponse);
     });
 
-    it('should handle API errors gracefully', async () => {
+    it('gives an empty page on an error, and says that it failed', async () => {
       // Mock failed response
       (fetch as jest.Mock).mockResolvedValueOnce({
         ok: false,
@@ -90,6 +90,7 @@ describe('Data fetching functions', () => {
         totalItems: 0,
         totalPages: 0,
         currentPage: 1,
+        failed: true,
       });
     });
   });

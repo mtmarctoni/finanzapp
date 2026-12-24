@@ -9,15 +9,17 @@ import {
 
 import FinanceTable from '@/components/finance-table';
 import { shortDate } from '@/components/records/record-format';
+import { notifyEntriesChanged } from '@/hooks/use-entries-changed';
 import { UNDO_WINDOW_MS } from '@/hooks/use-pending-delete';
 import { useToast } from '@/hooks/use-toast';
-import { deleteEntries, getFinanceEntries } from '@/lib/data';
+import { deleteEntries, duplicateEntry, getFinanceEntries } from '@/lib/data';
 import { formatCurrency } from '@/lib/utils';
 
 // Mock the modules
 jest.mock('@/lib/data', () => ({
   getFinanceEntries: jest.fn(),
   deleteEntries: jest.fn(),
+  duplicateEntry: jest.fn(),
 }));
 
 const mockToast = jest.fn(() => ({ dismiss: jest.fn() }));
@@ -392,6 +394,128 @@ describe('FinanceTable', () => {
 
     expect(await screen.findByText('Compra recargada')).toBeInTheDocument();
     expect(screen.queryByText('Salario')).not.toBeInTheDocument();
+  });
+
+  describe('when a record is added in the quick-add window', () => {
+    const withCafe = {
+      ...mockEntries,
+      data: [
+        { ...mockEntries.data[1], id: '3', que: 'Café' },
+        ...mockEntries.data,
+      ],
+      totalItems: 3,
+    };
+
+    it('shows it at once', async () => {
+      render(<FinanceTable />);
+      await screen.findByRole('button', { name: 'Trabajo' });
+
+      (getFinanceEntries as jest.Mock).mockResolvedValue(withCafe);
+      act(() => notifyEntriesChanged());
+
+      expect(
+        await screen.findByRole('button', { name: 'Café' }),
+      ).toBeInTheDocument();
+      expect(getFinanceEntries).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps a row hidden that is waiting to be deleted', async () => {
+      jest.useFakeTimers();
+      render(<FinanceTable />);
+      fireEvent.click(await screen.findByLabelText('Eliminar entrada 1'));
+
+      (getFinanceEntries as jest.Mock).mockResolvedValue(withCafe);
+      act(() => notifyEntriesChanged());
+
+      expect(
+        await screen.findByRole('button', { name: 'Café' }),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Trabajo' }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('ignores the answer of the reload once the page has changed', async () => {
+      const { rerender } = render(<FinanceTable />);
+      await screen.findByRole('button', { name: 'Trabajo' });
+
+      let answerReload: (value: unknown) => void = () => undefined;
+      (getFinanceEntries as jest.Mock).mockReturnValueOnce(
+        new Promise((resolve) => {
+          answerReload = resolve;
+        }),
+      );
+      act(() => notifyEntriesChanged());
+
+      (getFinanceEntries as jest.Mock).mockResolvedValue({
+        ...mockEntries,
+        data: [{ ...mockEntries.data[1], id: '9', que: 'Alquiler' }],
+      });
+      rerender(<FinanceTable searchParams={{ page: '2' }} />);
+      await screen.findByRole('button', { name: 'Alquiler' });
+
+      await act(async () => answerReload(withCafe));
+
+      expect(
+        screen.queryByRole('button', { name: 'Café' }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: 'Alquiler' }),
+      ).toBeInTheDocument();
+    });
+
+    it('keeps the rows when they cannot load again', async () => {
+      render(<FinanceTable />);
+      await screen.findByRole('button', { name: 'Trabajo' });
+
+      (getFinanceEntries as jest.Mock).mockResolvedValue({
+        data: [],
+        totalItems: 0,
+        totalPages: 0,
+        currentPage: 1,
+        failed: true,
+      });
+      await act(async () => notifyEntriesChanged());
+
+      expect(getFinanceEntries).toHaveBeenCalledTimes(2);
+      expect(
+        screen.getByRole('button', { name: 'Trabajo' }),
+      ).toBeInTheDocument();
+    });
+  });
+
+  it('stays on the page asked for when a copy is stored late', async () => {
+    let store: () => void = () => undefined;
+    (duplicateEntry as jest.Mock).mockReturnValue(
+      new Promise<void>((resolve) => {
+        store = resolve;
+      }),
+    );
+    (getFinanceEntries as jest.Mock).mockImplementation(
+      async ({ page }: { page: number }) =>
+        await Promise.resolve(
+          page === 2
+            ? {
+                ...mockEntries,
+                data: [{ ...mockEntries.data[1], id: '9', que: 'Alquiler' }],
+              }
+            : mockEntries,
+        ),
+    );
+    const { rerender } = render(<FinanceTable />);
+    fireEvent.click(await screen.findByLabelText('Duplicar entrada 1'));
+    rerender(<FinanceTable searchParams={{ page: '2' }} />);
+    await screen.findByRole('button', { name: 'Alquiler' });
+
+    await act(async () => store());
+
+    expect(
+      screen.getByRole('button', { name: 'Alquiler' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Trabajo' }),
+    ).not.toBeInTheDocument();
+    expect(getFinanceEntries).toHaveBeenCalledTimes(3);
   });
 
   it('opens the detail sheet from the keyboard-reachable description', async () => {
