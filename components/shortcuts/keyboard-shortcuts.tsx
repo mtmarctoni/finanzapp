@@ -3,6 +3,7 @@
 import { useSession } from 'next-auth/react';
 import { useEffect } from 'react';
 
+import { trackInputMode } from './reached-with-keys';
 import { findTarget } from './targets';
 
 function isSaveKey(event: KeyboardEvent) {
@@ -35,8 +36,12 @@ export function KeyboardShortcuts(): null {
     const onKeyDown = (event: KeyboardEvent) => {
       if (isSaveKey(event)) pressSave(event);
     };
+    const stopTracking = trackInputMode();
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      stopTracking();
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [signedIn]);
 
   return null;
