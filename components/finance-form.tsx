@@ -258,6 +258,11 @@ export function FinanceForm({
     defaultValues: getDefaultValues(),
   });
 
+  // Before the effect below: its `reset` forgets the fields until they render.
+  useEffect(() => {
+    if (!isTouchScreen()) form.setFocus('cantidad', { shouldSelect: true });
+  }, [form]);
+
   // Update form when parsedData changes (in case it arrives after mount)
   useEffect(() => {
     if (parsedData && !entry) {

@@ -4,6 +4,7 @@ import { CheckCircle2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import { Money } from '@/components/dashboard/money';
+import { isTouchScreen } from '@/components/shortcuts/first-field';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -32,6 +33,11 @@ function parseCounted(raw: string): number | null {
   if (raw === '') return null;
   const value = Number(raw);
   return Number.isFinite(value) ? value : null;
+}
+
+/** The window opens before the field exists, so the field takes the cursor itself. */
+function focusWhenShown(field: HTMLInputElement | null) {
+  if (!isTouchScreen()) field?.focus();
 }
 
 export function SafeboxCountForm({
@@ -159,6 +165,7 @@ export function SafeboxCountForm({
             Efectivo contado
           </label>
           <Input
+            ref={focusWhenShown}
             id="safebox-counted"
             value={countedRaw.replace('.', ',')}
             onChange={(event) => handleCountedChange(event.target.value)}

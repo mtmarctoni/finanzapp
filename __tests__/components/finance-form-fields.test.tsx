@@ -278,6 +278,33 @@ describe('FinanceForm missing field', () => {
   });
 });
 
+describe('FinanceForm start', () => {
+  const amount = () => screen.getByLabelText<HTMLInputElement>('Cantidad');
+
+  it('starts a new entry with the cursor in Cantidad', async () => {
+    await renderForm(<FinanceForm />);
+    expect(amount()).toHaveFocus();
+  });
+
+  it('starts an edit in Cantidad, with its text selected', async () => {
+    await renderForm(<FinanceForm entry={entry()} />);
+    expect(amount()).toHaveFocus();
+    expect([amount().selectionStart, amount().selectionEnd]).toEqual([0, 2]);
+  });
+
+  it('starts a form filled by the AI in Cantidad too', async () => {
+    await renderForm(<FinanceForm parsedData={{ cantidad: 12 }} />);
+    expect(amount()).toHaveFocus();
+    expect([amount().selectionStart, amount().selectionEnd]).toEqual([0, 2]);
+  });
+
+  it('leaves the cursor alone on a touch screen', async () => {
+    stubTouchScreen();
+    await renderForm(<FinanceForm entry={entry()} />);
+    expect(document.body).toHaveFocus();
+  });
+});
+
 describe('FinanceForm Tab order', () => {
   it('makes the type one Tab stop that the arrows change', async () => {
     await renderForm(<FinanceForm />);

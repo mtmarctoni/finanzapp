@@ -487,4 +487,17 @@ describe('The window', () => {
     press('Escape');
     await waitFor(() => expect(opener).toHaveFocus());
   });
+
+  it('starts on the amount, also when "Otra" was open the last time', async () => {
+    render(<Page />);
+    await openFromPage();
+    const amount = () => screen.getByLabelText(/^Importe/);
+    expect(amount()).toHaveFocus();
+
+    click(category('Otra'));
+    press('Escape');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await openFromPage();
+    expect(amount()).toHaveFocus();
+  });
 });
