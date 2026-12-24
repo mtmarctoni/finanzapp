@@ -45,4 +45,6 @@ export type PaginatedEntriesResponse = {
   totalItems: number;
   totalPages: number;
   currentPage: number;
+  /** The rows could not load, so there are none. */
+  failed?: boolean;
 };

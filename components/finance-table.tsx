@@ -56,6 +56,8 @@ import {
   DEFAULT_SORT_ORDER,
   ITEMS_PER_PAGE,
 } from '@/config';
+import { useEntriesChanged } from '@/hooks/use-entries-changed';
+import { useListRows } from '@/hooks/use-list-rows';
 import { usePendingDelete } from '@/hooks/use-pending-delete';
 import { useToast } from '@/hooks/use-toast';
 import { deleteEntries, duplicateEntry, getFinanceEntries } from '@/lib/data';
@@ -101,8 +103,16 @@ function toResponse(
       result.totalItems || ((result as { total?: number }).total ?? 0),
     totalPages: result.totalPages,
     currentPage: result.currentPage,
+    failed: result.failed,
   };
 }
+
+const NO_ENTRIES: PaginatedEntriesResponse = {
+  data: [],
+  totalItems: 0,
+  totalPages: 0,
+  currentPage: 1,
+};
 
 export default function FinanceTable({
   searchParams,
@@ -115,13 +125,6 @@ export default function FinanceTable({
   const { data: session } = useSession();
   const isDesktop = useIsDesktop();
 
-  const [entries, setEntries] = useState<PaginatedEntriesResponse>({
-    data: [],
-    totalItems: 0,
-    totalPages: 0,
-    currentPage: 1,
-  });
-  const [loaded, setLoaded] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [detail, setDetail] = useState<Entry | null>(null);
   const [confirmingBulk, setConfirmingBulk] = useState(false);
@@ -181,17 +184,13 @@ export default function FinanceTable({
     ],
   );
 
-  useEffect(() => {
-    let cancelled = false;
-    void fetchEntries().then((result) => {
-      if (cancelled) return;
-      setEntries(result);
-      setLoaded(true);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [fetchEntries]);
+  const {
+    rows: entries,
+    setRows: setEntries,
+    loaded,
+    reload,
+  } = useListRows(fetchEntries, NO_ENTRIES);
+  useEntriesChanged(reload);
 
   const { pendingIds, schedule } = usePendingDelete({
     commit: async (ids) => {
@@ -341,7 +340,7 @@ export default function FinanceTable({
     startTransition(async () => {
       try {
         await duplicateEntry(id);
-        setEntries(await fetchEntries());
+        reload();
         setDetail(null);
         toast({ title: 'Registro duplicado' });
       } catch (error) {

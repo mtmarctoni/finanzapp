@@ -52,6 +52,7 @@ export async function getFinanceEntries(options: GetEntriesOptions = {}) {
       totalItems: 0,
       totalPages: 0,
       currentPage: page,
+      failed: true,
     };
   }
 }

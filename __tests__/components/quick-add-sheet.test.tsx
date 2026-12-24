@@ -10,6 +10,7 @@ import { useState } from 'react';
 
 import { QuickAddSheet } from '@/components/quick-add/quick-add-sheet';
 import { KeyboardShortcuts } from '@/components/shortcuts/keyboard-shortcuts';
+import { useEntriesChanged } from '@/hooks/use-entries-changed';
 import { createEntry } from '@/lib/actions';
 
 const mockRouter = { push: jest.fn(), refresh: jest.fn() };
@@ -499,5 +500,39 @@ describe('The window', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await openFromPage();
     expect(amount()).toHaveFocus();
+  });
+});
+
+describe('A save', () => {
+  const onEntriesChanged = jest.fn();
+  function RecordList() {
+    useEntriesChanged(onEntriesChanged);
+    return null;
+  }
+  const fillAll = () => {
+    fillAmountAndQue();
+    click(category('Comida'));
+    click(payment('Tarjeta'));
+  };
+
+  it('tells the list on the page that a record was added', async () => {
+    render(<RecordList />);
+    await renderSheet();
+    fillAll();
+
+    press('Enter');
+    await waitFor(() => expect(onEntriesChanged).toHaveBeenCalledTimes(1));
+    expect(mockRouter.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells nothing when it failed', async () => {
+    createMock.mockRejectedValueOnce(new Error('offline'));
+    render(<RecordList />);
+    await renderSheet();
+    fillAll();
+
+    press('Enter');
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(onEntriesChanged).not.toHaveBeenCalled();
   });
 });

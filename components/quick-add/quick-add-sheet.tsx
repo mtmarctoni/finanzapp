@@ -38,6 +38,7 @@ import { focusFirstField } from '@/components/shortcuts/first-field';
 import { moveWithArrows } from '@/components/shortcuts/move-with-arrows';
 import { reachedWithKeys } from '@/components/shortcuts/reached-with-keys';
 import { useReturnFocus } from '@/components/ui/dialog';
+import { notifyEntriesChanged } from '@/hooks/use-entries-changed';
 import { useNow } from '@/hooks/use-now';
 import { toast } from '@/hooks/use-toast';
 import { createEntry } from '@/lib/actions';
@@ -370,6 +371,7 @@ export function QuickAddSheet({
           description: `${que.trim()} · ${formatCurrency(value)}`,
         });
         router.refresh();
+        notifyEntriesChanged();
       } catch {
         setError(
           'No se ha podido guardar. Revisa tu conexión e inténtalo otra vez.',
