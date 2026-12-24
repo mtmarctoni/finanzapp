@@ -82,6 +82,7 @@ describe('CryptoTransactionForm', () => {
     async function save() {
       render(<CryptoTransactionForm transaction={transaction} />);
       const button = screen.getByRole('button', { name: 'Actualizar' });
+      expect(button.querySelector('kbd')).toBeInTheDocument();
       fireEvent.click(button);
       await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
       // Let the answer of the save arrive.
@@ -94,6 +95,7 @@ describe('CryptoTransactionForm', () => {
       const button = await save();
 
       expect(button).toBeDisabled();
+      expect(button.querySelector('kbd')).not.toBeInTheDocument();
       fireEvent.click(button);
       await act(async () => {});
       expect(update).toHaveBeenCalledTimes(1);

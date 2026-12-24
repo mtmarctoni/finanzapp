@@ -535,4 +535,16 @@ describe('A save', () => {
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(onEntriesChanged).not.toHaveBeenCalled();
   });
+
+  it('shows its keys on the button once nothing is missing', async () => {
+    await renderSheet();
+    const button = () =>
+      screen.getByRole('button', { name: /^(Falta|Guardar gasto)/ });
+    expect(button()).toHaveTextContent('Falta: importe');
+    expect(button().querySelector('kbd')).toBeNull();
+
+    fillAll();
+    expect(button()).toHaveTextContent(/^Guardar gasto/);
+    expect(button().lastElementChild?.tagName).toBe('KBD');
+  });
 });

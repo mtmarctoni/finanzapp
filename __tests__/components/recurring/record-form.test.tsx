@@ -342,3 +342,22 @@ describe('RecordForm type', () => {
     expect(stops()).toEqual([0, -1, -1]);
   });
 });
+
+describe('RecordForm save button', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    setOptions([]);
+  });
+
+  it('shows its keys, but not while it saves', async () => {
+    const { rerender } = render(<RecordForm {...props} />);
+    await waitFor(() =>
+      expect(screen.getByTestId('combobox-loading')).toHaveTextContent('false'),
+    );
+    const button = screen.getByRole('button', { name: 'Añadir registro' });
+    expect(button.querySelector('kbd')).toBeInTheDocument();
+
+    rerender(<RecordForm {...props} loading />);
+    expect(button.querySelector('kbd')).not.toBeInTheDocument();
+  });
+});

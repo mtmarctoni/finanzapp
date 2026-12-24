@@ -45,6 +45,12 @@ describe('the window for a movement', () => {
     expect(screen.getByLabelText('Cantidad')).toHaveFocus();
   });
 
+  it('shows the keys on its save button', () => {
+    open('deposit');
+    const save = screen.getByRole('button', { name: 'Guardar ingreso' });
+    expect(save.querySelector('kbd')).toBeInTheDocument();
+  });
+
   it('saves once when its button is pressed twice in a row', async () => {
     open('deposit');
     fireEvent.change(screen.getByLabelText('Cantidad'), {
@@ -89,5 +95,18 @@ describe('the cash count', () => {
 
     expect(await load()).not.toHaveFocus();
     expect(screen.getByRole('dialog')).toHaveFocus();
+  });
+
+  it('shows the keys on Guardar ajuste, not on Comparar', async () => {
+    open('count');
+    fireEvent.change(await load(), { target: { value: '90' } });
+    const compare = screen.getByRole('button', { name: 'Comparar' });
+    expect(compare.querySelector('kbd')).not.toBeInTheDocument();
+
+    fireEvent.click(compare);
+    const save = screen.getByRole('button', {
+      name: /^Guardar ajuste de .*€$/,
+    });
+    expect(save.querySelector('kbd')).toBeInTheDocument();
   });
 });

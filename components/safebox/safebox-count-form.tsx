@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 
 import { Money } from '@/components/dashboard/money';
 import { isTouchScreen } from '@/components/shortcuts/first-field';
+import { SaveHint } from '@/components/shortcuts/save-hint';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -263,6 +264,7 @@ export function SafeboxCountForm({
               {isSubmitting
                 ? 'Guardando…'
                 : `Guardar ajuste de ${formatCurrency(variance)}`}
+              {!isSubmitting && <SaveHint />}
             </Button>
           )}
         </div>

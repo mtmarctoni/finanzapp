@@ -8,6 +8,7 @@ import { useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 
 import { PageHeader } from '@/components/page-header';
+import { SaveHint } from '@/components/shortcuts/save-hint';
 import { Button } from '@/components/ui/button';
 import { Combobox } from '@/components/ui/combobox';
 import {
@@ -668,6 +669,7 @@ export function CryptoTransactionForm({
               : transaction
                 ? 'Actualizar'
                 : 'Guardar'}
+            {!isSubmitting && <SaveHint />}
           </Button>
         </div>
       </form>
