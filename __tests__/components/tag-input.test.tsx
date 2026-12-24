@@ -112,6 +112,35 @@ describe('TagInput', () => {
     );
   });
 
+  describe('Cmd+Enter', () => {
+    const save = jest.fn();
+
+    beforeEach(() => {
+      save.mockClear();
+      window.addEventListener('keydown', save);
+    });
+    afterEach(() => window.removeEventListener('keydown', save));
+
+    const pressSave = () =>
+      fireEvent.keyDown(input(), { key: 'Enter', metaKey: true });
+
+    it('adds the typed tag and lets the form save', () => {
+      render(<Harness />);
+      fireEvent.change(input(), { target: { value: 'Viaje' } });
+      pressSave();
+      expect(chips()).toEqual(['Viaje']);
+      expect(save).toHaveBeenCalledTimes(1);
+    });
+
+    it('saves nothing while the typed tag is not accepted', () => {
+      render(<Harness />);
+      fireEvent.change(input(), { target: { value: 'x'.repeat(41) } });
+      pressSave();
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+      expect(save).not.toHaveBeenCalled();
+    });
+  });
+
   it('shows the reason when there would be too many tags', () => {
     const initial = Array.from({ length: 20 }, (_, i) => `t${i}`);
     render(<Harness initial={initial} />);

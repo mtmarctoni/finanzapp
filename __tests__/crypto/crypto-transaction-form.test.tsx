@@ -87,6 +87,18 @@ describe('CryptoTransactionForm', () => {
       expect(update).toHaveBeenCalledTimes(1);
     });
 
+    it('counts once when it is pressed again while the fields are checked', async () => {
+      update.mockResolvedValue(transaction);
+      render(<CryptoTransactionForm transaction={transaction} />);
+      const button = screen.getByRole('button', { name: 'Actualizar' });
+      fireEvent.click(button);
+      fireEvent.click(button);
+
+      await waitFor(() => expect(update).toHaveBeenCalled());
+      await act(async () => {});
+      expect(update).toHaveBeenCalledTimes(1);
+    });
+
     it('comes back after a failed save', async () => {
       const alert = jest.spyOn(window, 'alert').mockImplementation(() => {});
       const log = jest.spyOn(console, 'error').mockImplementation(() => {});

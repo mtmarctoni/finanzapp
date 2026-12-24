@@ -91,6 +91,9 @@ export function TagInput({ value, onChange, suggestions, id }: TagInputProps) {
             if (e.key !== 'Enter') return;
             e.preventDefault();
             if (add([draft])) setDraft('');
+            // Hides Cmd+Enter from the save listener on window: a save now
+            // would leave out the tag, and the reason with it.
+            else e.stopPropagation();
           }}
           onBlur={() => {
             if (add([draft])) setDraft('');

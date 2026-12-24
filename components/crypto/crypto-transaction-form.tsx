@@ -650,7 +650,14 @@ export function CryptoTransactionForm({
           >
             Cancelar
           </Button>
-          <Button type="submit" disabled={isSubmitting} className="sm:min-w-32">
+          <Button
+            type="submit"
+            data-shortcut="save"
+            tabIndex={0}
+            // The form state is on first, while the fields are checked.
+            disabled={form.formState.isSubmitting || isSubmitting}
+            className="sm:min-w-32"
+          >
             {isSubmitting
               ? 'Guardando...'
               : transaction

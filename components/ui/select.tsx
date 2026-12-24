@@ -13,9 +13,16 @@ const SelectValue = SelectPrimitive.Value;
 const SelectTrigger = React.forwardRef<
   React.ComponentRef<typeof SelectPrimitive.Trigger>,
   React.ComponentPropsWithoutRef<typeof SelectPrimitive.Trigger>
->(({ className, children, ...props }, ref) => (
+>(({ className, children, onKeyDown, ...props }, ref) => (
   <SelectPrimitive.Trigger
     ref={ref}
+    onKeyDown={(event) => {
+      onKeyDown?.(event);
+      // Cmd+Enter saves the form. Radix opens the list on every Enter it may handle.
+      if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+        event.preventDefault();
+      }
+    }}
     className={cn(
       'flex h-11 w-full items-center justify-between rounded-xl border border-hairline bg-surface-2 px-3.5 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1',
       className,
