@@ -23,9 +23,18 @@ function pressSave(event: KeyboardEvent) {
 
   if (!findTarget('save')) return;
   event.preventDefault();
-  if (event.repeat) return;
   // Wait for what the key did in the field: a picked option, a typed tag.
   setTimeout(() => findTarget('save')?.click(), 0);
+}
+
+/**
+ * Held down on "Editar", Enter would also save the form that opens. Only in a
+ * long text it goes on: there it makes new lines.
+ */
+function isHeldEnter(event: KeyboardEvent) {
+  const makesLines =
+    event.target instanceof HTMLTextAreaElement && !isSaveKey(event);
+  return event.key === 'Enter' && event.repeat && !makesLines;
 }
 
 /** False when the key belongs to the browser or to where the focus is. */
@@ -52,6 +61,10 @@ export function KeyboardShortcuts(): null {
     const onKeyDown = (event: KeyboardEvent) => {
       // Some browser extensions send key events that have no key.
       if (!event.key) return;
+      if (isHeldEnter(event)) {
+        event.preventDefault();
+        return;
+      }
       if (isSaveKey(event)) {
         pressSave(event);
         return;
