@@ -226,6 +226,58 @@ describe('CaptureList', () => {
     );
   });
 
+  it('marks the rows of both lists', () => {
+    render(<CaptureList pending={[PENDING]} recent={[RECENT]} />);
+    for (const row of screen.getAllByRole('listitem')) {
+      expect(row).toHaveAttribute('data-shortcut-row');
+    }
+  });
+
+  it('keeps a confirmed row busy until the new lists arrive', async () => {
+    const { rerender } = render(
+      <CaptureList pending={[PENDING]} recent={[]} />,
+    );
+    fireEvent.click(screen.getByLabelText('Confirmar Uber'));
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(screen.getByLabelText('Confirmar Uber')).toBeEnabled(),
+    );
+    expect(screen.getByRole('listitem')).toHaveAttribute('aria-busy', 'true');
+
+    rerender(<CaptureList pending={[]} recent={[{ ...PENDING }]} />);
+    expect(screen.getByRole('listitem')).not.toHaveAttribute('aria-busy');
+  });
+
+  it('keeps a row busy when it is saved after the lists changed', async () => {
+    let answer: (ok: boolean) => void = () => undefined;
+    confirmMock.mockImplementation(
+      async () =>
+        await new Promise<boolean>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    const { rerender } = render(
+      <CaptureList pending={[PENDING]} recent={[]} />,
+    );
+    fireEvent.click(screen.getByLabelText('Confirmar Uber'));
+    rerender(<CaptureList pending={[{ ...PENDING }]} recent={[]} />);
+    answer(true);
+    await waitFor(() =>
+      expect(screen.getByLabelText('Confirmar Uber')).toBeEnabled(),
+    );
+    expect(screen.getByRole('listitem')).toHaveAttribute('aria-busy', 'true');
+  });
+
+  it('frees a row at once when saving it failed', async () => {
+    confirmMock.mockRejectedValue(new Error('offline'));
+    render(<CaptureList pending={[PENDING]} recent={[]} />);
+    fireEvent.click(screen.getByLabelText('Confirmar Uber'));
+    await screen.findByRole('alert');
+    await waitFor(() =>
+      expect(screen.getByRole('listitem')).not.toHaveAttribute('aria-busy'),
+    );
+  });
+
   it('points to the Shortcut setup when there are no captures', () => {
     render(<CaptureList pending={[]} recent={[]} />);
     expect(screen.getByText('Aún no hay capturas')).toBeInTheDocument();

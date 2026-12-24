@@ -260,4 +260,17 @@ describe('CryptoTransactionTable', () => {
       'Error al eliminar la transacción',
     );
   });
+
+  it('marks the rows of the table, not those of the phone list', async () => {
+    mockGet.mockResolvedValue(page(['one', 'two']));
+    const { container } = render(<CryptoTransactionTable />);
+    await screen.findByRole('checkbox', {
+      name: 'Seleccionar transacción one',
+    });
+
+    expect(
+      container.querySelectorAll('tbody tr[data-shortcut-row]').length,
+    ).toBe(2);
+    expect(container.querySelectorAll('[data-shortcut-row]').length).toBe(2);
+  });
 });

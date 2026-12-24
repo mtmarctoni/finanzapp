@@ -9,6 +9,7 @@ import { GO_KEYS, GO_WAIT_MS } from '@/config';
 
 import { useGoTo } from './page-change';
 import { trackInputMode } from './reached-with-keys';
+import { moveRow, rememberPlace } from './rows';
 import { findTarget, isTyping, openWindow } from './targets';
 
 /** Pressed alone, these are not keys of their own. */
@@ -115,6 +116,10 @@ export function KeyboardShortcuts(): null {
           return true;
         case 'g':
           return startGo();
+        case 'arrowdown':
+          return !event.shiftKey && moveRow(1);
+        case 'arrowup':
+          return !event.shiftKey && moveRow(-1);
         default:
           return false;
       }
@@ -127,6 +132,7 @@ export function KeyboardShortcuts(): null {
         event.preventDefault();
         return;
       }
+      rememberPlace();
       const afterG = Date.now() < goUntil.current;
       // While G is held down it is still the same G.
       if (!event.repeat) goUntil.current = 0;

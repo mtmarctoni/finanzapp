@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 
 import RecurringRecords from '@/components/recurring-records';
 import type { RecurringRecord } from '@/types/finance';
@@ -6,8 +6,9 @@ import type { RecurringRecord } from '@/types/finance';
 jest.mock('@/hooks/use-toast', () => ({
   useToast: () => ({ toast: jest.fn() }),
 }));
+let mockWide = false;
 jest.mock('@/components/recurring/use-is-wide', () => ({
-  useIsWide: () => false,
+  useIsWide: () => mockWide,
 }));
 
 function record(overrides: Partial<RecurringRecord>): RecurringRecord {
@@ -57,6 +58,10 @@ function shown(name: string) {
   return screen.queryByRole('button', { name: `Ver ${name}` }) !== null;
 }
 
+beforeEach(() => {
+  mockWide = false;
+});
+
 describe('recurring records search', () => {
   it('ignores accents and case', () => {
     render(<RecurringRecords />);
@@ -80,5 +85,36 @@ describe('recurring records search', () => {
 
     expect(shown('Café Central')).toBe(false);
     expect(shown('Gimnasio')).toBe(false);
+  });
+});
+
+describe('recurring records rows', () => {
+  async function focusGimnasio() {
+    await act(async () => {
+      render(<RecurringRecords />);
+    });
+    const row = screen.getByRole('button', { name: 'Ver Gimnasio' });
+    act(() => row.focus());
+    return row;
+  }
+
+  it('marks each row for the keyboard', async () => {
+    const row = await focusGimnasio();
+
+    expect(row.closest('li')).toHaveAttribute('data-shortcut-row');
+  });
+
+  it('shows the record of the focused row in the panel', async () => {
+    mockWide = true;
+    await focusGimnasio();
+
+    expect(screen.getByRole('heading', { name: 'Gimnasio' })).toBeVisible();
+  });
+
+  it('opens nothing on focus when there is no panel', async () => {
+    await focusGimnasio();
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Gimnasio' })).toBeNull();
   });
 });

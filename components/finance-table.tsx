@@ -454,7 +454,7 @@ export default function FinanceTable({
             data-hidden-left={hiddenLeft ? '' : undefined}
             data-hidden-right={hiddenRight ? '' : undefined}
             style={{ maxHeight }}
-            className="group/scroll overflow-auto"
+            className="group/scroll scroll-pt-11 overflow-auto"
           >
             <table className="w-full text-sm">
               <thead>
@@ -682,12 +682,12 @@ const HEAD = 'sticky top-0 z-20 bg-surface shadow-[0_1px_0_var(--hairline)]';
 
 /*
  * Pinned columns stay put while the middle columns scroll sideways. Their
- * background is opaque and follows the row's hover and selected colours, so
- * text scrolling underneath never shows through.
+ * background is opaque and follows the row's hover, focus and selected colours,
+ * so text scrolling underneath never shows through.
  */
 const PINNED_HEAD = cn(HEAD, 'z-30');
 const PINNED_CELL =
-  'sticky z-10 bg-surface transition-colors group-hover:bg-surface-2 group-data-[state=selected]:bg-surface-2';
+  'sticky z-10 bg-surface transition-colors group-hover:bg-surface-2 group-has-[:focus-visible]:bg-surface-2 group-data-[state=selected]:bg-surface-2';
 
 /*
  * The edge of a pinned column: a hairline, plus a soft fade that shows only
@@ -748,9 +748,10 @@ function DesktopRow({
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   return (
     <tr
+      data-shortcut-row
       data-state={selected ? 'selected' : undefined}
       onClick={onOpen}
-      className="group cursor-pointer border-b border-hairline transition-colors last:border-0 hover:bg-surface-2 data-[state=selected]:bg-surface-2"
+      className="group cursor-pointer border-b border-hairline transition-colors last:border-0 hover:bg-surface-2 has-[:focus-visible]:bg-surface-2 data-[state=selected]:bg-surface-2"
     >
       <td
         className={cn('left-0 w-12 min-w-12 max-w-12 pl-4 pr-0', PINNED_CELL)}

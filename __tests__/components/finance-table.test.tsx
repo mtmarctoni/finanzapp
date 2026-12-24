@@ -685,6 +685,18 @@ describe('FinanceTable', () => {
     expect(screen.getByText('1 seleccionados')).toBeInTheDocument();
   });
 
+  describe('marks for the keyboard', () => {
+    it('marks each row', async () => {
+      render(<FinanceTable />);
+
+      for (const name of ['Trabajo', 'Supermercado']) {
+        const open = await screen.findByRole('button', { name });
+        expect(open.closest('tr')).toHaveAttribute('data-shortcut-row');
+      }
+      expect(document.querySelectorAll('[data-shortcut-row]')).toHaveLength(2);
+    });
+  });
+
   describe('on mobile', () => {
     const originalMatchMedia = window.matchMedia;
 
@@ -708,6 +720,15 @@ describe('FinanceTable', () => {
       expect(items).toHaveLength(2);
       expect(screen.queryByRole('table')).not.toBeInTheDocument();
       expect(screen.getByText('Trabajo')).toBeInTheDocument();
+    });
+
+    it('has no marks for the keyboard in the list', async () => {
+      render(<FinanceTable />);
+      await screen.findAllByRole('listitem');
+
+      expect(
+        document.querySelector('[data-shortcut-row], [data-shortcut]'),
+      ).toBeNull();
     });
 
     it('opens the detail sheet and deletes only after confirming', async () => {

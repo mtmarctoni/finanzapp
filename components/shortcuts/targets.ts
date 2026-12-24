@@ -8,6 +8,9 @@ type ShortcutName =
   | 'page-next'
   | 'undo';
 
+/** A row that the arrow keys can mark. */
+export const ROW = '[data-shortcut-row]';
+
 // A Radix popover also has role="dialog", but a list that drops down from a
 // field is not a window.
 const POPOVER = '[data-radix-popper-content-wrapper]';
@@ -22,9 +25,15 @@ export function openWindow(): HTMLElement | null {
   return windows.at(-1) ?? null;
 }
 
-/** False for what no key may press: a page or a list that is about to change. */
+/**
+ * False for what no key may press: a page, a list or a row that is about to
+ * change, the list of the other screen width, and the second copy that React
+ * keeps in a hidden box while a page loads.
+ */
 export function takesKeys(el: Element): boolean {
-  return !el.closest('[aria-busy="true"]');
+  if (el.closest('[aria-busy="true"]')) return false;
+  // jsdom has no checkVisibility.
+  return typeof el.checkVisibility !== 'function' || el.checkVisibility();
 }
 
 /** The marked button: in the window on top if there is one, else on the page. */

@@ -58,6 +58,15 @@ export function CaptureList({
   const [error, setError] = useState<string | null>(null);
   const [, startTransition] = useTransition();
 
+  // A saved row stays on screen until the refreshed lists arrive. Until then
+  // it counts as busy, so the keyboard cannot confirm it twice.
+  const [saved, setSaved] = useState<readonly string[]>([]);
+  const [shown, setShown] = useState(pending);
+  if (pending !== shown) {
+    setShown(pending);
+    setSaved([]);
+  }
+
   // Each row tracks its own change, so one finishing never re-enables or
   // closes another row that is still saving.
   function run(id: string, action: Action) {
@@ -78,6 +87,7 @@ export function CaptureList({
           await deleteEntry(form);
         }
         setConfirmingDelete((current) => (current === id ? null : current));
+        setSaved((current) => [...current, id]);
         router.refresh();
         void refreshPendingCaptures();
       } catch {
@@ -96,6 +106,7 @@ export function CaptureList({
 
   const rowProps = {
     busy,
+    saved,
     confirmingDelete,
     onConfirm: (id: string) => run(id, 'confirm'),
     onAskDelete: setConfirmingDelete,
@@ -164,6 +175,7 @@ function CaptureItem({
   row,
   pending,
   busy,
+  saved,
   confirmingDelete,
   onConfirm,
   onAskDelete,
@@ -172,6 +184,7 @@ function CaptureItem({
   row: CaptureRow;
   pending: boolean;
   busy: Busy;
+  saved: readonly string[];
   confirmingDelete: string | null;
   onConfirm: (id: string) => void;
   onAskDelete: (id: string | null) => void;
@@ -187,8 +200,9 @@ function CaptureItem({
 
   return (
     <li
-      className="border-t border-hairline px-4 py-3 first:border-t-0"
-      aria-busy={working || undefined}
+      data-shortcut-row
+      className="border-t border-hairline px-4 py-3 first:border-t-0 has-[:focus-visible]:bg-surface-2/50 max-md:scroll-mb-24"
+      aria-busy={working || saved.includes(row.id) || undefined}
     >
       <div className="flex items-start gap-3">
         <CategoryTile name={row.tipo} />
