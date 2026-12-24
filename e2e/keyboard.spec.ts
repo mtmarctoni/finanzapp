@@ -82,4 +82,93 @@ test.describe('Keyboard', () => {
         .filter({ has: page.getByRole('button', { name, exact: true }) }),
     ).toContainText('Tipo E2E');
   });
+
+  test('finds a record and opens it with the keyboard', async ({ page }) => {
+    const name = 'Alquiler'; // the test data has one for each month
+    await page.goto('/dashboard');
+    await expect(async () => {
+      await page.keyboard.press('g'); // pressed again until the page listens
+      await page.keyboard.press('r');
+      await expect(page).toHaveURL('/records', { timeout: 1000 });
+    }).toPass();
+    // Typed at once, also when the list is not there yet.
+    await page.keyboard.press('b');
+    await page.keyboard.type(name);
+    await page.keyboard.press('Enter');
+    const rows = page.locator('tbody').getByRole('row');
+    await expect(rows.first()).toContainText(name);
+    await expect(rows.filter({ hasNotText: name })).toHaveCount(0);
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+
+    await expect(page.getByRole('dialog', { name })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog', { name })).toBeHidden();
+    await expect(
+      rows.first().getByRole('button', { name, exact: true }),
+    ).toBeFocused();
+  });
+
+  test('leaves the old rows alone while the next page loads', async ({
+    page,
+  }) => {
+    await page.goto('/records?itemsPerPage=5');
+    const rows = page.locator('tbody').getByRole('row');
+    await expect(rows).toHaveCount(5);
+    await expect(async () => {
+      await page.keyboard.press('ArrowDown'); // pressed again until the page listens
+      await expect(page.locator('tbody tr:focus-within')).toHaveCount(1, {
+        timeout: 1000,
+      });
+    }).toPass();
+    const old = (await rows.first().textContent()) ?? '';
+
+    let letRowsIn = () => {};
+    const held = new Promise<void>((resolve) => {
+      letRowsIn = resolve;
+    });
+    await page.route(/\/api\/entries\?.*page=2/, async (route) => {
+      await held;
+      await route.continue();
+    });
+    // Delete, because WebKit goes back a page on a Backspace that nothing uses.
+    await page.keyboard.press('Shift+ArrowRight');
+    await page.keyboard.press('Delete'); // the address is still the old one
+    await page.waitForURL(/page=2/);
+    await page.keyboard.press('Delete'); // the rows are still the old ones
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Delete');
+    await expect(rows.first()).toHaveText(old);
+    letRowsIn();
+
+    await expect(rows.first()).not.toHaveText(old);
+    await expect(
+      page.getByText('Registro eliminado', { exact: true }),
+    ).toHaveCount(0);
+    await page.keyboard.press('ArrowDown');
+    await expect(rows.first().locator(':focus')).toHaveCount(1);
+  });
+
+  test('deletes a row and brings it back', async ({ page }) => {
+    await page.goto('/records');
+    const rows = page.locator('tbody').getByRole('row');
+    await expect(rows.first()).toBeVisible();
+    const before = await rows.count();
+    await expect(async () => {
+      await page.keyboard.press('b'); // pressed again until the page listens
+      await expect(
+        page.getByRole('combobox', { name: 'Buscar registros' }),
+      ).toBeFocused({ timeout: 1000 });
+    }).toPass();
+
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Backspace');
+    await expect(
+      page.getByText('Registro eliminado', { exact: true }).first(),
+    ).toBeVisible();
+    await expect(rows).toHaveCount(before - 1);
+
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(rows).toHaveCount(before);
+  });
 });
