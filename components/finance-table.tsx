@@ -12,7 +12,6 @@ import {
   X,
 } from 'lucide-react';
 import { useSession } from 'next-auth/react';
-import { useRouter } from 'next/navigation';
 import {
   useCallback,
   useEffect,
@@ -34,6 +33,7 @@ import {
 import { RecordList } from '@/components/records/record-list';
 import { RecordsEmpty } from '@/components/records/records-empty';
 import { useIsDesktop } from '@/components/records/use-is-desktop';
+import { useGoTo } from '@/components/shortcuts/page-change';
 import {
   RecordListSkeleton,
   TableRowsSkeleton,
@@ -120,7 +120,7 @@ export default function FinanceTable({
   searchParams?: SearchParams;
 }) {
   const [isPending, startTransition] = useTransition();
-  const router = useRouter();
+  const goTo = useGoTo();
   const { toast } = useToast();
   const { data: session } = useSession();
   const isDesktop = useIsDesktop();
@@ -188,6 +188,7 @@ export default function FinanceTable({
     rows: entries,
     setRows: setEntries,
     loaded,
+    areOld,
     reload,
   } = useListRows(fetchEntries, NO_ENTRIES);
   useEntriesChanged(reload);
@@ -289,7 +290,7 @@ export default function FinanceTable({
       }
     }
     mutate(params);
-    router.push(`/records?${params.toString()}`);
+    goTo(`/records?${params.toString()}`);
   };
 
   const handleSort = (field: SortField) => {
@@ -449,6 +450,7 @@ export default function FinanceTable({
           <div
             ref={scrollRef}
             data-testid="records-scroll"
+            aria-busy={areOld || undefined}
             data-hidden-left={hiddenLeft ? '' : undefined}
             data-hidden-right={hiddenRight ? '' : undefined}
             style={{ maxHeight }}
@@ -537,7 +539,7 @@ export default function FinanceTable({
                       busy={isPending}
                       onToggle={() => toggleOne(entry.id)}
                       onOpen={() => setDetail(entry)}
-                      onEdit={() => router.push(`/edit/${entry.id}`)}
+                      onEdit={() => goTo(`/edit/${entry.id}`)}
                       onDuplicate={() => handleDuplicate(entry.id)}
                       onDelete={() => handleDelete(entry.id)}
                     />

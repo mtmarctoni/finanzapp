@@ -1,22 +1,23 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 
 import { SearchFilter } from '@/components/search-filter';
 
 jest.mock('next/navigation', () => ({
-  useRouter: jest.fn(),
   useSearchParams: jest.fn(),
   usePathname: jest.fn(),
+}));
+
+const mockGoTo = jest.fn();
+jest.mock('@/components/shortcuts/page-change', () => ({
+  useGoTo: () => mockGoTo,
 }));
 
 const TAGS = ['Butano', 'Gasolina', 'Gas natural', 'Japón'];
 
 describe('SearchFilter tag suggestions', () => {
-  const mockPush = jest.fn();
-
   beforeEach(() => {
     jest.clearAllMocks();
-    (useRouter as jest.Mock).mockReturnValue({ push: mockPush });
     (usePathname as jest.Mock).mockReturnValue('/records');
     withUrl('');
   });
@@ -35,7 +36,7 @@ describe('SearchFilter tag suggestions', () => {
     screen.queryByRole('listbox', { name: 'Etiquetas sugeridas' });
   const shownList = () =>
     screen.getByRole('listbox', { name: 'Etiquetas sugeridas' });
-  const pushedUrls = () => mockPush.mock.calls.map((c) => c[0] as string);
+  const pushedUrls = () => mockGoTo.mock.calls.map((c) => c[0] as string);
   const lastParams = () =>
     new URLSearchParams(pushedUrls().at(-1)?.split('?')[1]);
 
@@ -75,7 +76,7 @@ describe('SearchFilter tag suggestions', () => {
     fireEvent.mouseDown(option);
     fireEvent.click(option);
 
-    expect(mockPush).toHaveBeenCalledTimes(1);
+    expect(mockGoTo).toHaveBeenCalledTimes(1);
     const params = lastParams();
     expect(params.getAll('tag')).toEqual(['Japón', 'Butano']);
     expect(params.get('search')).toBe('repsol');
@@ -113,7 +114,7 @@ describe('SearchFilter tag suggestions', () => {
     fireEvent.keyDown(box(), { key: 'ArrowDown' });
     fireEvent.keyDown(box(), { key: 'Enter' });
 
-    expect(mockPush).toHaveBeenCalledTimes(1);
+    expect(mockGoTo).toHaveBeenCalledTimes(1);
     expect(lastParams().getAll('tag')).toEqual(['Gas natural']);
     expect(lastParams().get('search')).toBe('luz');
   });
@@ -136,7 +137,7 @@ describe('SearchFilter tag suggestions', () => {
 
     fireEvent.submit(screen.getByRole('search'));
 
-    expect(mockPush).toHaveBeenCalledTimes(1);
+    expect(mockGoTo).toHaveBeenCalledTimes(1);
     expect(lastParams().get('search')).toBe('ga');
     expect(lastParams().has('tag')).toBe(false);
     expect(lastParams().get('page')).toBe('1');
@@ -151,7 +152,7 @@ describe('SearchFilter tag suggestions', () => {
 
     // Not prevented: the browser goes on to submit the form.
     expect(enter).toBe(true);
-    expect(mockPush).not.toHaveBeenCalled();
+    expect(mockGoTo).not.toHaveBeenCalled();
   });
 
   it('closes on Escape and keeps the text', () => {
@@ -162,7 +163,7 @@ describe('SearchFilter tag suggestions', () => {
 
     expect(list()).not.toBeInTheDocument();
     expect(box().value).toBe('ga');
-    expect(mockPush).not.toHaveBeenCalled();
+    expect(mockGoTo).not.toHaveBeenCalled();
 
     type('gas');
     expect(list()).toBeInTheDocument();

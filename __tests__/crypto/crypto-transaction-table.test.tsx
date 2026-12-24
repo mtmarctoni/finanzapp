@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 
 import CryptoTransactionTable from '@/components/crypto/crypto-transaction-table';
+import { takesKeys } from '@/components/shortcuts/targets';
 import {
   deleteCryptoTransaction,
   duplicateCryptoTransaction,
@@ -15,8 +16,14 @@ jest.mock('next-auth/react', () => ({
   })),
 }));
 
-jest.mock('next/navigation', () => ({
-  useRouter: jest.fn(() => ({ push: jest.fn() })),
+const mockGoTo = jest.fn();
+jest.mock('@/components/shortcuts/page-change', () => ({
+  useGoTo: () => mockGoTo,
+  GoLink: ({ children, ...props }: React.ComponentProps<'a'>) => (
+    <a {...props} data-go-link>
+      {children}
+    </a>
+  ),
 }));
 
 jest.mock('@/components/crypto/crypto-form-sheet', () => ({
@@ -111,6 +118,30 @@ describe('CryptoTransactionTable', () => {
     expect(rowCheckbox('page-2')).toBeInTheDocument();
   });
 
+  it('gives no key to the old rows while another page loads', async () => {
+    mockGet.mockResolvedValue({ ...page(['page-1']), totalPages: 2 });
+    const { rerender } = render(
+      <CryptoTransactionTable searchParams={{ page: '1' }} />,
+    );
+    await screen.findByRole('checkbox', { name: /page-1/ });
+    expect(takesKeys(rowCheckbox('page-1') as HTMLElement)).toBe(true);
+
+    let answer: (value: unknown) => void = () => undefined;
+    mockGet.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    rerender(<CryptoTransactionTable searchParams={{ page: '2' }} />);
+    expect(takesKeys(rowCheckbox('page-1') as HTMLElement)).toBe(false);
+    expect(
+      takesKeys(screen.getByRole('link', { name: 'Página anterior' })),
+    ).toBe(true);
+
+    await act(async () => answer({ ...page(['page-2'], 2), totalPages: 2 }));
+    expect(takesKeys(rowCheckbox('page-2') as HTMLElement)).toBe(true);
+  });
+
   describe('Duplicar', () => {
     let store: () => void;
     const copyButton = () => screen.getByRole('button', { name: 'Duplicar' });
@@ -169,6 +200,19 @@ describe('CryptoTransactionTable', () => {
       expect(rowCheckbox('page-1')).not.toBeInTheDocument();
       expect(rowCheckbox('page-2')).toBeInTheDocument();
     });
+  });
+
+  it('marks the page while another page or another order loads', async () => {
+    mockGet.mockResolvedValue({ ...page(['one']), totalPages: 2 });
+    render(<CryptoTransactionTable searchParams={{ page: '1' }} />);
+
+    expect(
+      await screen.findByRole('link', { name: 'Página siguiente' }),
+    ).toHaveAttribute('data-go-link');
+    fireEvent.click(screen.getByRole('button', { name: 'Fecha' }));
+    expect(mockGoTo.mock.calls).toEqual([
+      ['/investment/crypto?page=1&sortBy=transaction_date&sortOrder=asc'],
+    ]);
   });
 
   it('keeps rows whose delete failed and reports them', async () => {

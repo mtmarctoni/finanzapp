@@ -1,20 +1,22 @@
 import { render, screen, fireEvent, within } from '@testing-library/react';
-import { useRouter, useSearchParams, usePathname } from 'next/navigation';
+import { useSearchParams, usePathname } from 'next/navigation';
 
 import { SearchFilter } from '@/components/search-filter';
 
 // Mock Next.js modules
 jest.mock('next/navigation', () => ({
-  useRouter: jest.fn(),
   useSearchParams: jest.fn(),
   usePathname: jest.fn(),
+}));
+
+const mockGoTo = jest.fn();
+jest.mock('@/components/shortcuts/page-change', () => ({
+  useGoTo: () => mockGoTo,
 }));
 
 const PLACEHOLDER = 'Buscar por texto o etiqueta...';
 
 describe('SearchFilter', () => {
-  const mockPush = jest.fn();
-
   const withParams = (values: Record<string, string>) => {
     const params = new URLSearchParams(values);
     (useSearchParams as jest.Mock).mockReturnValue(params);
@@ -22,14 +24,13 @@ describe('SearchFilter', () => {
 
   /** The URL the component last navigated to, as URLSearchParams. */
   const lastPushed = () => {
-    const url = mockPush.mock.calls.at(-1)?.[0] as string;
+    const url = mockGoTo.mock.calls.at(-1)?.[0] as string;
     const [path, query = ''] = url.split('?');
     return { path, params: new URLSearchParams(query) };
   };
 
   beforeEach(() => {
     jest.clearAllMocks();
-    (useRouter as jest.Mock).mockReturnValue({ push: mockPush });
     (usePathname as jest.Mock).mockReturnValue('/records');
     withParams({});
   });
@@ -147,7 +148,7 @@ describe('SearchFilter', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Limpiar' }));
 
-    expect(mockPush).toHaveBeenLastCalledWith('/records?page=1');
+    expect(mockGoTo).toHaveBeenLastCalledWith('/records?page=1');
     expect(
       screen.getByPlaceholderText<HTMLInputElement>(PLACEHOLDER).value,
     ).toBe('');
@@ -155,18 +156,15 @@ describe('SearchFilter', () => {
 });
 
 describe('SearchFilter tag filter', () => {
-  const mockPush = jest.fn();
-
   beforeEach(() => {
     jest.clearAllMocks();
-    (useRouter as jest.Mock).mockReturnValue({ push: mockPush });
     (usePathname as jest.Mock).mockReturnValue('/records');
   });
 
   const withUrl = (url: string) =>
     (useSearchParams as jest.Mock).mockReturnValue(new URLSearchParams(url));
   const pushed = () => {
-    const url = mockPush.mock.calls.at(-1)?.[0] as string;
+    const url = mockGoTo.mock.calls.at(-1)?.[0] as string;
     return new URLSearchParams(url.split('?')[1]);
   };
   const openSheet = () => {
@@ -181,10 +179,10 @@ describe('SearchFilter tag filter', () => {
     const dialog = openSheet();
     fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Viaje' }));
     fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Japón' }));
-    expect(mockPush).not.toHaveBeenCalled();
+    expect(mockGoTo).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Aplicar' }));
 
-    expect(mockPush).toHaveBeenLastCalledWith(
+    expect(mockGoTo).toHaveBeenLastCalledWith(
       '/records?tag=Viaje&tag=Jap%C3%B3n&page=1',
     );
   });
@@ -296,7 +294,7 @@ describe('SearchFilter tag filter', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Limpiar' }));
 
-    expect(mockPush).toHaveBeenLastCalledWith('/records?page=1');
+    expect(mockGoTo).toHaveBeenLastCalledWith('/records?page=1');
   });
 
   it('keeps the tags when another filter changes', () => {

@@ -35,6 +35,8 @@ export function useListRows<Rows extends { failed?: boolean }>(
   return {
     rows: shown.rows,
     loaded: shown.by !== null,
+    /** True while the rows on screen are those of the search or page before. */
+    areOld: shown.by !== load,
     setRows: useCallback(
       (change: (rows: Rows) => Rows) =>
         setShown((old) => ({ ...old, rows: change(old.rows) })),

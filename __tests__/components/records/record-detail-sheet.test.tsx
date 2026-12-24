@@ -1,11 +1,19 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { use, useState } from 'react';
 
 import { RecordDetailSheet } from '@/components/records/record-detail-sheet';
+import { takesKeys } from '@/components/shortcuts/targets';
 import { formatCurrency } from '@/lib/utils';
 import type { Entry } from '@/types/finance';
 
-jest.mock('next/navigation', () => ({
-  useRouter: jest.fn(() => ({ push: jest.fn() })),
+const mockGoTo = jest.fn();
+jest.mock('@/components/shortcuts/page-change', () => ({
+  useGoTo: () => mockGoTo,
+  GoLink: ({ children, ...props }: React.ComponentProps<'a'>) => (
+    <a {...props} data-go-link>
+      {children}
+    </a>
+  ),
 }));
 
 const base: Entry = {
@@ -27,14 +35,21 @@ const base: Entry = {
   updated_at: '2026-12-01T10:00:00.000Z',
 };
 
-function renderSheet(entry: Partial<Entry>, onOpenChange = jest.fn()) {
+function renderSheet(
+  entry: Partial<Entry>,
+  onOpenChange = jest.fn(),
+  beside: React.ReactNode = null,
+) {
   render(
-    <RecordDetailSheet
-      entry={{ ...base, ...entry }}
-      onOpenChange={onOpenChange}
-      onDuplicate={jest.fn()}
-      onDelete={jest.fn()}
-    />,
+    <>
+      {beside}
+      <RecordDetailSheet
+        entry={{ ...base, ...entry }}
+        onOpenChange={onOpenChange}
+        onDuplicate={jest.fn()}
+        onDelete={jest.fn()}
+      />
+    </>,
   );
   return screen.getByRole('dialog');
 }
@@ -96,16 +111,35 @@ describe('RecordDetailSheet', () => {
     renderSheet({ tags: ['GSX', 'Viaje & co #2'] }, onOpenChange);
 
     const tags = within(field('Etiquetas'));
-    expect(tags.getByRole('link', { name: 'GSX' })).toHaveAttribute(
-      'href',
-      '/records?tag=GSX',
-    );
+    const link = tags.getByRole('link', { name: 'GSX' });
+    expect(link).toHaveAttribute('href', '/records?tag=GSX');
+    expect(link).toHaveAttribute('data-go-link');
     expect(tags.getByRole('link', { name: 'Viaje & co #2' })).toHaveAttribute(
       'href',
       `/records?tag=${encodeURIComponent('Viaje & co #2')}`,
     );
 
-    fireEvent.click(tags.getByRole('link', { name: 'GSX' }));
+    fireEvent.click(link);
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it('gives no more keys to its buttons once Editar was pressed', async () => {
+    const never = new Promise<null>(() => {});
+    function EditPage() {
+      const [page, setPage] = useState<Promise<null> | null>(null);
+      mockGoTo.mockImplementation(() => setPage(never));
+      return page && use(page);
+    }
+    renderSheet({}, undefined, <EditPage />);
+    const copy = screen.getByRole('button', { name: 'Duplicar entrada e1' });
+    expect(takesKeys(copy)).toBe(true);
+
+    await act(async () =>
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Editar entrada e1' }),
+      ),
+    );
+    expect(mockGoTo.mock.calls).toEqual([['/edit/e1']]);
+    expect(takesKeys(copy)).toBe(false);
   });
 });

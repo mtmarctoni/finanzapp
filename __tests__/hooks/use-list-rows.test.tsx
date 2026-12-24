@@ -58,6 +58,21 @@ it('keeps the old rows until the new ones are there', async () => {
   expect(names()).toEqual(['C']);
 });
 
+it('says when the rows on screen are from the search before', async () => {
+  const first = slowLoad();
+  const next = slowLoad();
+  const { list, search } = renderList(first.load);
+  await first.answer(0, { names: ['A'] });
+  expect(list().areOld).toBe(false);
+  act(() => list().reload());
+  expect(list().areOld).toBe(false);
+
+  search(next.load);
+  expect(list().areOld).toBe(true);
+  await next.answer(0, { names: [], failed: true });
+  expect(list().areOld).toBe(false);
+});
+
 it('drops an answer that comes after a newer request', async () => {
   const first = slowLoad();
   const next = slowLoad();

@@ -20,14 +20,13 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useSession } from 'next-auth/react';
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useCallback, useState, useTransition } from 'react';
 
 import {
   openCryptoForm,
   useCryptoChanged,
 } from '@/components/crypto/crypto-form-sheet';
+import { GoLink, useGoTo } from '@/components/shortcuts/page-change';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
@@ -151,7 +150,7 @@ export default function CryptoTransactionTable({
   };
 }) {
   const [isPending, startTransition] = useTransition();
-  const router = useRouter();
+  const goTo = useGoTo();
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
   const search = searchParams?.search ?? '';
@@ -217,6 +216,7 @@ export default function CryptoTransactionTable({
   const {
     rows: transactions,
     setRows: setTransactions,
+    areOld,
     reload,
   } = useListRows<CryptoTransactionsResponse>(
     fetchTransactions,
@@ -251,7 +251,7 @@ export default function CryptoTransactionTable({
     const params = new URLSearchParams(searchParams);
     params.set('sortBy', field);
     params.set('sortOrder', nextOrder);
-    router.push(`/investment/crypto?${params.toString()}`);
+    goTo(`/investment/crypto?${params.toString()}`);
   };
 
   const handleDelete = async (id: string) => {
@@ -457,7 +457,10 @@ export default function CryptoTransactionTable({
           </ul>
 
           {/* Desktop: table */}
-          <div className="hidden overflow-hidden rounded-[20px] border border-hairline bg-surface md:block">
+          <div
+            aria-busy={areOld || undefined}
+            className="hidden overflow-hidden rounded-[20px] border border-hairline bg-surface md:block"
+          >
             <table className="w-full text-[14px]">
               <thead className="border-b border-hairline text-left text-[11px] text-faint">
                 <tr>
@@ -676,9 +679,9 @@ function PageLink({
     );
   }
   return (
-    <Link href={href} className={className} aria-label={label}>
+    <GoLink href={href} className={className} aria-label={label}>
       {children}
-    </Link>
+    </GoLink>
   );
 }
 

@@ -1,13 +1,13 @@
 'use client';
 
 import { Copy, Pencil, Trash2 } from 'lucide-react';
-import { useRouter } from 'next/navigation';
-import { createElement, useState } from 'react';
+import { createElement, useState, useTransition } from 'react';
 
 import {
   CategoryTile,
   paymentIcon,
 } from '@/components/quick-add/category-icon';
+import { useGoTo } from '@/components/shortcuts/page-change';
 import { TagChip, tagHref } from '@/components/tag-chip';
 import { Button } from '@/components/ui/button';
 import {
@@ -60,7 +60,9 @@ export function RecordDetailSheet({
   onDelete: (id: string) => void;
   busy?: boolean;
 }) {
-  const router = useRouter();
+  const goTo = useGoTo();
+  // The window stays until the edit page is there, and meanwhile takes no keys.
+  const [leaving, startLeaving] = useTransition();
   const [confirming, setConfirming] = useState(false);
 
   // Keep the last entry rendered while the sheet animates out.
@@ -87,6 +89,7 @@ export function RecordDetailSheet({
       }}
     >
       <DialogContent
+        aria-busy={leaving || undefined}
         className="gap-0 px-4 pt-3 sm:px-6 sm:pt-6"
         onOpenAutoFocus={(ev) => {
           ev.preventDefault();
@@ -214,7 +217,7 @@ export function RecordDetailSheet({
             <SheetAction
               label="Editar"
               aria-label={`Editar entrada ${e.id}`}
-              onClick={() => router.push(`/edit/${e.id}`)}
+              onClick={() => startLeaving(() => goTo(`/edit/${e.id}`))}
             >
               <Pencil />
             </SheetAction>
