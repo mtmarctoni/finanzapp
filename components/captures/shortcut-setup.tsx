@@ -68,7 +68,7 @@ export function ShortcutSetup() {
     <div id="capturas" className="scroll-mt-6">
       <SettingsGroup
         title="Capturas desde el iPhone"
-        footer="La imagen no se guarda: solo se lee y se descarta. Las capturas dudosas se guardan para revisar en Registros > Capturas."
+        footer="La imagen no se guarda: solo se lee y se descarta. Cada captura espera en Registros > Capturas hasta que la confirmes."
       >
         <SettingsRow
           icon={
@@ -104,8 +104,9 @@ export function ShortcutSetup() {
         <div className="px-4 py-4 text-[13px] leading-relaxed text-subtle">
           <p>
             Después de pagar, haz una captura del movimiento en la app de tu
-            banco, compártela con el atajo y FinanzApp lo guarda sola. Te avisa
-            con una notificación; no hace falta abrir la app.
+            banco, compártela con el atajo y FinanzApp lo guarda como tú lo
+            harías. Te avisa con una notificación. Después solo tienes que
+            confirmarlo en Registros &gt; Capturas.
           </p>
           <p className="mt-2">
             Necesitas una clave API (más arriba). Crea el atajo una vez en la
@@ -177,9 +178,10 @@ export function ShortcutSetup() {
             Revisar
           </h3>
           <p className="mt-1">
-            La notificación no abre ningún enlace. Cuando diga{' '}
-            <Strong>Guardado para revisar</Strong>, abre FinanzApp y ve a
-            Registros &gt; Capturas: ahí confirmas, editas o borras.
+            Cada captura espera en Registros &gt; Capturas hasta que la
+            confirmes, la edites o la borres. Cuando la notificación diga{' '}
+            <Strong>Guardado para revisar</Strong>, hay algo que comprobar y te
+            dice qué. La notificación no abre ningún enlace.
           </p>
         </div>
       </SettingsGroup>
