@@ -2,8 +2,6 @@ import { randomBytes } from 'node:crypto';
 
 import { test as base, expect, type Page } from '@playwright/test';
 
-import type { MerchantRecord } from '@/lib/merchants/repo';
-
 import { signInAsTestUser } from './utils/auth';
 import { openReceiptSheet } from './utils/quick-add';
 
@@ -17,26 +15,25 @@ const CANNED_PARSE = {
     fecha: '2026-09-20',
     hora: 12,
     minuto: 30,
-    tipo: 'Supermercado',
+    tipo: 'Comida',
     accion: 'Gasto',
     plataforma_pago: 'Visa',
     cantidad: 43.2,
     detalle1: 'Leche y pan',
-    detalle2: '',
   },
   receipt: {
     confianza: 0.9,
     needsReview: false,
     reviewReasons: [],
-    categorySource: 'model',
   },
   providerUsed: 'opencode',
   modelUsed: 'mimo-v2.5-free',
 };
 
-async function receiptEntries(page: Page, merchant: string) {
+/** Entries by Qué, which every test run makes unique. */
+async function receiptEntries(page: Page, que: string) {
   const response = await page.request.get(
-    `/api/entries?${new URLSearchParams({ que: merchant, accion: 'todos' })}`,
+    `/api/entries?${new URLSearchParams({ que, accion: 'todos' })}`,
   );
   expect(response.ok()).toBe(true);
   return (await response.json()) as {
@@ -46,57 +43,40 @@ async function receiptEntries(page: Page, merchant: string) {
       que: string;
       tipo: string;
       cantidad: number | string;
+      detalle1: string | null;
+      detalle2: string | null;
     }[];
   };
 }
 
-async function receiptMerchants(page: Page, merchant: string) {
-  const response = await page.request.get('/api/merchants');
-  expect(response.ok()).toBe(true);
-  const { merchants } = (await response.json()) as {
-    merchants: MerchantRecord[];
-  };
-  return merchants.filter((row) => row.canonical_name === merchant);
-}
-
 const test = base.extend<{
-  receipt: { merchant: string; contentHash: string };
+  receipt: { que: string; contentHash: string };
 }>({
   receipt: [
     async ({ page }, use) => {
       // Browsers, retries and repeated runs share a user and database, but
-      // must each exercise a fresh save and merchant confirmation.
+      // must each exercise a fresh save.
       const contentHash = randomBytes(32).toString('hex');
-      const merchant = `Mercadona E2E ${contentHash}`;
-      await use({ merchant, contentHash });
+      const que = `Supermercado E2E ${contentHash}`;
+      await use({ que, contentHash });
 
       // Teardown has its own budget, including after a failed or timed-out test.
-      try {
-        const entries = await receiptEntries(page, merchant);
-        if (entries.totalItems > 0) {
-          await page.goto(
-            `/records?${new URLSearchParams({ que: merchant, accion: 'todos' })}`,
-          );
-          for (const entry of entries.data) {
-            await page
-              .getByRole('button', {
-                name: `Eliminar entrada ${entry.id}`,
-                exact: true,
-              })
-              .click();
-          }
-          await expect(async () => {
-            expect((await receiptEntries(page, merchant)).totalItems).toBe(0);
-          }).toPass({ timeout: 15000 });
+      const entries = await receiptEntries(page, que);
+      if (entries.totalItems > 0) {
+        await page.goto(
+          `/records?${new URLSearchParams({ que, accion: 'todos' })}`,
+        );
+        for (const entry of entries.data) {
+          await page
+            .getByRole('button', {
+              name: `Eliminar entrada ${entry.id}`,
+              exact: true,
+            })
+            .click();
         }
-      } finally {
-        for (const row of await receiptMerchants(page, merchant)) {
-          const deleted = await page.request.delete(
-            `/api/merchants?${new URLSearchParams({ id: row.id })}`,
-          );
-          expect(deleted.ok()).toBe(true);
-        }
-        expect(await receiptMerchants(page, merchant)).toEqual([]);
+        await expect(async () => {
+          expect((await receiptEntries(page, que)).totalItems).toBe(0);
+        }).toPass({ timeout: 15000 });
       }
     },
     { timeout: 30000 },
@@ -108,23 +88,26 @@ test.describe('Receipt upload', () => {
     await signInAsTestUser(page);
   });
 
-  test('prefills the form, and a correction is what gets remembered', async ({
+  test('prefills the form the way the owner files the shop, and saves what they correct', async ({
     page,
     receipt,
   }) => {
-    expect((await receiptEntries(page, receipt.merchant)).totalItems).toBe(0);
-    expect(await receiptMerchants(page, receipt.merchant)).toEqual([]);
+    expect((await receiptEntries(page, receipt.que)).totalItems).toBe(0);
 
     await page.route('**/api/ai/parse-receipt', async (route) => {
       await route.fulfill({
         status: 200,
         json: {
           ...CANNED_PARSE,
-          parsedData: { ...CANNED_PARSE.parsedData, que: receipt.merchant },
+          parsedData: {
+            ...CANNED_PARSE.parsedData,
+            que: receipt.que,
+            detalle2: 'Mercadona',
+          },
           receipt: {
             ...CANNED_PARSE.receipt,
             contentHash: receipt.contentHash,
-            comercio: receipt.merchant,
+            comercio: 'MERCADONA AVDA DIAGONAL 0412',
           },
         },
       });
@@ -150,55 +133,34 @@ test.describe('Receipt upload', () => {
     // is registered after the navigation that triggers the request.)
     await page.waitForLoadState('networkidle');
 
-    // The user disagrees with the prefill.
-    //
-    // Selectors are the combobox accessible names ("Acción", "Tipo", "Qué",
-    // "Plataforma de pago"), not the placeholder text. Two traps here:
-    //   1. The plan's `Seleccionar tipo...` placeholder is *gone* the moment
-    //      the receipt prefills Tipo with "Supermercado".
-    //   2. The sibling placeholder `Selecciona un tipo` is `accion`
-    //      (Ingreso/Gasto). Choosing a category from that combobox silently
-    //      records an income or an expense instead, and the assertions at the
-    //      bottom then fail for a reason unrelated to this feature.
-    await page.getByRole('combobox', { name: 'Categoría' }).click();
-    await page.getByRole('option', { name: 'Limpieza' }).click();
+    // The owner's own names arrive as they are: "Comida" is not turned into
+    // the standard "Restaurantes".
+    const category = page.getByRole('combobox', { name: 'Categoría' });
+    await expect(category).toHaveText('Comida');
+    await expect(page.getByRole('combobox', { name: 'Qué' })).toHaveText(
+      receipt.que,
+    );
+    await expect(page.getByRole('combobox', { name: 'Comercio' })).toHaveText(
+      'Mercadona',
+    );
 
-    // `Qué` is already the unique merchant from the prefill, so there is nothing
-    // to re-select: the point of the test is which category gets remembered.
+    // The user disagrees with the category.
+    await category.click();
+    await page.getByRole('option', { name: 'Limpieza' }).click();
 
     await page.getByRole('button', { name: 'Guardar' }).click();
     await page.waitForURL(/\/records/, { timeout: 30000 });
 
-    const saved = await receiptEntries(page, receipt.merchant);
+    const saved = await receiptEntries(page, receipt.que);
     expect(saved.totalItems).toBe(1);
     expect(saved.data).toHaveLength(1);
     expect(saved.data[0]).toMatchObject({
-      que: receipt.merchant,
+      que: receipt.que,
       tipo: 'Limpieza',
+      detalle1: 'Leche y pan',
+      detalle2: 'Mercadona',
     });
     expect(Number(saved.data[0].cantidad)).toBe(43.2);
-
-    const learned = await receiptMerchants(page, receipt.merchant);
-    expect(learned).toHaveLength(1);
-    expect(learned[0]).toMatchObject({
-      tipo: 'Limpieza',
-      veces_confirmado: 1,
-      veces_corregido: 0,
-    });
-
-    // Learned merchants are listed on the profile page.
-    await page.goto('/user');
-
-    // The remembered category is the saved one, not the prefill. The merchant
-    // did not exist before this save, so `applyMerchantConfirmation` inserts
-    // it with veces_confirmado = 1 and veces_corregido = 0 — the category the
-    // user typed is what the memory holds.
-    const row = page
-      .getByRole('listitem')
-      .filter({ hasText: receipt.merchant });
-    await expect(row).toContainText('Limpieza');
-    await expect(row).not.toContainText('Supermercado');
-    await expect(row).toContainText('1 confirmada');
   });
 
   test('rejects a non-image before the model is reached', async ({ page }) => {
@@ -227,7 +189,12 @@ test.describe('Receipt upload', () => {
           success: true,
           duplicate: true,
           duplicateKind: 'exact',
-          entry: { id: 'e-1', que: 'Mercadona E2E', cantidad: 43.2 },
+          entry: {
+            id: 'e-1',
+            que: 'Supermercado',
+            comercio: 'Mercadona E2E',
+            cantidad: 43.2,
+          },
         },
       });
     });
@@ -241,7 +208,9 @@ test.describe('Receipt upload', () => {
     await page.getByRole('button', { name: 'Analizar recibo' }).click();
 
     await expect(
-      page.getByRole('status').filter({ hasText: 'Ya tienes esta entrada' }),
+      page.getByRole('status').filter({
+        hasText: 'Ya tienes esta entrada: Mercadona E2E, 43.2.',
+      }),
     ).toBeVisible();
     await expect(page).toHaveURL(/\/dashboard/);
   });

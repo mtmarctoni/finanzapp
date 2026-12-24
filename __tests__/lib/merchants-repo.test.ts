@@ -1,183 +1,57 @@
-import { withClient, withPool } from '@/lib/db';
-import {
-  applyMerchantConfirmation,
-  deleteMerchantById,
-  findMerchantByNormalizedName,
-  isTrustedMerchant,
-  listMerchants,
-  type MerchantRecord,
-} from '@/lib/merchants/repo';
+/** @jest-environment node */
 
-jest.mock('@/lib/db', () => ({
-  withClient: jest.fn(),
-  withPool: jest.fn(),
-}));
+import { withClient } from '@/lib/db';
+import { recordMerchantSeen } from '@/lib/merchants/repo';
+
+jest.mock('@/lib/db', () => ({ withClient: jest.fn() }));
 
 const withClientMock = withClient as jest.MockedFunction<typeof withClient>;
-const withPoolMock = withPool as jest.MockedFunction<typeof withPool>;
 
-const RECORD: MerchantRecord = {
-  id: 'm-1',
-  canonical_name: 'Mercadona',
-  normalized_name: 'mercadona',
-  tipo: 'Supermercado',
-  plataforma_pago: 'Tarjeta',
-  veces_visto: 3,
-  veces_confirmado: 2,
-  veces_corregido: 0,
-};
-
-function mockWrite(rows: unknown[] = []) {
-  const sql = jest.fn().mockResolvedValue({ rows, rowCount: rows.length });
+function mockWrite() {
+  const sql = jest.fn().mockResolvedValue({ rows: [{ id: 'm-1' }] });
   withClientMock.mockImplementation(async (fn) => await fn({ sql } as never));
   return sql;
 }
 
-function mockRead(rows: unknown[]) {
-  const query = jest.fn().mockResolvedValue({ rows, rowCount: rows.length });
-  withPoolMock.mockImplementation(async (fn) => await fn({ query } as never));
-  return query;
+/** The statement as one string, and the values bound to it. */
+function statement(sql: jest.Mock): { text: string; values: unknown[] } {
+  const [strings, ...values] = sql.mock.calls[0] ?? [];
+  return { text: (strings as string[]).join('?'), values };
 }
 
 beforeEach(() => {
   jest.clearAllMocks();
 });
 
-describe('isTrustedMerchant', () => {
-  it('is untrusted when neither confirmations nor corrections are recorded', () => {
-    expect(
-      isTrustedMerchant({ ...RECORD, veces_confirmado: 0, veces_corregido: 0 }),
-    ).toBe(false);
-  });
-
-  it('is trusted after a single confirmation', () => {
-    expect(isTrustedMerchant({ ...RECORD, veces_confirmado: 1 })).toBe(true);
-  });
-
-  // Review Focus #5: a correction must not demote the row back to untrusted,
-  // or the wrong value keeps being offered and the correction is lost.
-  it('stays trusted after a correction', () => {
-    expect(
-      isTrustedMerchant({
-        ...RECORD,
-        veces_confirmado: 0,
-        veces_corregido: 1,
-      }),
-    ).toBe(true);
-  });
-});
-
-describe('findMerchantByNormalizedName', () => {
-  it('returns null when there is no row', async () => {
-    mockRead([]);
+describe('recordMerchantSeen', () => {
+  it('counts one more sighting of the printed name and returns its id', async () => {
+    const sql = mockWrite();
     await expect(
-      findMerchantByNormalizedName('mercadona', 'user-1'),
-    ).resolves.toBeNull();
+      recordMerchantSeen('user-1', 'MERCADONA S.A. 1234'),
+    ).resolves.toBe('m-1');
+    const { text, values } = statement(sql);
+    expect(text).toContain('ON CONFLICT (user_id, normalized_name)');
+    expect(text).toContain('veces_visto = merchants.veces_visto + 1');
+    expect(values).toEqual(['user-1', 'MERCADONA S.A. 1234', 'mercadona']);
   });
 
-  it('scopes the lookup to the user id', async () => {
-    const query = mockRead([RECORD]);
-    await expect(
-      findMerchantByNormalizedName('mercadona', 'user-1'),
-    ).resolves.toEqual(RECORD);
-    expect(query).toHaveBeenCalledWith(expect.any(String), [
-      'mercadona',
-      'user-1',
-    ]);
+  it('writes no category and no platform', async () => {
+    const sql = mockWrite();
+    await recordMerchantSeen('user-1', 'Mercadona');
+    expect(statement(sql).text).not.toMatch(/tipo|plataforma_pago/);
   });
 
-  it('does not query at all for an empty normalized name', async () => {
-    mockRead([RECORD]);
-    await expect(
-      findMerchantByNormalizedName('', 'user-1'),
-    ).resolves.toBeNull();
-    expect(withPoolMock).not.toHaveBeenCalled();
-  });
-});
-
-describe('applyMerchantConfirmation', () => {
-  // Review Focus #5: the SQL itself must overwrite the stored tipo and count
-  // the correction, atomically, in one statement.
-  it('increments veces_corregido and overwrites tipo when the value differs', async () => {
-    const sql = mockWrite([]);
-    await applyMerchantConfirmation({
-      userId: 'user-1',
-      comercio: 'Mercadona',
-      tipo: 'Supermercado',
-      plataforma_pago: 'Tarjeta',
-    });
-    const [query] = sql.mock.calls[0] as [TemplateStringsArray, ...unknown[]];
-    const text = query.join('?').replace(/\s+/g, ' ');
-    expect(text).toContain('THEN merchants.veces_corregido + 1');
-    expect(text).toContain('ELSE merchants.veces_confirmado + 1');
-    expect(text).toContain('tipo = EXCLUDED.tipo');
-    expect(text).toContain('plataforma_pago = EXCLUDED.plataforma_pago');
+  it('cuts a name that is too long for the column', async () => {
+    const sql = mockWrite();
+    await recordMerchantSeen('user-1', 'a'.repeat(300));
+    expect(statement(sql).values[1]).toHaveLength(255);
   });
 
-  it('counts only a category change as a correction, never the payment method', async () => {
-    // Paying the same merchant by card one week and Bizum the next is not a
-    // correction; the CASE must compare tipo alone.
-    const sql = mockWrite([]);
-    await applyMerchantConfirmation({
-      userId: 'user-1',
-      comercio: 'Mercadona',
-      tipo: 'Supermercado',
-      plataforma_pago: 'Bizum',
-    });
-    const [query] = sql.mock.calls[0] as [TemplateStringsArray, ...unknown[]];
-    const text = query.join('?').replace(/\s+/g, ' ');
-    expect(text).toContain('merchants.tipo IS DISTINCT FROM EXCLUDED.tipo');
-    expect(text).not.toContain('plataforma_pago IS DISTINCT');
-  });
-
-  it('does not count the confirmation itself as a new sighting', async () => {
-    // recordMerchantSeen already counted this receipt at parse time; if the
-    // confirm bumped veces_visto again, one receipt would read as two.
-    const sql = mockWrite([]);
-    await applyMerchantConfirmation({
-      userId: 'user-1',
-      comercio: 'Mercadona',
-      tipo: 'Supermercado',
-      plataforma_pago: 'Tarjeta',
-    });
-    const [query] = sql.mock.calls[0] as [TemplateStringsArray, ...unknown[]];
-    expect(query.join('?').replace(/\s+/g, ' ')).not.toContain(
-      'veces_visto = merchants.veces_visto + 1',
+  it('refuses a name with nothing to recognise it by', async () => {
+    const sql = mockWrite();
+    await expect(recordMerchantSeen('user-1', '24/7')).rejects.toThrow(
+      'Merchant name is required',
     );
-  });
-
-  it('rejects an unnormalisable merchant name', async () => {
-    mockWrite([]);
-    await expect(
-      applyMerchantConfirmation({
-        userId: 'user-1',
-        comercio: '',
-        tipo: 'Supermercado',
-        plataforma_pago: 'Tarjeta',
-      }),
-    ).rejects.toThrow('Merchant name is required');
-    expect(withClientMock).not.toHaveBeenCalled();
-  });
-});
-
-describe('listMerchants and deleteMerchantById', () => {
-  it('lists newest sightings first, scoped to the user', async () => {
-    const query = mockRead([RECORD]);
-    await expect(listMerchants('user-1')).resolves.toEqual([RECORD]);
-    const [text, params] = query.mock.calls[0] as [string, string[]];
-    expect(text).toContain('ORDER BY veces_visto DESC');
-    expect(params).toEqual(['user-1']);
-  });
-
-  it('deletes by id and user id together', async () => {
-    const sql = mockWrite([]);
-    await deleteMerchantById('m-1', 'user-1');
-    const [query, ...params] = sql.mock.calls[0] as [
-      TemplateStringsArray,
-      ...unknown[],
-    ];
-    expect(query.join('?')).toContain('DELETE FROM merchants');
-    expect(query.join('?')).toContain('AND user_id =');
-    expect(params).toEqual(['m-1', 'user-1']);
+    expect(sql).not.toHaveBeenCalled();
   });
 });

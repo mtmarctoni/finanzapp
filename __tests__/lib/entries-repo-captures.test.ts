@@ -23,14 +23,8 @@ beforeEach(() => {
 
 describe('promoteCapture', () => {
   it('turns a pending capture of this user into a reviewed captura', async () => {
-    query.mockResolvedValue({
-      rows: [{ que: 'Mercadona', tipo: 'Hogar', plataforma_pago: 'Revolut' }],
-    });
-    await expect(promoteCapture('e-1', 'user-1')).resolves.toEqual({
-      que: 'Mercadona',
-      tipo: 'Hogar',
-      plataforma_pago: 'Revolut',
-    });
+    query.mockResolvedValue({ rows: [{ id: 'e-1' }] });
+    await expect(promoteCapture('e-1', 'user-1')).resolves.toBe(true);
     const [sql, params] = query.mock.calls[0] ?? [];
     expect(sql).toContain("SET origen = 'captura'");
     expect(sql).toContain('user_id = $2');
@@ -41,8 +35,8 @@ describe('promoteCapture', () => {
     expect(params).toEqual(['e-1', 'user-1', 'captura\\_revisar%']);
   });
 
-  it('answers null when there is nothing to promote', async () => {
+  it('answers false when there is nothing to promote', async () => {
     query.mockResolvedValue({ rows: [] });
-    await expect(promoteCapture('e-1', 'user-1')).resolves.toBeNull();
+    await expect(promoteCapture('e-1', 'user-1')).resolves.toBe(false);
   });
 });

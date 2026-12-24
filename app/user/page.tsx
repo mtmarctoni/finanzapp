@@ -7,7 +7,6 @@ import { useState, useSyncExternalStore } from 'react';
 
 import { ApiKeyManager } from '@/components/api-key-manager';
 import { ShortcutSetup } from '@/components/captures/shortcut-setup';
-import { MerchantMemoryCard } from '@/components/merchants/MerchantMemoryCard';
 import { PageHeader } from '@/components/page-header';
 import {
   SettingsGroup,
@@ -203,8 +202,6 @@ export default function UserPage() {
         <ApiKeyManager />
 
         <ShortcutSetup />
-
-        <MerchantMemoryCard />
 
         <SettingsGroup title="Apariencia">
           <ThemeRows />

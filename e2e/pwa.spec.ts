@@ -16,10 +16,6 @@ async function mockProfile(page: Page) {
     '**/api/api-keys',
     async (route) => await route.fulfill({ json: { data: [] } }),
   );
-  await page.route(
-    '**/api/merchants',
-    async (route) => await route.fulfill({ json: { merchants: [] } }),
-  );
 }
 
 test.describe('PWA installation', () => {
