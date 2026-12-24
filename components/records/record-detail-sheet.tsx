@@ -194,8 +194,10 @@ export function RecordDetailSheet({
               Podrás deshacerlo durante unos segundos.
             </p>
             <div className="mt-4 grid grid-cols-2 gap-2">
+              {/* Safari skips a button without a tabIndex. */}
               <Button
                 variant="secondary"
+                tabIndex={0}
                 onClick={() => setConfirming(false)}
                 // oxlint-disable-next-line jsx-a11y/no-autofocus -- focus the safe choice in the delete confirmation
                 autoFocus
@@ -204,6 +206,7 @@ export function RecordDetailSheet({
               </Button>
               <Button
                 variant="destructive"
+                tabIndex={0}
                 disabled={busy}
                 aria-label={`Eliminar entrada ${e.id}`}
                 onClick={() => onDelete(e.id)}
@@ -215,6 +218,7 @@ export function RecordDetailSheet({
         ) : (
           <div className="mt-4 grid grid-cols-3 gap-2">
             <SheetAction
+              data-shortcut="edit"
               label="Editar"
               aria-label={`Editar entrada ${e.id}`}
               onClick={() => startLeaving(() => goTo(`/edit/${e.id}`))}
@@ -222,6 +226,7 @@ export function RecordDetailSheet({
               <Pencil />
             </SheetAction>
             <SheetAction
+              data-shortcut="duplicate"
               label="Duplicar"
               aria-label={`Duplicar entrada ${e.id}`}
               disabled={busy}
@@ -230,6 +235,7 @@ export function RecordDetailSheet({
               <Copy />
             </SheetAction>
             <SheetAction
+              data-shortcut="delete"
               label="Eliminar"
               className="text-negative"
               onClick={() => setConfirming(true)}

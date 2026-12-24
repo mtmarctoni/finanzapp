@@ -867,6 +867,7 @@ function DesktopRow({
           className="glass absolute inset-y-1.5 right-full z-10 mr-2 flex items-center gap-0.5 rounded-full border border-hairline px-1 opacity-0 transition-opacity group-hover:opacity-100 group-has-[:focus-visible]:opacity-100 [@media(hover:none)]:pointer-events-none"
         >
           <RowAction
+            data-shortcut="edit"
             title="Editar"
             aria-label={`Editar entrada ${entry.id}`}
             onClick={onEdit}
@@ -874,6 +875,7 @@ function DesktopRow({
             <Pencil />
           </RowAction>
           <RowAction
+            data-shortcut="duplicate"
             title="Duplicar"
             aria-label={`Duplicar entrada ${entry.id}`}
             disabled={busy}
@@ -882,6 +884,7 @@ function DesktopRow({
             <Copy />
           </RowAction>
           <RowAction
+            data-shortcut="delete"
             title="Eliminar"
             aria-label={`Eliminar entrada ${entry.id}`}
             disabled={busy}

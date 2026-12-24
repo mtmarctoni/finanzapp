@@ -254,8 +254,15 @@ export default function CryptoTransactionTable({
     goTo(`/investment/crypto?${params.toString()}`);
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('¿Estás seguro de eliminar esta transacción?')) return;
+  const handleDelete = async (transaction: CryptoTransaction) => {
+    const { id, cryptoSymbol: symbol } = transaction;
+    const date = formatShortDate(transaction.transactionDate);
+    if (
+      !confirm(
+        `¿Eliminar la transacción de ${symbol} del ${date}? No se puede deshacer.`,
+      )
+    )
+      return;
     setActiveTransaction(null);
 
     startTransition(async () => {
@@ -568,6 +575,7 @@ export default function CryptoTransactionTable({
                             size="icon"
                             className="h-9 w-9"
                             onClick={() => handleEdit(transaction)}
+                            data-shortcut="edit"
                             aria-label="Editar"
                           >
                             <Pencil />
@@ -578,6 +586,7 @@ export default function CryptoTransactionTable({
                             className="h-9 w-9"
                             onClick={() => handleDuplicate(transaction.id)}
                             disabled={isPending}
+                            data-shortcut="duplicate"
                             aria-label="Duplicar"
                             title="Duplicar"
                           >
@@ -588,9 +597,10 @@ export default function CryptoTransactionTable({
                             size="icon"
                             className="h-9 w-9 hover:text-negative"
                             onClick={async () =>
-                              await handleDelete(transaction.id)
+                              await handleDelete(transaction)
                             }
                             disabled={isPending}
+                            data-shortcut="delete"
                             aria-label="Eliminar"
                           >
                             <Trash2 />
@@ -649,7 +659,7 @@ export default function CryptoTransactionTable({
               pending={isPending}
               onEdit={() => handleEdit(activeTransaction)}
               onDuplicate={() => handleDuplicate(activeTransaction.id)}
-              onDelete={async () => await handleDelete(activeTransaction.id)}
+              onDelete={async () => await handleDelete(activeTransaction)}
             />
           )}
         </DialogContent>
@@ -770,11 +780,16 @@ function TransactionSheet({
       </div>
 
       <div className="grid grid-cols-3 gap-2">
-        <Button variant="secondary" onClick={onEdit}>
+        <Button variant="secondary" onClick={onEdit} data-shortcut="edit">
           <Pencil />
           Editar
         </Button>
-        <Button variant="secondary" onClick={onDuplicate} disabled={pending}>
+        <Button
+          variant="secondary"
+          onClick={onDuplicate}
+          data-shortcut="duplicate"
+          disabled={pending}
+        >
           <Copy />
           Duplicar
         </Button>
@@ -782,6 +797,7 @@ function TransactionSheet({
           variant="secondary"
           className="text-negative hover:text-negative"
           onClick={onDelete}
+          data-shortcut="delete"
           disabled={pending}
         >
           <Trash2 />

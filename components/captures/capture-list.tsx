@@ -3,7 +3,8 @@
 import { Check, Pencil, Smartphone, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState, useTransition } from 'react';
+import { useRef, useState, useTransition } from 'react';
+import { flushSync } from 'react-dom';
 
 import { CategoryTile } from '@/components/quick-add/category-icon';
 import { RecordAmount } from '@/components/records/record-amount';
@@ -193,6 +194,7 @@ function CaptureItem({
   const action = busy[row.id];
   const working = action !== undefined;
   const asking = confirmingDelete === row.id;
+  const askButton = useRef<HTMLButtonElement>(null);
   const subtitle = [row.tipo, row.que, row.plataforma_pago]
     .filter(Boolean)
     .join(' · ');
@@ -271,7 +273,14 @@ function CaptureItem({
           <Button
             size="sm"
             variant="secondary"
-            onClick={() => onAskDelete(null)}
+            // The icon button is back on screen before it takes the focus.
+            onClick={() => {
+              flushSync(() => onAskDelete(null));
+              askButton.current?.focus();
+            }}
+            tabIndex={0}
+            // oxlint-disable-next-line jsx-a11y/no-autofocus -- focus the safe choice in the delete confirmation
+            autoFocus
           >
             Cancelar
           </Button>
@@ -280,6 +289,7 @@ function CaptureItem({
             variant="destructive"
             disabled={working}
             onClick={() => onDelete(row.id)}
+            tabIndex={0}
           >
             Eliminar
           </Button>
@@ -313,6 +323,7 @@ function CaptureItem({
             size="sm"
             variant="secondary"
             className="h-10 w-10 shrink-0 px-0"
+            data-shortcut="edit"
             aria-label={`Editar ${row.comercio}`}
             title="Editar"
           >
@@ -321,10 +332,12 @@ function CaptureItem({
             </GoLink>
           </Button>
           <Button
+            ref={askButton}
             size="sm"
             variant="secondary"
             className="h-10 w-10 shrink-0 px-0 text-negative"
             disabled={working}
+            data-shortcut="delete"
             aria-label={`Eliminar ${row.comercio}`}
             title="Eliminar"
             onClick={() => onAskDelete(row.id)}

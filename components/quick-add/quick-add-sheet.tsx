@@ -38,7 +38,7 @@ import { focusFirstField } from '@/components/shortcuts/first-field';
 import { moveWithArrows } from '@/components/shortcuts/move-with-arrows';
 import { reachedWithKeys } from '@/components/shortcuts/reached-with-keys';
 import { SaveHint } from '@/components/shortcuts/save-hint';
-import { useReturnFocus } from '@/components/ui/dialog';
+import { rememberOpener, returnFocus } from '@/components/ui/dialog';
 import { notifyEntriesChanged } from '@/hooks/use-entries-changed';
 import { useNow } from '@/hooks/use-now';
 import { toast } from '@/hooks/use-toast';
@@ -167,7 +167,6 @@ export function QuickAddSheet({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const { rememberOpener, returnFocus } = useReturnFocus();
   const queRef = useRef<HTMLInputElement>(null);
   const tipoRef = useRef<HTMLDivElement>(null);
   const plataformaRef = useRef<HTMLDivElement>(null);
@@ -477,7 +476,7 @@ export function QuickAddSheet({
         <DialogPrimitive.Content
           aria-describedby={undefined}
           onOpenAutoFocus={(e) => {
-            rememberOpener();
+            rememberOpener(e);
             focusFirstField(e);
           }}
           onCloseAutoFocus={returnFocus}

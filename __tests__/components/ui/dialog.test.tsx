@@ -75,6 +75,38 @@ it('does nothing when what opened it is gone', async () => {
   expect(document.body).toHaveFocus();
 });
 
+it('gives the focus back to the page after one window took the place of another', async () => {
+  function RecordAndForm() {
+    const [open, setOpen] = useState<'record' | 'form' | null>(null);
+    return (
+      <>
+        <button onClick={() => setOpen('record')}>Ver Alquiler</button>
+        <Dialog open={open === 'record'} onOpenChange={() => setOpen(null)}>
+          <DialogContent aria-describedby={undefined}>
+            <DialogTitle>Alquiler</DialogTitle>
+            <button onClick={() => setOpen('form')}>Editar</button>
+          </DialogContent>
+        </Dialog>
+        <Dialog open={open === 'form'} onOpenChange={() => setOpen(null)}>
+          <DialogContent aria-describedby={undefined}>
+            <DialogTitle>Editar recurrente</DialogTitle>
+          </DialogContent>
+        </Dialog>
+      </>
+    );
+  }
+  render(<RecordAndForm />);
+  const opener = openFrom('Ver Alquiler');
+  openFrom('Editar');
+  await afterClosing();
+  expect(
+    screen.getByRole('dialog', { name: 'Editar recurrente' }),
+  ).toContainElement(document.activeElement as HTMLElement);
+  close();
+  await afterClosing();
+  expect(opener).toHaveFocus();
+});
+
 it('remembers the opener before the own onOpenAutoFocus of a window', async () => {
   const onOpenAutoFocus = jest.fn((event: Event) => {
     event.preventDefault();

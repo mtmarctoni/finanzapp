@@ -1,9 +1,17 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 
 import { trackInputMode } from '@/components/shortcuts/reached-with-keys';
-import { moveRow, rememberPlace } from '@/components/shortcuts/rows';
+import {
+  moveRow,
+  pressRowAction,
+  rememberPlace,
+} from '@/components/shortcuts/rows';
 
-/** A row as the lists have it: a tick box and a button that opens it. */
+const onDelete = jest.fn();
+
+/** A row as the lists have it: a tick box, a button that opens it, Eliminar. */
 function Row({ name, busy }: { name: string; busy?: boolean }) {
   return (
     <li data-shortcut-row aria-busy={busy}>
@@ -14,6 +22,13 @@ function Row({ name, busy }: { name: string; busy?: boolean }) {
         aria-label={`Seleccionar ${name}`}
       />
       <button type="button">{name}</button>
+      <button
+        type="button"
+        data-shortcut="delete"
+        onClick={() => onDelete(name)}
+      >
+        Eliminar {name}
+      </button>
     </li>
   );
 }
@@ -47,6 +62,7 @@ let address = 0;
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = jest.fn();
+  onDelete.mockReset();
   // The place belongs to an address: a new one for each test.
   address += 1;
   window.history.pushState(null, '', `/lista-${address}`);
@@ -182,10 +198,13 @@ describe('moveRow', () => {
     rerender(rows(true, ['A', 'B', 'C']));
     expect(key('ArrowDown')).toBe(false);
     expect(button('B')).toHaveFocus();
+    expect(pressRowAction('delete')).toBe(false);
 
     rerender(rows(false, ['C', 'D']));
     key('ArrowDown');
     expect(button('C')).toHaveFocus();
+    expect(pressRowAction('delete')).toBe(true);
+    expect(onDelete.mock.calls).toEqual([['C']]);
   });
 
   it('skips a button that is off, and takes the link', () => {
@@ -210,5 +229,191 @@ describe('moveRow', () => {
     row.checkVisibility = () => false;
     key('ArrowDown');
     expect(button('B')).toHaveFocus();
+  });
+});
+
+describe('pressRowAction', () => {
+  it('presses the button of the marked row', () => {
+    render(<List names={['A', 'B']} />);
+    key('ArrowDown');
+    key('ArrowDown');
+    expect(pressRowAction('delete')).toBe(true);
+    expect(onDelete.mock.calls).toEqual([['B']]);
+  });
+
+  it('does nothing without a marked row, also after a click on one', () => {
+    render(<List names={['A']} />);
+    expect(pressRowAction('delete')).toBe(false);
+    click(button('A'));
+    expect(pressRowAction('delete')).toBe(false);
+    expect(onDelete).not.toHaveBeenCalled();
+  });
+
+  describe('when the row has asked before a delete, and the answer was no', () => {
+    /** As in Capturas: the question takes the place of the buttons of the row. */
+    function RowThatAsks() {
+      const [asking, setAsking] = useState(false);
+      const ask = useRef<HTMLButtonElement>(null);
+      const cancel = () => {
+        flushSync(() => setAsking(false));
+        ask.current?.focus();
+      };
+      return (
+        <ul>
+          <li data-shortcut-row>
+            {asking ? (
+              // oxlint-disable-next-line jsx-a11y/no-autofocus -- as in the app
+              <button key="no" type="button" onClick={cancel} autoFocus>
+                Cancelar
+              </button>
+            ) : (
+              <button
+                key="ask"
+                ref={ask}
+                type="button"
+                data-shortcut="delete"
+                onClick={() => setAsking(true)}
+              >
+                Eliminar
+              </button>
+            )}
+          </li>
+        </ul>
+      );
+    }
+    const press = (name: string) => {
+      expect(button(name)).toHaveFocus();
+      fireEvent.click(button(name));
+    };
+    const pressDelete = () => {
+      fireEvent.keyDown(button('Eliminar'), { key: 'Backspace' });
+      let pressed = false;
+      act(() => {
+        pressed = pressRowAction('delete');
+      });
+      return pressed;
+    };
+    const sayNo = () => {
+      fireEvent.keyDown(button('Cancelar'), { key: 'Enter' });
+      press('Cancelar');
+      expect(button('Eliminar')).toHaveFocus();
+    };
+
+    it('asks again when the keys reached the row', () => {
+      render(<RowThatAsks />);
+      key('ArrowDown');
+      expect(pressDelete()).toBe(true);
+      sayNo();
+      expect(pressDelete()).toBe(true);
+      expect(button('Cancelar')).toHaveFocus();
+    });
+
+    it('does nothing when the row was clicked', () => {
+      render(<RowThatAsks />);
+      key('ArrowDown');
+      click(button('Eliminar'));
+      press('Eliminar');
+      sayNo();
+      expect(pressDelete()).toBe(false);
+    });
+  });
+
+  it('does nothing for a row that is being saved', () => {
+    const { rerender } = render(<List names={['A']} />);
+    key('ArrowDown');
+    rerender(<List names={['A']} busy={['A']} />);
+    expect(pressRowAction('delete')).toBe(false);
+    expect(onDelete).not.toHaveBeenCalled();
+  });
+
+  it('does nothing when the button is missing or off', () => {
+    render(
+      <ul>
+        <li data-shortcut-row>
+          <button type="button">A</button>
+          <button type="button" data-shortcut="delete" disabled>
+            Eliminar
+          </button>
+        </li>
+      </ul>,
+    );
+    key('ArrowDown');
+    expect(pressRowAction('delete')).toBe(false);
+    expect(pressRowAction('edit')).toBe(false);
+  });
+
+  it('presses the panel beside the list when the row has no button', () => {
+    const edit = jest.fn();
+    render(
+      <>
+        <ul>
+          <li data-shortcut-row>
+            <button type="button">Gimnasio</button>
+          </li>
+          <li data-shortcut-row>
+            <button type="button">Alquiler</button>
+            <button type="button" data-shortcut="edit">
+              Editar Alquiler
+            </button>
+          </li>
+        </ul>
+        <aside>
+          <button type="button" data-shortcut="edit" onClick={edit}>
+            Editar
+          </button>
+        </aside>
+      </>,
+    );
+    key('ArrowDown');
+    expect(pressRowAction('edit')).toBe(true);
+    expect(edit).toHaveBeenCalledTimes(1);
+  });
+
+  it('never presses the button of another row', () => {
+    render(
+      <ul>
+        <li data-shortcut-row>
+          <button type="button">A</button>
+        </li>
+        <Row name="B" />
+      </ul>,
+    );
+    key('ArrowDown');
+    expect(pressRowAction('delete')).toBe(false);
+    expect(onDelete).not.toHaveBeenCalled();
+  });
+
+  it('acts only in the open window', () => {
+    const closeWindow = jest.fn();
+    render(
+      <>
+        <List names={['A']} />
+        <div role="dialog" data-state="open">
+          <button type="button" onClick={closeWindow}>
+            Cerrar
+          </button>
+        </div>
+      </>,
+    );
+    key('ArrowDown');
+    expect(pressRowAction('delete')).toBe(false);
+    expect(onDelete).not.toHaveBeenCalled();
+  });
+
+  it('presses the button of the record in the open window', () => {
+    const inWindow = jest.fn();
+    render(
+      <>
+        <List names={['A']} />
+        <div role="dialog" data-state="open">
+          <button type="button" data-shortcut="delete" onClick={inWindow}>
+            Eliminar
+          </button>
+        </div>
+      </>,
+    );
+    expect(pressRowAction('delete')).toBe(true);
+    expect(inWindow).toHaveBeenCalledTimes(1);
+    expect(onDelete).not.toHaveBeenCalled();
   });
 });

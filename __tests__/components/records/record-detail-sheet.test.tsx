@@ -123,6 +123,19 @@ describe('RecordDetailSheet', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
+  it.each([
+    ['edit', 'Editar entrada e1'],
+    ['duplicate', 'Duplicar entrada e1'],
+    ['delete', 'Eliminar'],
+  ])('marks the button that does "%s" for the keyboard', (mark, name) => {
+    renderSheet({});
+
+    expect(screen.getByRole('button', { name })).toHaveAttribute(
+      'data-shortcut',
+      mark,
+    );
+  });
+
   it('gives no more keys to its buttons once Editar was pressed', async () => {
     const never = new Promise<null>(() => {});
     function EditPage() {
@@ -141,5 +154,19 @@ describe('RecordDetailSheet', () => {
     );
     expect(mockGoTo.mock.calls).toEqual([['/edit/e1']]);
     expect(takesKeys(copy)).toBe(false);
+  });
+
+  it('asks before a delete, with no button that a second delete key presses', () => {
+    const sheet = renderSheet({});
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar' }));
+
+    expect(sheet.querySelector('[data-shortcut="delete"]')).toBeNull();
+    const cancel = screen.getByRole('button', { name: 'Cancelar' });
+    expect(cancel).toHaveFocus();
+    // Safari skips a button without a tabindex.
+    expect(cancel).toHaveAttribute('tabindex', '0');
+    expect(
+      screen.getByRole('button', { name: 'Eliminar entrada e1' }),
+    ).toHaveAttribute('tabindex', '0');
   });
 });

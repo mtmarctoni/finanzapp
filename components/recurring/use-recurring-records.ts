@@ -14,7 +14,7 @@ interface UseRecurringRecordsResult {
   fetchRecurringRecords: () => Promise<void>;
   addRecord: (record: RecurringFormData) => Promise<boolean>;
   updateRecord: (id: string, record: RecurringFormData) => Promise<boolean>;
-  deleteRecord: (id: string) => Promise<boolean>;
+  deleteRecord: (record: RecurringRecord) => Promise<boolean>;
   generateRecords: (date: Date) => Promise<boolean>;
 }
 
@@ -130,8 +130,8 @@ export function useRecurringRecords(): UseRecurringRecordsResult {
   );
 
   const deleteRecord = useCallback(
-    async (id: string) => {
-      if (!confirm('¿Seguro que deseas eliminar este registro recurrente?'))
+    async (record: RecurringRecord) => {
+      if (!confirm(`¿Eliminar "${record.name}"? No se puede deshacer.`))
         return false;
 
       try {
@@ -139,7 +139,7 @@ export function useRecurringRecords(): UseRecurringRecordsResult {
         const response = await fetch('/api/recurring', {
           method: 'DELETE',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id }),
+          body: JSON.stringify({ id: record.id }),
         });
 
         if (!response.ok) throw new Error('Failed to delete recurring record');

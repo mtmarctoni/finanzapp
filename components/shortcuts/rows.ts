@@ -1,4 +1,5 @@
-import { ROW, takesKeys } from './targets';
+import { reachedWithKeys } from './reached-with-keys';
+import { findTarget, openWindow, pressButton, ROW, takesKeys } from './targets';
 
 /** Where the marked row stood, and in which list. Another address has no place. */
 let place: { href: string; index: number } | null = null;
@@ -47,4 +48,21 @@ export function moveRow(step: 1 | -1): boolean {
   row.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   rememberPlace();
   return true;
+}
+
+/** Edits, duplicates or deletes the marked row, or the record in the open window. */
+export function pressRowAction(name: 'edit' | 'duplicate' | 'delete'): boolean {
+  if (openWindow()) return pressButton(findTarget(name));
+
+  // Never on a row that was clicked: there the key may be a mistake.
+  const row = focusedRow();
+  if (!row || !reachedWithKeys(row)) return false;
+  const mark = `[data-shortcut="${name}"]`;
+  const own = row.querySelector<HTMLElement>(mark);
+  if (own) return pressButton(own);
+  // In Recurrentes the buttons are in the panel beside the list.
+  const beside = [...document.querySelectorAll<HTMLElement>(mark)].find(
+    (el) => !el.closest(ROW) && takesKeys(el),
+  );
+  return pressButton(beside ?? null);
 }

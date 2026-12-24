@@ -695,6 +695,20 @@ describe('FinanceTable', () => {
       }
       expect(document.querySelectorAll('[data-shortcut-row]')).toHaveLength(2);
     });
+
+    it.each([
+      ['edit', 'Editar entrada 1'],
+      ['duplicate', 'Duplicar entrada 1'],
+      ['delete', 'Eliminar entrada 1'],
+    ])('marks the button that does "%s" in a row', async (mark, name) => {
+      render(<FinanceTable />);
+
+      const button = await screen.findByRole('button', { name });
+      expect(button).toHaveAttribute('data-shortcut', mark);
+      expect(
+        button.closest('tr')?.querySelectorAll(`[data-shortcut="${mark}"]`),
+      ).toHaveLength(1);
+    });
   });
 
   describe('on mobile', () => {

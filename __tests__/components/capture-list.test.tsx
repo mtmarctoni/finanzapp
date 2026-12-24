@@ -278,6 +278,32 @@ describe('CaptureList', () => {
     );
   });
 
+  it('marks edit and delete, but not the answer to the question', () => {
+    render(<CaptureList pending={[PENDING]} recent={[]} />);
+    expect(screen.getByRole('link', { name: 'Editar Uber' })).toHaveAttribute(
+      'data-shortcut',
+      'edit',
+    );
+    const ask = screen.getByLabelText('Eliminar Uber');
+    expect(ask).toHaveAttribute('data-shortcut', 'delete');
+
+    fireEvent.click(ask);
+    const answer = screen.getByRole('button', { name: 'Eliminar' });
+    expect(answer).not.toHaveAttribute('data-shortcut');
+    expect(answer).toHaveAttribute('tabindex', '0');
+  });
+
+  it('starts the question on Cancelar and returns to the button that asked', () => {
+    render(<CaptureList pending={[PENDING]} recent={[]} />);
+    fireEvent.click(screen.getByLabelText('Eliminar Uber'));
+    const cancel = screen.getByRole('button', { name: 'Cancelar' });
+    expect(cancel).toHaveFocus();
+    expect(cancel).toHaveAttribute('tabindex', '0');
+
+    fireEvent.click(cancel);
+    expect(screen.getByLabelText('Eliminar Uber')).toHaveFocus();
+  });
+
   it('points to the Shortcut setup when there are no captures', () => {
     render(<CaptureList pending={[]} recent={[]} />);
     expect(screen.getByText('Aún no hay capturas')).toBeInTheDocument();
