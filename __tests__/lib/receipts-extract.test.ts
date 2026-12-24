@@ -20,6 +20,7 @@ const BASE: PaymentFacts = {
   moneda: 'EUR',
   cantidad_eur: 43.2,
   fecha: '2026-12-06',
+  anio_visible: true,
   hora: '14:32',
   signo: '',
   direccion: 'gasto',
@@ -219,6 +220,42 @@ describe('normalizeFacts', () => {
     expect(facts.hora).toBeNull();
   });
 
+  // "29 nov" on screen, read on 8 December 2026.
+  it.each([
+    ['the year before', '2025-11-29', '2026-11-29'],
+    ['the right year', '2026-11-29', '2026-11-29'],
+    ['a day still to come this year', '2026-12-29', '2025-12-29'],
+    ['today', '2025-12-08', '2026-12-08'],
+    // A payment abroad can already be tomorrow in Madrid. It stays in the
+    // future, which the saving rules flag and store as today.
+    ['tomorrow', '2025-12-09', '2026-12-09'],
+  ])(
+    'gives a date without a printed year the last one that has passed: %s',
+    (_name, read, expected) => {
+      const facts = normalizeFacts(
+        { ...BASE, fecha: read, anio_visible: false },
+        '2026-12-08',
+      );
+      expect(facts.fecha).toBe(expected);
+    },
+  );
+
+  it('keeps a printed year, however old', () => {
+    const facts = normalizeFacts(
+      { ...BASE, fecha: '2025-11-29', anio_visible: true },
+      '2026-12-08',
+    );
+    expect(facts.fecha).toBe('2025-11-29');
+  });
+
+  it('still drops an unreadable date when no year was printed', () => {
+    const facts = normalizeFacts(
+      { ...BASE, fecha: '', anio_visible: false },
+      '2026-12-08',
+    );
+    expect(facts.fecha).toBeNull();
+  });
+
   it('clamps confidence and rounds amounts to cents', () => {
     const facts = normalizeFacts({
       ...BASE,
@@ -307,5 +344,19 @@ describe('readPaymentImage', () => {
 
     const [options] = generateMock.mock.calls[0];
     expect(options.maxOutputTokens).toBeLessThanOrEqual(333);
+  });
+
+  it('works out a missing year from the day the capture arrives', async () => {
+    generateMock.mockResolvedValue({
+      object: { ...BASE, fecha: '2025-11-29', anio_visible: false },
+      usage: { inputTokens: 100, outputTokens: 20 },
+    } as never);
+
+    const read = await readPaymentImage(IMAGE, {
+      endpoint: 'test',
+      now: new Date('2026-12-08T09:05:00Z'),
+    });
+
+    expect(read.success && read.facts.fecha).toBe('2026-11-29');
   });
 });

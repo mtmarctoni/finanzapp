@@ -68,6 +68,19 @@ export function addDays(ymd: string, days: number): string {
   return date.toISOString().slice(0, 10);
 }
 
+/**
+ * `ymd` moved to the most recent year in which its month and day have
+ * already come, as a date printed without its year is meant. One day ahead
+ * of `today` still counts: a payment abroad can be tomorrow in Madrid.
+ */
+export function latestYearFor(ymd: string, today: string): string {
+  const year = Number(today.slice(0, 4));
+  const thisYear = `${year}${ymd.slice(4)}`;
+  return thisYear <= addDays(today, 1)
+    ? thisYear
+    : `${year - 1}${ymd.slice(4)}`;
+}
+
 /** Whole days from `from` to `to`, both `YYYY-MM-DD`. */
 export function daysBetween(from: string, to: string): number {
   const [fy, fm, fd] = from.split('-').map(Number);

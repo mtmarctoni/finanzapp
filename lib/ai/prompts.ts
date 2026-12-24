@@ -260,6 +260,8 @@ no aparece, devuelve el valor vacío indicado.
   "3 dic" o "December 3" sin año usan el año de hoy salvo que eso deje la
   fecha en el futuro, en cuyo caso es el año anterior.
   Si no hay ninguna fecha legible, devuelve "".
+- **anio_visible**: true solo si el año de \`fecha\` está escrito en la imagen.
+  "29/11/2026" es true; "29 nov", "Hoy" o "Ayer" son false.
 - **hora**: la hora del movimiento como HH:MM (24 h) si aparece, si no "".
 - **direccion**: exactamente "gasto" si el dinero sale (compra, pago, cargo,
   retirada) o "ingreso" si entra (devolución, reembolso, transferencia

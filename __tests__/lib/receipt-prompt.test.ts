@@ -31,6 +31,7 @@ describe('buildReceiptParseSystemPrompt', () => {
       'moneda',
       'cantidad_eur',
       'fecha',
+      'anio_visible',
       'hora',
       'direccion',
       'banco',

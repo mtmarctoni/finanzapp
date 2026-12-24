@@ -102,6 +102,7 @@ const FACTS: PaymentFacts = {
   moneda: 'EUR',
   cantidad_eur: 43.2,
   fecha: '2026-12-06',
+  anio_visible: true,
   hora: '14:32',
   direccion: 'gasto',
   banco: 'Revolut',

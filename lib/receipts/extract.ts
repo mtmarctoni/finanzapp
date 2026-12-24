@@ -7,6 +7,7 @@ import { toDataUrl, type GuardedImage } from '@/lib/receipts/image';
 import {
   addDays,
   isCalendarDate,
+  latestYearFor,
   madridToday,
   parseClockTime,
 } from '@/lib/receipts/madrid-date';
@@ -70,6 +71,10 @@ const paymentFactsSchema = z.object({
     .describe('Importe en euros si aparece en la imagen; 0 si no')
     .catch(0),
   fecha: z.string().describe('Fecha del movimiento YYYY-MM-DD, o ""').catch(''),
+  anio_visible: z
+    .boolean()
+    .describe('true solo si el año de la fecha está escrito en la imagen')
+    .catch(true),
   hora: z.string().describe('Hora HH:MM si aparece, o ""').catch(''),
   direccion: z.string().describe("'gasto', 'ingreso' o ''").catch(''),
   banco: z
@@ -275,11 +280,17 @@ function currency(raw: string): { divisa: CurrencyKind; moneda: string } {
 const amountOf = (value: number) =>
   Number.isFinite(value) ? Math.round(Math.abs(value) * 100) / 100 : 0;
 
-export function normalizeFacts(facts: PaymentFacts): NormalizedFacts {
+export function normalizeFacts(
+  facts: PaymentFacts,
+  today: string = madridToday(),
+): NormalizedFacts {
   const { divisa, moneda } = currency(facts.moneda);
   const cantidad = amountOf(facts.cantidad);
   const eur = amountOf(facts.cantidad_eur);
-  const fecha = facts.fecha.trim();
+  // Models told how to complete "29 nov" were still seen a year off, so the
+  // year of a date printed without one comes from the calendar.
+  const read = facts.fecha.trim();
+  const fecha = facts.anio_visible ? read : latestYearFor(read, today);
   const kind = documentKind(facts.documento);
   const dir = direction(facts.direccion, facts.signo, facts.cantidad);
 
@@ -401,7 +412,7 @@ export async function readPaymentImage(
   }
   return {
     success: true,
-    facts: normalizeFacts(race.result),
+    facts: normalizeFacts(race.result, today),
     raw: race.result,
     provider: race.provider,
     model: race.model,
