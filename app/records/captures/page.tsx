@@ -64,6 +64,7 @@ export default async function CapturesPage() {
         eyebrow={
           <Link
             href="/records"
+            tabIndex={0} // Safari skips a link without it.
             className="-ml-1 inline-flex items-center gap-0.5 text-subtle transition-colors hover:text-foreground"
           >
             <ChevronLeft className="h-4 w-4" aria-hidden />

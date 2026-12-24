@@ -1,12 +1,24 @@
 'use client';
 
 import { useSession } from 'next-auth/react';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 import { useQuickAdd } from '@/components/quick-add/quick-add-context';
+import { GO_KEYS, GO_WAIT_MS } from '@/config';
 
+import { useGoTo } from './page-change';
 import { trackInputMode } from './reached-with-keys';
 import { findTarget, isTyping, openWindow } from './targets';
+
+/** Pressed alone, these are not keys of their own. */
+const MODIFIERS = new Set([
+  'Shift',
+  'CapsLock',
+  'Meta',
+  'Control',
+  'Alt',
+  'AltGraph',
+]);
 
 function isSaveKey(event: KeyboardEvent) {
   return (
@@ -50,38 +62,85 @@ function isOurs(event: KeyboardEvent) {
   );
 }
 
+/** The next Tab then goes into the page, not through the side menu. */
+function focusPage() {
+  const main = document.querySelector('main');
+  if (!main) return;
+  // Only for as long as it has the focus. In Chrome a click on plain text
+  // would focus it too, and then Tab would start at the top of the page.
+  main.tabIndex = -1;
+  main.addEventListener('blur', () => main.removeAttribute('tabindex'), {
+    once: true,
+  });
+  main.focus({ preventScroll: true });
+}
+
 /** The one key listener of the app. It presses buttons already on screen. */
 export function KeyboardShortcuts(): null {
   const { data: session } = useSession();
   const signedIn = Boolean(session);
   const { open: openQuickAdd } = useQuickAdd();
+  const goTo = useGoTo();
+  const goUntil = useRef(0);
 
   useEffect(() => {
     if (!signedIn) return;
+
+    const startGo = () => {
+      goUntil.current = Date.now() + GO_WAIT_MS;
+      return true;
+    };
+
+    const goByKey = (key: string): boolean => {
+      const page = GO_KEYS.find((go) => go.key === key);
+      if (!page) return key === 'g' && startGo();
+      goTo(page.href);
+      focusPage();
+      return true;
+    };
+
+    /** False when there was nothing to do: then the browser keeps the key. */
+    const act = (event: KeyboardEvent, afterG: boolean): boolean => {
+      const key = event.key.toLowerCase();
+      if (openWindow()) return false;
+      if (afterG) return goByKey(key);
+
+      switch (key) {
+        case 'n':
+          openQuickAdd();
+          return true;
+        case 'g':
+          return startGo();
+        default:
+          return false;
+      }
+    };
+
     const onKeyDown = (event: KeyboardEvent) => {
       // Some browser extensions send key events that have no key.
-      if (!event.key) return;
+      if (!event.key || MODIFIERS.has(event.key)) return;
       if (isHeldEnter(event)) {
         event.preventDefault();
         return;
       }
+      const afterG = Date.now() < goUntil.current;
+      // While G is held down it is still the same G.
+      if (!event.repeat) goUntil.current = 0;
+
       if (isSaveKey(event)) {
         pressSave(event);
         return;
       }
-      if (!isOurs(event)) return;
-      if (event.key.toLowerCase() === 'n' && !openWindow()) {
-        event.preventDefault();
-        openQuickAdd();
-      }
+      if (isOurs(event) && act(event, afterG)) event.preventDefault();
     };
+
     const stopTracking = trackInputMode();
     window.addEventListener('keydown', onKeyDown);
     return () => {
       stopTracking();
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [signedIn, openQuickAdd]);
+  }, [signedIn, openQuickAdd, goTo]);
 
   return null;
 }

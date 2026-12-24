@@ -45,7 +45,11 @@ function EmptySafebox() {
         Cuenta el efectivo que guardas en la caja fuerte y regístralo como saldo
         inicial. A partir de ahí, cada ingreso y retirada quedará anotado.
       </p>
-      <Button className="mt-5" onClick={() => openSafeboxForm('opening')}>
+      <Button
+        tabIndex={0} // Safari skips a button without it.
+        className="mt-5"
+        onClick={() => openSafeboxForm('opening')}
+      >
         <Vault />
         Anotar saldo inicial
       </Button>
@@ -155,8 +159,10 @@ export function SafeboxOverview() {
           Lo que debería haber en la caja según los movimientos registrados.
         </p>
 
+        {/* Safari skips a button without a tabIndex. */}
         <div className="mt-5 grid grid-cols-3 gap-2">
           <Button
+            tabIndex={0}
             className="h-16 flex-col gap-1 px-2 text-[13px]"
             onClick={() => openSafeboxForm('deposit')}
           >
@@ -165,6 +171,7 @@ export function SafeboxOverview() {
           </Button>
           <Button
             variant="secondary"
+            tabIndex={0}
             className="h-16 flex-col gap-1 px-2 text-[13px]"
             onClick={() => openSafeboxForm('withdrawal')}
           >
@@ -173,6 +180,7 @@ export function SafeboxOverview() {
           </Button>
           <Button
             variant="secondary"
+            tabIndex={0}
             className="h-16 flex-col gap-1 px-2 text-[13px]"
             onClick={() => openSafeboxForm('count')}
           >
