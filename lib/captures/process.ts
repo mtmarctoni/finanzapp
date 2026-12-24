@@ -30,7 +30,7 @@ import { halfOf, shouldSplitTransaction } from '@/lib/utils';
  *
  * 1. Exact image already saved (content hash): answer from the database,
  *    no model call, nothing saved.
- * 2. Read the image with the free vision models. All failed: nothing saved.
+ * 2. Read the image with the free vision model. It failed: nothing saved.
  * 3. Apply the saving rules (`decideCapture`). Unreadable: nothing saved.
  * 4. Resolve category and platform. On the shared account only the owner's
  *    half is kept, as the form does.

@@ -1,8 +1,13 @@
+import { generateObject } from 'ai';
+
+import { raceFreeProviders } from '@/lib/ai/fallback';
 import {
   normalizeFacts,
   parsePaymentFacts,
+  readPaymentImage,
   type PaymentFacts,
 } from '@/lib/receipts/extract';
+import type { GuardedImage } from '@/lib/receipts/image';
 
 jest.mock('ai', () => ({ generateObject: jest.fn() }));
 jest.mock('@/lib/ai/fallback', () => ({ raceFreeProviders: jest.fn() }));
@@ -263,5 +268,44 @@ describe('parsePaymentFacts', () => {
     expect(facts.divisa).toBe('unknown');
     expect(facts.direccionDudosa).toBe(true);
     expect(facts.documentoDudoso).toBe(true);
+  });
+});
+
+describe('readPaymentImage', () => {
+  const raceMock = raceFreeProviders as jest.MockedFunction<
+    typeof raceFreeProviders
+  >;
+  // oxlint-disable-next-line typescript/no-deprecated -- mocks the call the code still makes
+  const generateMock = generateObject as jest.MockedFunction<
+    // oxlint-disable-next-line typescript/no-deprecated
+    typeof generateObject
+  >;
+  const IMAGE: GuardedImage = {
+    bytes: Buffer.from([0x89, 0x50, 0x4e, 0x47]),
+    mediaType: 'image/png',
+    contentHash: 'hash',
+    byteLength: 4,
+  };
+
+  beforeEach(() => {
+    generateMock.mockResolvedValue({
+      object: BASE,
+      usage: { inputTokens: 100, outputTokens: 20 },
+    } as never);
+    raceMock.mockImplementation((async (
+      operation: (model: unknown) => Promise<{ result: unknown }>,
+    ) => ({
+      success: true,
+      provider: 'groq',
+      model: 'test-model',
+      ...(await operation({})),
+    })) as never);
+  });
+
+  it("caps the answer so that three reads a minute fit Groq's 1000 free output tokens", async () => {
+    await readPaymentImage(IMAGE, { endpoint: 'test' });
+
+    const [options] = generateMock.mock.calls[0];
+    expect(options.maxOutputTokens).toBeLessThanOrEqual(333);
   });
 });

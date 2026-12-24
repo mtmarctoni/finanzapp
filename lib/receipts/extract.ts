@@ -20,7 +20,7 @@ import {
  * through. The model returns facts; what to do with them (prefill a form, or
  * save an entry) is each caller's decision.
  *
- * Only free vision models are raced. There is no paid fallback here, on
+ * Only a free vision model is used. There is no paid fallback here, on
  * purpose: a failed read costs the owner a manual entry, never money.
  */
 
@@ -333,8 +333,24 @@ export type ReadPaymentResult =
   | { success: false; attempts: string[] };
 
 /**
- * Race the free vision models over one image and return the first good read
- * in preference order. `now` is injectable so tests can pin "today".
+ * Groq counts the longest answer a request may give against its free limit of
+ * 1000 output tokens a minute, and refuses a request that names no maximum.
+ * A read takes 120 to 190 tokens. At 330 three reads fit in a minute, more
+ * than the two its input limit allows.
+ */
+const MAX_ANSWER_TOKENS = 330;
+
+/**
+ * Over a limit, Groq says how many seconds to wait, and the SDK waits that
+ * long before each retry. Measured with several pictures at once, the first
+ * waits are short (3 s, then 7 s) and still not enough; the third can be 31 s.
+ * Three retries cover that inside the model's timeout.
+ */
+const MAX_RETRIES = 3;
+
+/**
+ * Read one image with the free vision model. `now` is injectable so tests can
+ * pin "today".
  */
 export async function readPaymentImage(
   image: GuardedImage,
@@ -366,7 +382,8 @@ export async function readPaymentImage(
             ],
           },
         ],
-        maxRetries: 1,
+        maxOutputTokens: MAX_ANSWER_TOKENS,
+        maxRetries: MAX_RETRIES,
       });
       return {
         result: result.object,

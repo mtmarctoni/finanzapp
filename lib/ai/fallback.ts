@@ -28,13 +28,9 @@ export interface FreeModelConfig {
   name: string;
   timeoutMs: number;
   /**
-   * True when the model accepts image parts. Verified against
-   * `~/.cache/opencode/models.json` `modalities.input` for the opencode
-   * entries and against each provider's model card for the others.
-   *
-   * `big-pickle` is deliberately first — it is the preferred free model —
-   * and deliberately NOT flagged: it is text-only, so it can never be
-   * selected for a receipt.
+   * True for the model that reads images. It is used for nothing else: every
+   * model of a race is called, so in a text race it would spend its small
+   * free quota on typed entries and leave none for a screenshot.
    */
   requiresVision?: boolean;
 }
@@ -43,9 +39,7 @@ export interface FreeModelConfig {
  * Free model configurations, in preference order.
  *
  * `raceFreeProviders` awaits every model and then takes the first success in
- * this order, so index 0 is the preferred model for text work and the first
- * `requiresVision` entry is preferred for images. Vision timeouts are larger
- * because a model has to encode the image before it can answer.
+ * this order, so index 0 is the preferred model for text work.
  */
 export const FREE_MODELS: FreeModelConfig[] = [
   {
@@ -53,13 +47,6 @@ export const FREE_MODELS: FreeModelConfig[] = [
     modelId: 'big-pickle',
     name: 'Big Pickle (Opencode Zen Free)',
     timeoutMs: 10000,
-  },
-  {
-    provider: 'opencode',
-    modelId: 'mimo-v2.5-free',
-    name: 'MiMo V2.5 (Opencode Zen Free Vision)',
-    timeoutMs: 25000,
-    requiresVision: true,
   },
   {
     provider: 'groq',
@@ -86,20 +73,28 @@ export const FREE_MODELS: FreeModelConfig[] = [
     timeoutMs: 8000,
   },
   {
-    // Replaces Groq's Llama 4 Scout, which Groq has retired ("model does not
-    // exist"). Measured in December 2026 on synthetic bank screens: 7 of 8
-    // read correctly, one timed out; see docs/screenshot-capture.md.
+    // Sees images too, but is only given text: see the image model below.
     provider: 'openrouter',
     modelId: 'nvidia/nemotron-3.5-super-vl:free',
-    name: 'Nemotron 3.5 Super VL (OpenRouter Free Vision)',
+    name: 'Nemotron 3.5 Super VL (OpenRouter Free)',
     timeoutMs: 25000,
-    requiresVision: true,
   },
   {
     provider: 'openrouter',
     modelId: 'openrouter/free',
     name: 'Auto-Router (OpenRouter Free)',
     timeoutMs: 25000,
+  },
+  {
+    // The only model that sees images. A bank screenshot shows account
+    // numbers and names, and free models elsewhere may keep what they are
+    // sent; Groq does not by default. Its limit is per minute, so the
+    // timeout leaves room for one wait of the length Groq asks for, inside
+    // the 60 s the image routes have. See docs/screenshot-capture.md.
+    provider: 'groq',
+    modelId: 'qwen/qwen3.8-27b',
+    name: 'Qwen 3.8 27B (Groq Free Vision)',
+    timeoutMs: 50000,
     requiresVision: true,
   },
 ];
@@ -195,12 +190,13 @@ export function getRecentCosts(limit: number = 10): CostEntry[] {
 
 /**
  * The models eligible for a request, before the "is this provider
- * configured" filter. Pure, so the modality rules are testable without
- * any API keys present.
+ * configured" filter: the image models or the text ones, never both. Pure,
+ * so the rule is testable without any API keys present.
  */
 export function selectFreeModels(visionOnly: boolean): FreeModelConfig[] {
-  if (!visionOnly) return FREE_MODELS;
-  return FREE_MODELS.filter((config) => config.requiresVision === true);
+  return FREE_MODELS.filter(
+    (config) => (config.requiresVision === true) === visionOnly,
+  );
 }
 
 // Get available free models based on configured providers
