@@ -573,6 +573,7 @@ export function FinanceForm({
                       followQueHint(value, unidadByQue);
                     }}
                     placeholder="Seleccionar qué..."
+                    preferTyped
                     loading={optionsLoading}
                   />
                 </FormControl>
@@ -733,6 +734,7 @@ export function FinanceForm({
                     value={field.value ?? ''}
                     onChange={field.onChange}
                     placeholder="Seleccionar comercio..."
+                    preferTyped
                     loading={optionsLoading}
                   />
                 </FormControl>
