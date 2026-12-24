@@ -3,6 +3,7 @@
 import { useSession } from 'next-auth/react';
 import { useEffect, useRef } from 'react';
 
+import { openChat } from '@/components/ai/chat-events';
 import { useQuickAdd } from '@/components/quick-add/quick-add-context';
 import { GO_KEYS, GO_WAIT_MS } from '@/config';
 
@@ -108,6 +109,9 @@ export function KeyboardShortcuts(): null {
       switch (key) {
         case 'n':
           openQuickAdd();
+          return true;
+        case 'a':
+          openChat();
           return true;
         case 'g':
           return startGo();

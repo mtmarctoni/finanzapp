@@ -5,7 +5,9 @@ import { DefaultChatTransport } from 'ai';
 import { MessageSquare, X, Send, Loader2, DollarSign } from 'lucide-react';
 import { useSession } from 'next-auth/react';
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { flushSync } from 'react-dom';
 
+import { isTouchScreen } from '@/components/shortcuts/first-field';
 import { Button } from '@/components/ui/button';
 import { logger } from '@/lib/logger';
 
@@ -20,6 +22,12 @@ interface FallbackError {
   freeProviderErrors: string[];
 }
 
+/** On a phone it does nothing: the on-screen keyboard would open. */
+function focusOnComputer(element: Element | null) {
+  if (isTouchScreen() || !(element instanceof HTMLElement)) return;
+  element.focus({ preventScroll: true });
+}
+
 export function ChatWidget() {
   const { status: sessionStatus, data: session } = useSession();
   const [mounted, setMounted] = useState(false);
@@ -31,6 +39,8 @@ export function ChatWidget() {
   const [paidSessionActive, setPaidSessionActive] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const openerRef = useRef<Element | null>(null);
 
   // eslint-disable-next-line react-hooks/set-state-in-effect -- canonical hydration-detect pattern
   useEffect(() => setMounted(true), []);
@@ -38,7 +48,14 @@ export function ChatWidget() {
   // Opened from the sidebar or the mobile "Más" sheet; there is no floating
   // launcher, so the add button is the only floating action on screen.
   useEffect(() => {
-    const open = () => setIsOpen(true);
+    const open = () => {
+      const focused = document.activeElement;
+      if (!panelRef.current?.contains(focused)) openerRef.current = focused;
+      // The field must have the focus before the next key arrives: that key
+      // would act on the page behind.
+      flushSync(() => setIsOpen(true));
+      focusOnComputer(inputRef.current);
+    };
     window.addEventListener(OPEN_CHAT_EVENT, open);
     return () => window.removeEventListener(OPEN_CHAT_EVENT, open);
   }, []);
@@ -199,12 +216,46 @@ export function ChatWidget() {
     if (!text || isLoading) return;
 
     input.value = '';
+    if (isTouchScreen()) {
+      // Closes the on-screen keyboard, so that the answer is visible.
+      input.blur();
+    } else {
+      focusOnComputer(input);
+    }
     await handleSendMessage(text);
   };
 
+  const handleClose = () => {
+    flushSync(() => setIsOpen(false));
+    const opener = openerRef.current;
+    openerRef.current = null;
+    const focused = document.activeElement;
+    if (focused && focused !== document.body) return;
+    if (opener?.isConnected) focusOnComputer(opener);
+  };
+
+  const handlePanelKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key !== 'Escape' || e.defaultPrevented || e.nativeEvent.isComposing)
+      return;
+    e.preventDefault();
+    handleClose();
+  };
+
+  // The next three buttons go away when pressed, and the focus with them.
   const handleClearChat = () => {
     setMessages([]);
     setPaidSessionActive(false);
+    focusOnComputer(inputRef.current);
+  };
+
+  const handleClearError = () => {
+    clearError();
+    focusOnComputer(inputRef.current);
+  };
+
+  const handleDisablePaid = () => {
+    setPaidSessionActive(false);
+    focusOnComputer(inputRef.current);
   };
 
   return (
@@ -221,11 +272,16 @@ export function ChatWidget() {
 
       {/* Chat panel */}
       {isOpen && (
+        // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Esc closes the panel from any control inside it
         <div
+          ref={panelRef}
           role="dialog"
           aria-label="Asistente financiero"
           data-shortcuts="off"
-          className="glass-sheet fixed inset-x-0 bottom-0 top-[calc(env(safe-area-inset-top)+12px)] z-[70] flex flex-col overflow-hidden rounded-t-[28px] border-t border-hairline-strong pb-safe shadow-2xl animate-sheet-in md:inset-x-auto md:bottom-6 md:right-6 md:top-auto md:h-[32rem] md:w-[400px] md:rounded-[24px] md:border md:pb-0"
+          // A click on plain text keeps the focus in here, not on the page.
+          tabIndex={-1}
+          onKeyDown={handlePanelKeyDown}
+          className="glass-sheet fixed inset-x-0 bottom-0 top-[calc(env(safe-area-inset-top)+12px)] z-[70] flex flex-col overflow-hidden rounded-t-[28px] border-t border-hairline-strong pb-safe shadow-2xl outline-none animate-sheet-in md:inset-x-auto md:bottom-6 md:right-6 md:top-auto md:h-[32rem] md:w-[400px] md:rounded-[24px] md:border md:pb-0"
         >
           {/* Header */}
           <div className="flex h-14 shrink-0 items-center justify-between border-b border-hairline px-4">
@@ -245,6 +301,7 @@ export function ChatWidget() {
                 <Button
                   variant="ghost"
                   size="sm"
+                  tabIndex={0}
                   onClick={handleClearChat}
                   className="text-xs h-7 px-2"
                 >
@@ -252,8 +309,9 @@ export function ChatWidget() {
                 </Button>
               )}
               <button
-                onClick={() => setIsOpen(false)}
-                className="grid h-9 w-9 place-items-center rounded-full bg-surface-2 text-subtle transition-colors hover:text-foreground"
+                tabIndex={0}
+                onClick={handleClose}
+                className="grid h-9 w-9 place-items-center rounded-full bg-surface-2 text-subtle transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 aria-label="Cerrar chat"
               >
                 <X className="h-4 w-4" />
@@ -291,7 +349,8 @@ export function ChatWidget() {
               <div className="mb-3 rounded-lg border border-destructive/50 bg-destructive/10 px-3 py-2 text-sm text-destructive flex items-center justify-between">
                 <span>Error: {error?.message ?? 'Algo salió mal'}</span>
                 <button
-                  onClick={clearError}
+                  tabIndex={0}
+                  onClick={handleClearError}
                   className="ml-2 text-xs underline hover:no-underline"
                 >
                   Cerrar
@@ -310,7 +369,8 @@ export function ChatWidget() {
                   Using paid model (session expires in 10 min)
                 </span>
                 <button
-                  onClick={() => setPaidSessionActive(false)}
+                  tabIndex={0}
+                  onClick={handleDisablePaid}
                   className="text-xs underline hover:no-underline"
                 >
                   Disable
@@ -323,12 +383,12 @@ export function ChatWidget() {
                 type="text"
                 aria-label="Mensaje para el asistente"
                 placeholder="Escribe un mensaje..."
-                disabled={isLoading}
-                className="h-11 flex-1 rounded-full bg-surface-2 px-4 text-base outline-none placeholder:text-faint focus:ring-2 focus:ring-ring/30 disabled:opacity-50 md:text-sm"
+                className="h-11 flex-1 rounded-full bg-surface-2 px-4 text-base outline-none placeholder:text-faint focus:ring-2 focus:ring-ring/30 md:text-sm"
               />
               <Button
                 type="submit"
                 size="sm"
+                tabIndex={0}
                 disabled={isLoading}
                 className="h-11 w-11 rounded-full p-0"
               >
