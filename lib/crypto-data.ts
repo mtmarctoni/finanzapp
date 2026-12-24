@@ -58,6 +58,7 @@ export async function getCryptoTransactions(
       totalItems: 0,
       totalPages: 0,
       currentPage: page,
+      failed: true,
     };
   }
 }
