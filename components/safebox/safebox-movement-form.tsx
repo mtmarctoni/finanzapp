@@ -79,7 +79,6 @@ export function SafeboxMovementForm({
   mode: SafeboxMovementFormMode;
   onDone: (saved: boolean) => void;
 }) {
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const copy = MODE_COPY[mode];
 
@@ -94,8 +93,9 @@ export function SafeboxMovementForm({
     },
   });
 
+  const { isSubmitting } = form.formState;
+
   const onSubmit = async (values: FormValues) => {
-    setIsSubmitting(true);
     setServerError(null);
     try {
       await createSafeboxMovement({
@@ -111,8 +111,6 @@ export function SafeboxMovementForm({
           ? error.message
           : 'No se pudo guardar el movimiento.',
       );
-    } finally {
-      setIsSubmitting(false);
     }
   };
 
@@ -216,7 +214,12 @@ export function SafeboxMovementForm({
             >
               Cancelar
             </Button>
-            <Button type="submit" disabled={isSubmitting}>
+            <Button
+              type="submit"
+              data-shortcut="save"
+              tabIndex={0}
+              disabled={isSubmitting}
+            >
               {isSubmitting ? 'Guardando…' : copy.submit}
             </Button>
           </div>

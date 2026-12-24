@@ -39,4 +39,13 @@ describe('ChatWidget', () => {
       screen.getByRole('textbox', { name: 'Mensaje para el asistente' }),
     ).toBeInTheDocument();
   });
+
+  it('keeps the keys of the app out, so Cmd+Enter saves nothing behind it', () => {
+    render(<ChatWidget />);
+    act(() => openChat());
+
+    expect(
+      screen.getByRole('dialog', { name: 'Asistente financiero' }),
+    ).toHaveAttribute('data-shortcuts', 'off');
+  });
 });

@@ -7,6 +7,7 @@ import { ChatWidget } from '@/components/ai/ChatWidget';
 import AuthProvider from '@/components/context/AuthProvider';
 import { MobileNav } from '@/components/mobile-nav';
 import { QuickAddProvider } from '@/components/quick-add/quick-add-context';
+import { KeyboardShortcuts } from '@/components/shortcuts/keyboard-shortcuts';
 import { Sidebar } from '@/components/sidebar';
 import { ThemeProvider } from '@/components/theme-provider';
 import { Toaster } from '@/components/ui/toaster';
@@ -61,6 +62,7 @@ export default function RootLayout({
               <MobileNav />
               <Toaster />
               <ChatWidget />
+              <KeyboardShortcuts />
             </QuickAddProvider>
           </AuthProvider>
         </ThemeProvider>

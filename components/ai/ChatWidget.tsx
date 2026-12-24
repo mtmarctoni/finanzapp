@@ -224,6 +224,7 @@ export function ChatWidget() {
         <div
           role="dialog"
           aria-label="Asistente financiero"
+          data-shortcuts="off"
           className="glass-sheet fixed inset-x-0 bottom-0 top-[calc(env(safe-area-inset-top)+12px)] z-[70] flex flex-col overflow-hidden rounded-t-[28px] border-t border-hairline-strong pb-safe shadow-2xl animate-sheet-in md:inset-x-auto md:bottom-6 md:right-6 md:top-auto md:h-[32rem] md:w-[400px] md:rounded-[24px] md:border md:pb-0"
         >
           {/* Header */}

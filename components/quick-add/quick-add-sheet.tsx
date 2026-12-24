@@ -360,6 +360,7 @@ export function QuickAddSheet({
   useEffect(() => {
     if (!open || mode !== 'form') return;
     const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
       const t = e.target as HTMLElement | null;
       if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) {
         if (e.key === 'Enter' && t.tagName === 'INPUT') {
@@ -368,7 +369,6 @@ export function QuickAddSheet({
         }
         return;
       }
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (/^\d$/.test(e.key)) press(e.key);
       else if (e.key === ',' || e.key === '.') press(',');
       else if (e.key === 'Backspace') press('back');
@@ -784,6 +784,8 @@ export function QuickAddSheet({
                 )}
                 <button
                   type="button"
+                  data-shortcut="save"
+                  tabIndex={0}
                   onClick={() => void save()}
                   disabled={saving}
                   className={cn(
@@ -877,7 +879,6 @@ function ChipRow({
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault();
-                e.stopPropagation();
                 onCommit();
               }
             }}
