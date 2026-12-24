@@ -9,8 +9,11 @@ import {
   updateRecurringRecord,
 } from '@/lib/recurringActions';
 
-// Automock: see __tests__/api/merchants.test.ts for why `next-auth` is not
-// mocked with a partial factory.
+// Automock, not a hand-written factory: `next-auth`'s barrel also exports
+// `default`, and a partial factory would leave the real auth route, which
+// imports that default, without one. There is no `^@/app/*` entry in
+// `jest.config.mjs`, so `@/app/api/auth/[...nextauth]/route` cannot be mocked
+// by path at all; the real `authOptions` object is harmless here.
 jest.mock('next-auth');
 jest.mock('@/lib/recurringActions', () => ({
   getRecurringRecords: jest.fn(),

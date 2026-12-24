@@ -552,21 +552,20 @@ export async function deleteEntriesByIds(
 }
 
 /**
- * Mark a screenshot capture waiting for review (`captura_revisar...`) as
- * reviewed (`captura`), which also clears its stored review reasons. Returns
- * what the owner confirmed, so the caller can teach the merchant memory, or
- * `null` when there was nothing to promote: not a capture of this user, one
- * already reviewed, or one saved with a zero amount (a foreign payment with
- * no euros on screen), which stays pending until the owner enters the euros.
+ * Mark a screenshot capture waiting for the owner (`captura_revisar...`) as
+ * confirmed (`captura`), which also clears its stored review reasons. From
+ * then on it counts as evidence of how the owner files that shop.
  *
- * Only pending captures, so the merchant memory learns from each capture
- * once: a second confirmation, or any later edit, is a no-op. One statement,
- * so the check and the change cannot interleave.
+ * Returns whether it was confirmed. It is not when there is nothing to
+ * promote: not a capture of this user, one already confirmed, or one saved
+ * with a zero amount (a foreign payment with no euros on screen), which stays
+ * pending until the owner enters the euros. One statement, so the check and
+ * the change cannot interleave.
  */
 export async function promoteCapture(
   entryId: string,
   userId: string,
-): Promise<{ que: string; tipo: string; plataforma_pago: string } | null> {
+): Promise<boolean> {
   return await withClient(async (client) => {
     const result = await client.query(
       `UPDATE finance_entries
@@ -576,13 +575,9 @@ export async function promoteCapture(
           AND user_id = $2
           AND origen LIKE $3
           AND cantidad > 0
-        RETURNING que, tipo, plataforma_pago`,
+        RETURNING id`,
       [entryId, userId, PENDING_ORIGEN_PATTERN],
     );
-    return (
-      (result.rows[0] as
-        | { que: string; tipo: string; plataforma_pago: string }
-        | undefined) ?? null
-    );
+    return result.rows.length > 0;
   });
 }

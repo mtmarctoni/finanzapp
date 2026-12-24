@@ -19,7 +19,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useForm, useWatch, type Resolver } from 'react-hook-form';
 import { z } from 'zod';
 
-import { buildReceiptSubmitContext } from '@/components/ai/receiptSubmitContext';
+import { buildReceiptProvenance } from '@/components/ai/receiptSubmitContext';
 import {
   entryDateFields,
   formTimeZone,
@@ -387,8 +387,6 @@ export function FinanceForm({
       return;
     }
 
-    const { provenance, learning } = buildReceiptSubmitContext(parsedData);
-
     try {
       if (entry) {
         // Provenance is write-once at insert. `updateEntry` does not store
@@ -399,7 +397,10 @@ export function FinanceForm({
         // navigation throttle.
         void refreshPendingCaptures();
       } else {
-        await createEntry({ ...formattedValues, ...provenance }, learning);
+        await createEntry({
+          ...formattedValues,
+          ...buildReceiptProvenance(parsedData),
+        });
       }
     } catch (error) {
       logger.error('Failed to save entry:', error);

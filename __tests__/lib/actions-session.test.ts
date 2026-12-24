@@ -19,7 +19,7 @@ jest.mock('next/cache', () => ({ revalidatePath: jest.fn() }));
 jest.mock('@/lib/entries/repo', () => ({
   insertEntry: jest.fn(),
   isUniqueViolation: jest.fn(() => false),
-  promoteCapture: jest.fn(async () => null),
+  promoteCapture: jest.fn(async () => false),
   updateEntryById: jest.fn(),
   deleteEntryById: jest.fn(),
   deleteEntriesByIds: jest.fn(),
@@ -27,9 +27,6 @@ jest.mock('@/lib/entries/repo', () => ({
 jest.mock('@/lib/users/repo', () => ({
   findUserByEmail: jest.fn(),
   insertUser: jest.fn(),
-}));
-jest.mock('@/lib/merchants/repo', () => ({
-  applyMerchantConfirmation: jest.fn(),
 }));
 jest.mock('@/lib/server-data', () => ({ ensureCategory: jest.fn() }));
 jest.mock('@/lib/session', () => ({ requireSessionUserId: jest.fn() }));
