@@ -452,6 +452,20 @@ describe('FinanceTable', () => {
     expect(mockToast).not.toHaveBeenCalled();
   });
 
+  it('gives the focus back when the question about the selected rows closes', async () => {
+    render(<FinanceTable />);
+    await screen.findByText('Salario');
+    fireEvent.click(screen.getByLabelText('Seleccionar todas las filas'));
+    const opener = screen.getByLabelText('Eliminar entradas seleccionadas');
+    opener.focus();
+    fireEvent.click(opener);
+
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+
+    await waitFor(() => expect(opener).toHaveFocus());
+  });
+
   it('deletes the selected rows after confirming, with one undo for all', async () => {
     jest.useFakeTimers();
     (deleteEntries as jest.Mock).mockResolvedValue(undefined);

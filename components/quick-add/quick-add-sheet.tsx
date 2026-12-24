@@ -36,6 +36,7 @@ import { QuickEntryBar } from '@/components/ai/QuickEntryBar';
 import { ReceiptUpload } from '@/components/ai/ReceiptUpload';
 import { moveWithArrows } from '@/components/shortcuts/move-with-arrows';
 import { reachedWithKeys } from '@/components/shortcuts/reached-with-keys';
+import { useReturnFocus } from '@/components/ui/dialog';
 import { useNow } from '@/hooks/use-now';
 import { toast } from '@/hooks/use-toast';
 import { createEntry } from '@/lib/actions';
@@ -163,6 +164,7 @@ export function QuickAddSheet({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const { rememberOpener, returnFocus } = useReturnFocus();
   const queRef = useRef<HTMLInputElement>(null);
   const tipoRef = useRef<HTMLDivElement>(null);
   const plataformaRef = useRef<HTMLDivElement>(null);
@@ -470,7 +472,11 @@ export function QuickAddSheet({
         <DialogPrimitive.Overlay className="fixed inset-0 z-[60] bg-[var(--scrim)] animate-fade-in" />
         <DialogPrimitive.Content
           aria-describedby={undefined}
-          onOpenAutoFocus={(e) => e.preventDefault()}
+          onOpenAutoFocus={(e) => {
+            rememberOpener();
+            e.preventDefault();
+          }}
+          onCloseAutoFocus={returnFocus}
           onEscapeKeyDown={(e) => {
             if (!listOpen) return;
             e.preventDefault();
