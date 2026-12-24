@@ -3,8 +3,10 @@
 import { useSession } from 'next-auth/react';
 import { useEffect } from 'react';
 
+import { useQuickAdd } from '@/components/quick-add/quick-add-context';
+
 import { trackInputMode } from './reached-with-keys';
-import { findTarget } from './targets';
+import { findTarget, isTyping, openWindow } from './targets';
 
 function isSaveKey(event: KeyboardEvent) {
   return (
@@ -26,15 +28,39 @@ function pressSave(event: KeyboardEvent) {
   setTimeout(() => findTarget('save')?.click(), 0);
 }
 
+/** False when the key belongs to the browser or to where the focus is. */
+function isOurs(event: KeyboardEvent) {
+  return !(
+    event.defaultPrevented ||
+    event.isComposing ||
+    event.altKey ||
+    event.metaKey ||
+    event.ctrlKey ||
+    (event.repeat && !event.key.startsWith('Arrow')) ||
+    isTyping(event.target)
+  );
+}
+
 /** The one key listener of the app. It presses buttons already on screen. */
 export function KeyboardShortcuts(): null {
   const { data: session } = useSession();
   const signedIn = Boolean(session);
+  const { open: openQuickAdd } = useQuickAdd();
 
   useEffect(() => {
     if (!signedIn) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (isSaveKey(event)) pressSave(event);
+      // Some browser extensions send key events that have no key.
+      if (!event.key) return;
+      if (isSaveKey(event)) {
+        pressSave(event);
+        return;
+      }
+      if (!isOurs(event)) return;
+      if (event.key.toLowerCase() === 'n' && !openWindow()) {
+        event.preventDefault();
+        openQuickAdd();
+      }
     };
     const stopTracking = trackInputMode();
     window.addEventListener('keydown', onKeyDown);
@@ -42,7 +68,7 @@ export function KeyboardShortcuts(): null {
       stopTracking();
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [signedIn]);
+  }, [signedIn, openQuickAdd]);
 
   return null;
 }

@@ -7,6 +7,11 @@ import { reachedWithKeys } from '@/components/shortcuts/reached-with-keys';
 
 jest.mock('next-auth/react', () => ({ useSession: jest.fn() }));
 
+const mockOpenQuickAdd = jest.fn();
+jest.mock('@/components/quick-add/quick-add-context', () => ({
+  useQuickAdd: () => ({ open: mockOpenQuickAdd }),
+}));
+
 const useSessionMock = useSession as jest.Mock;
 const save = jest.fn();
 
@@ -52,6 +57,7 @@ const note = () => screen.getByLabelText('Nota');
 beforeEach(() => {
   jest.useFakeTimers();
   save.mockReset();
+  mockOpenQuickAdd.mockReset();
   useSessionMock.mockReturnValue({ data: { user: { id: 'u-1' } } });
 });
 
@@ -217,4 +223,130 @@ it('follows whether the keys or a click brought the focus to a button', () => {
   expect(reachedWithKeys()).toBe(true);
   fireEvent.pointerDown(screen.getByRole('button'));
   expect(reachedWithKeys()).toBe(false);
+});
+
+describe('N', () => {
+  // Caps Lock makes it a capital.
+  it.each(['n', 'N'])('opens Nuevo registro with %s', (key) => {
+    renderPage(null);
+    expect(press(document.body, { key })).toBe(false);
+    expect(mockOpenQuickAdd).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['a text field', <input key="t" aria-label="Qué" data-testid="focus" />],
+    ['a long text', <textarea key="t" aria-label="Nota" data-testid="focus" />],
+    ['a native list', <select key="t" aria-label="Zona" data-testid="focus" />],
+    [
+      'a button inside a form',
+      <form key="t">
+        <button type="button" data-testid="focus">
+          Gasto
+        </button>
+      </form>,
+    ],
+    [
+      'a closed list',
+      <button
+        key="t"
+        type="button"
+        role="combobox"
+        aria-expanded={false}
+        aria-controls="list"
+        data-testid="focus"
+      >
+        Comida
+      </button>,
+    ],
+    [
+      'an open list',
+      <div key="t" data-radix-popper-content-wrapper="">
+        <button type="button" data-testid="focus">
+          Comida
+        </button>
+      </div>,
+    ],
+    [
+      'the Asistente',
+      <div key="t" data-shortcuts="off">
+        <button type="button" data-testid="focus">
+          Enviar
+        </button>
+      </div>,
+    ],
+  ])('leaves the letter to %s', (_, ui) => {
+    renderPage(ui);
+    expect(press(screen.getByTestId('focus'), { key: 'n' })).toBe(true);
+    expect(mockOpenQuickAdd).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      'a tick box',
+      <input
+        key="t"
+        type="checkbox"
+        aria-label="Seleccionar"
+        data-testid="focus"
+      />,
+    ],
+    [
+      'a button on the page',
+      <button key="t" type="button" data-testid="focus">
+        Filtros
+      </button>,
+    ],
+  ])('takes the letter on %s', (_, ui) => {
+    renderPage(ui);
+    press(screen.getByTestId('focus'), { key: 'n' });
+    expect(mockOpenQuickAdd).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { metaKey: true },
+    { ctrlKey: true },
+    { altKey: true },
+    { repeat: true },
+    { isComposing: true },
+  ])('leaves N with %p alone', (init) => {
+    renderPage(null);
+    expect(press(document.body, { key: 'n', ...init })).toBe(true);
+    expect(mockOpenQuickAdd).not.toHaveBeenCalled();
+  });
+
+  it('does nothing while a window is open', () => {
+    renderPage(
+      <div role="dialog" data-state="open">
+        <button type="button">Cerrar</button>
+      </div>,
+    );
+    expect(press(screen.getByText('Cerrar'), { key: 'n' })).toBe(true);
+    expect(mockOpenQuickAdd).not.toHaveBeenCalled();
+  });
+
+  it('does nothing when something on the page has used the key', () => {
+    renderPage(
+      <button type="button" onKeyDown={(event) => event.preventDefault()}>
+        Suyo
+      </button>,
+    );
+    press(screen.getByText('Suyo'), { key: 'n' });
+    expect(mockOpenQuickAdd).not.toHaveBeenCalled();
+  });
+
+  it('does nothing when nobody is signed in', () => {
+    useSessionMock.mockReturnValue({ data: null });
+    renderPage(null);
+    expect(press(document.body, { key: 'n' })).toBe(true);
+    expect(mockOpenQuickAdd).not.toHaveBeenCalled();
+  });
+});
+
+it('survives a key event without a key, as some browser extensions send', () => {
+  const onError = jest.fn((event: ErrorEvent) => event.preventDefault());
+  window.addEventListener('error', onError);
+  renderPage(null);
+  fireEvent(document.body, new Event('keydown', { bubbles: true }));
+  window.removeEventListener('error', onError);
+  expect(onError).not.toHaveBeenCalled();
 });
