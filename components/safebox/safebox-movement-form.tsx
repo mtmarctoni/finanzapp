@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { type Resolver, useForm } from 'react-hook-form';
 import { z } from 'zod';
 
+import { SaveHint } from '@/components/shortcuts/save-hint';
 import { Button } from '@/components/ui/button';
 import {
   Form,
@@ -222,6 +223,7 @@ export function SafeboxMovementForm({
               disabled={isSubmitting}
             >
               {isSubmitting ? 'Guardando…' : copy.submit}
+              {!isSubmitting && <SaveHint />}
             </Button>
           </div>
         </form>

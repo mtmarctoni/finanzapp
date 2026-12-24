@@ -398,6 +398,29 @@ describe('FinanceForm save button', () => {
     expect(screen.getByRole('button', { name: 'Guardar' })).toBeDisabled();
   });
 
+  it.each([
+    ['Guardar', undefined],
+    ['Actualizar', entry()],
+  ])('shows the keys that save, outside its name: %s', async (name, saved) => {
+    await renderForm(<FinanceForm entry={saved} />);
+    const button = screen.getByRole('button', { name });
+    expect(button.lastElementChild).toHaveTextContent(/^(⌘|Ctrl )↵$/);
+  });
+
+  it('hides the keys while it saves', async () => {
+    let finish = () => {};
+    updateMock.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    await renderForm(<FinanceForm entry={entry()} />);
+    await update();
+    const button = screen.getByRole('button', { name: 'Actualizar' });
+    expect(button).toHaveTextContent(/^Actualizar$/);
+    await act(async () => finish());
+  });
+
   it('is on again when the save failed', async () => {
     createMock.mockRejectedValueOnce(new Error('offline'));
     await renderForm(<FinanceForm />);

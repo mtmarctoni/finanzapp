@@ -37,6 +37,7 @@ import { ReceiptUpload } from '@/components/ai/ReceiptUpload';
 import { focusFirstField } from '@/components/shortcuts/first-field';
 import { moveWithArrows } from '@/components/shortcuts/move-with-arrows';
 import { reachedWithKeys } from '@/components/shortcuts/reached-with-keys';
+import { SaveHint } from '@/components/shortcuts/save-hint';
 import { useReturnFocus } from '@/components/ui/dialog';
 import { notifyEntriesChanged } from '@/hooks/use-entries-changed';
 import { useNow } from '@/hooks/use-now';
@@ -944,6 +945,7 @@ export function QuickAddSheet({
                       {SAVE_VERB[accion]}
                       <span className="h-1 w-1 rounded-full bg-current opacity-40" />
                       <span className="num">{formatCurrency(value)}</span>
+                      <SaveHint />
                     </>
                   )}
                 </button>

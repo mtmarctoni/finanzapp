@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 
 import { type RecurringFormData } from '@/components/recurring/types';
 import { moveWithArrows } from '@/components/shortcuts/move-with-arrows';
+import { SaveHint } from '@/components/shortcuts/save-hint';
 import { TagInput } from '@/components/tag-input';
 import { Button } from '@/components/ui/button';
 import { Combobox } from '@/components/ui/combobox';
@@ -395,6 +396,7 @@ export function RecordForm({
           disabled={loading}
         >
           {isEditing ? 'Guardar cambios' : 'Añadir registro'}
+          {!loading && <SaveHint />}
         </Button>
       </div>
     </form>
