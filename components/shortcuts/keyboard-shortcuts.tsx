@@ -11,6 +11,7 @@ import { useGoTo } from './page-change';
 import { trackInputMode } from './reached-with-keys';
 import { moveRow, pressRowAction, rememberPlace } from './rows';
 import { focusSearch } from './search';
+import { openShortcuts } from './shortcut-events';
 import { findTarget, isTyping, openWindow, pressButton } from './targets';
 
 /** Pressed alone, these are not keys of their own. */
@@ -156,6 +157,9 @@ export function KeyboardShortcuts(): null {
         case 'b':
         case '/':
           return focusSearch();
+        case '?':
+          openShortcuts();
+          return true;
         case 'arrowdown':
           return !event.shiftKey && moveRow(1, leavesSearch(event));
         case 'arrowup':

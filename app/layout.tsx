@@ -9,6 +9,7 @@ import { MobileNav } from '@/components/mobile-nav';
 import { QuickAddProvider } from '@/components/quick-add/quick-add-context';
 import { KeyboardShortcuts } from '@/components/shortcuts/keyboard-shortcuts';
 import { PageChangeProvider } from '@/components/shortcuts/page-change';
+import { ShortcutsWindow } from '@/components/shortcuts/shortcuts-window';
 import { Sidebar } from '@/components/sidebar';
 import { ThemeProvider } from '@/components/theme-provider';
 import { Toaster } from '@/components/ui/toaster';
@@ -65,6 +66,7 @@ export default function RootLayout({
                 <Toaster />
                 <ChatWidget />
                 <KeyboardShortcuts />
+                <ShortcutsWindow />
               </QuickAddProvider>
             </PageChangeProvider>
           </AuthProvider>
