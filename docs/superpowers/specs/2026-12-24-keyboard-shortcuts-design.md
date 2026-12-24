@@ -86,6 +86,9 @@ Pages need Shift because the plain arrows scroll the wide table sideways.
    was clicked. The marked row is visible.
 5. A key held down counts once, except the arrows.
 6. The keys are off when nobody is signed in.
+7. A page, a list or a window that is about to change takes no keys until the new
+   one is there. Example: after a search, a quick `⌫` must not delete a record of
+   the old list.
 
 ### 3. Saving with ⌘↵
 
@@ -188,7 +191,8 @@ With `N`, adding a record while looking at the list becomes the normal case.
   a field hides the key from the listener; "Otra" does that today.
 - Cripto has its phone rows and its table rows in the page at the same time.
 - After a key that opens another page, the old page still listens until the new
-  one is there. `E` and a quick `⌫` must not delete the record.
+  one is there. `E` and a quick `⌫` must not delete the record. A search has two
+  such gaps: first the address changes, then the rows.
 - Playwright finds buttons by name. A hint inside a button must be `aria-hidden`.
 
 ## Left to the builder

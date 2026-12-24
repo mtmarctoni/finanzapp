@@ -22,11 +22,17 @@ export function openWindow(): HTMLElement | null {
   return windows.at(-1) ?? null;
 }
 
+/** False for what no key may press: a page or a list that is about to change. */
+export function takesKeys(el: Element): boolean {
+  return !el.closest('[aria-busy="true"]');
+}
+
 /** The marked button: in the window on top if there is one, else on the page. */
 export function findTarget(name: ShortcutName): HTMLElement | null {
-  return (openWindow() ?? document).querySelector<HTMLElement>(
+  const targets = (openWindow() ?? document).querySelectorAll<HTMLElement>(
     `[data-shortcut="${name}"]`,
   );
+  return [...targets].find(takesKeys) ?? null;
 }
 
 /** Where letters belong to what has the focus. A tick box takes no letters. */

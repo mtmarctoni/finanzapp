@@ -8,6 +8,7 @@ import AuthProvider from '@/components/context/AuthProvider';
 import { MobileNav } from '@/components/mobile-nav';
 import { QuickAddProvider } from '@/components/quick-add/quick-add-context';
 import { KeyboardShortcuts } from '@/components/shortcuts/keyboard-shortcuts';
+import { PageChangeProvider } from '@/components/shortcuts/page-change';
 import { Sidebar } from '@/components/sidebar';
 import { ThemeProvider } from '@/components/theme-provider';
 import { Toaster } from '@/components/ui/toaster';
@@ -50,20 +51,22 @@ export default function RootLayout({
           disableTransitionOnChange
         >
           <AuthProvider>
-            <QuickAddProvider>
-              <div className="flex min-h-dvh">
-                <Sidebar />
-                <div className="flex min-w-0 flex-1 flex-col">
-                  <main className="mx-auto w-full max-w-6xl flex-1 has-[[data-wide-page]]:max-w-none px-4 pt-safe pb-tabbar md:px-8 md:pb-12">
-                    {children}
-                  </main>
+            <PageChangeProvider>
+              <QuickAddProvider>
+                <div className="flex min-h-dvh">
+                  <Sidebar />
+                  <div className="flex min-w-0 flex-1 flex-col">
+                    <main className="mx-auto w-full max-w-6xl flex-1 has-[[data-wide-page]]:max-w-none px-4 pt-safe pb-tabbar md:px-8 md:pb-12">
+                      {children}
+                    </main>
+                  </div>
                 </div>
-              </div>
-              <MobileNav />
-              <Toaster />
-              <ChatWidget />
-              <KeyboardShortcuts />
-            </QuickAddProvider>
+                <MobileNav />
+                <Toaster />
+                <ChatWidget />
+                <KeyboardShortcuts />
+              </QuickAddProvider>
+            </PageChangeProvider>
           </AuthProvider>
         </ThemeProvider>
       </body>

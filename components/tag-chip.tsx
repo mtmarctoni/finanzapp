@@ -1,5 +1,4 @@
-import Link from 'next/link';
-
+import { GoLink } from '@/components/shortcuts/page-change';
 import { cn } from '@/lib/utils';
 
 const CHIP =
@@ -22,7 +21,7 @@ export function TagChip({
   const label = <span className="truncate">{tag}</span>;
   if (!href) return <span className={CHIP}>{label}</span>;
   return (
-    <Link
+    <GoLink
       href={href}
       onClick={onNavigate}
       className={cn(
@@ -31,7 +30,7 @@ export function TagChip({
       )}
     >
       {label}
-    </Link>
+    </GoLink>
   );
 }
 

@@ -9,6 +9,8 @@ import {
 
 import FinanceTable from '@/components/finance-table';
 import { shortDate } from '@/components/records/record-format';
+import { takesKeys } from '@/components/shortcuts/targets';
+import { ITEMS_PER_PAGE } from '@/config';
 import { notifyEntriesChanged } from '@/hooks/use-entries-changed';
 import { UNDO_WINDOW_MS } from '@/hooks/use-pending-delete';
 import { useToast } from '@/hooks/use-toast';
@@ -36,15 +38,14 @@ jest.mock('react', () => {
   };
 });
 
-// Mock Next.js App Router
-jest.mock('next/navigation', () => ({
-  useRouter: jest.fn(() => ({
-    push: jest.fn(),
-    replace: jest.fn(),
-    refresh: jest.fn(),
-  })),
-  useSearchParams: jest.fn(() => new URLSearchParams()),
-  usePathname: jest.fn(() => '/records'),
+const mockGoTo = jest.fn();
+jest.mock('@/components/shortcuts/page-change', () => ({
+  useGoTo: () => mockGoTo,
+  GoLink: ({ children, ...props }: React.ComponentProps<'a'>) => (
+    <a {...props} data-go-link>
+      {children}
+    </a>
+  ),
 }));
 
 // The empty state opens the global quick-add sheet
@@ -224,10 +225,9 @@ describe('FinanceTable', () => {
 
     render(<FinanceTable />);
 
-    expect(await screen.findByRole('link', { name: 'piso' })).toHaveAttribute(
-      'href',
-      '/records?tag=piso',
-    );
+    const tag = await screen.findByRole('link', { name: 'piso' });
+    expect(tag).toHaveAttribute('href', '/records?tag=piso');
+    expect(tag).toHaveAttribute('data-go-link');
     expect(
       screen.getByRole('link', { name: 'compartido' }),
     ).toBeInTheDocument();
@@ -516,6 +516,49 @@ describe('FinanceTable', () => {
       screen.queryByRole('button', { name: 'Trabajo' }),
     ).not.toBeInTheDocument();
     expect(getFinanceEntries).toHaveBeenCalledTimes(3);
+  });
+
+  describe('when another page is asked for', () => {
+    const pageOne = { ...mockEntries, totalPages: 2 };
+    const pageTwo = {
+      ...pageOne,
+      data: [{ ...mockEntries.data[1], id: '9', que: 'Alquiler' }],
+      currentPage: 2,
+    };
+    const button = (name: string) => screen.getByRole('button', { name });
+
+    it('gives no key to the old rows, only to the page buttons', async () => {
+      (getFinanceEntries as jest.Mock).mockResolvedValue(pageOne);
+      const { rerender } = render(<FinanceTable />);
+      await screen.findByRole('button', { name: 'Trabajo' });
+      expect(takesKeys(button('Trabajo'))).toBe(true);
+
+      let answer: (value: unknown) => void = () => undefined;
+      (getFinanceEntries as jest.Mock).mockReturnValueOnce(
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+      );
+      rerender(<FinanceTable searchParams={{ page: '2' }} />);
+      expect(takesKeys(button('Trabajo'))).toBe(false);
+      expect(takesKeys(button('Página anterior'))).toBe(true);
+
+      await act(async () => answer(pageTwo));
+      expect(takesKeys(button('Alquiler'))).toBe(true);
+    });
+
+    it.each([
+      ['Editar entrada 1', '/edit/1'],
+      ['Página siguiente', `/records?page=2&itemsPerPage=${ITEMS_PER_PAGE}`],
+      ['Ordenar por fecha', '/records?sortBy=fecha&sortOrder=asc'],
+    ])('marks the page after %s until it is there', async (name, href) => {
+      (getFinanceEntries as jest.Mock).mockResolvedValue(pageOne);
+      render(<FinanceTable />);
+      await screen.findByRole('button', { name: 'Trabajo' });
+
+      fireEvent.click(screen.getByLabelText(name));
+      expect(mockGoTo.mock.calls).toEqual([[href]]);
+    });
   });
 
   it('opens the detail sheet from the keyboard-reachable description', async () => {

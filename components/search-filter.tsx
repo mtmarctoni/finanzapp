@@ -2,9 +2,10 @@
 
 import { endOfMonth, startOfMonth, subMonths } from 'date-fns';
 import { CalendarDays, ChevronDown, SearchIcon, Tag, X } from 'lucide-react';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
 
+import { useGoTo } from '@/components/shortcuts/page-change';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -164,7 +165,7 @@ export function SearchFilter({
   className = '',
   tagOptions = [],
 }: SearchFilterProps) {
-  const router = useRouter();
+  const goTo = useGoTo();
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
@@ -229,7 +230,7 @@ export function SearchFilter({
     else params.delete('to');
     // reset pagination when applying filters
     params.set('page', '1');
-    router.push(`${pathname}?${params.toString()}`);
+    goTo(`${pathname}?${params.toString()}`);
   };
 
   const handleReset = () => {
@@ -246,7 +247,7 @@ export function SearchFilter({
     params.delete('tag');
     params.delete('tagMatch');
     params.set('page', '1');
-    router.push(`${pathname}?${params.toString()}`);
+    goTo(`${pathname}?${params.toString()}`);
   };
 
   /** Sets the tags; with `search`, also the search text, in one navigation. */
@@ -261,7 +262,7 @@ export function SearchFilter({
     if (tags.length >= 2 && match === 'any') params.set('tagMatch', 'any');
     else params.delete('tagMatch');
     params.set('page', '1');
-    router.push(`${pathname}?${params.toString()}`);
+    goTo(`${pathname}?${params.toString()}`);
   };
 
   const closeSuggestions = () => {

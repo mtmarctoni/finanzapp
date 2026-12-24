@@ -9,7 +9,14 @@ import { confirmCapture, deleteEntry } from '@/lib/actions';
 
 const refresh = jest.fn();
 jest.mock('next/navigation', () => ({
-  useRouter: () => ({ refresh, push: jest.fn() }),
+  useRouter: () => ({ refresh }),
+}));
+jest.mock('@/components/shortcuts/page-change', () => ({
+  GoLink: ({ children, ...props }: React.ComponentProps<'a'>) => (
+    <a {...props} data-go-link>
+      {children}
+    </a>
+  ),
 }));
 jest.mock('@/lib/actions', () => ({
   confirmCapture: jest.fn(),
@@ -195,10 +202,9 @@ describe('CaptureList', () => {
 
   it('links edit to the existing edit flow and back here', () => {
     render(<CaptureList pending={[PENDING]} recent={[]} />);
-    expect(screen.getByLabelText('Editar Uber')).toHaveAttribute(
-      'href',
-      '/edit/e-1?volver=capturas',
-    );
+    const edit = screen.getByLabelText('Editar Uber');
+    expect(edit).toHaveAttribute('href', '/edit/e-1?volver=capturas');
+    expect(edit).toHaveAttribute('data-go-link');
   });
 
   it('asks once before deleting', async () => {

@@ -8,6 +8,7 @@ import { useState, useTransition } from 'react';
 import { CategoryTile } from '@/components/quick-add/category-icon';
 import { RecordAmount } from '@/components/records/record-amount';
 import { shortDate } from '@/components/records/record-format';
+import { GoLink } from '@/components/shortcuts/page-change';
 import { Button } from '@/components/ui/button';
 import { refreshPendingCaptures } from '@/hooks/use-pending-captures';
 import { confirmCapture, deleteEntry } from '@/lib/actions';
@@ -301,9 +302,9 @@ function CaptureItem({
             aria-label={`Editar ${row.comercio}`}
             title="Editar"
           >
-            <Link href={`/edit/${row.id}?volver=capturas`}>
+            <GoLink href={`/edit/${row.id}?volver=capturas`}>
               <Pencil />
-            </Link>
+            </GoLink>
           </Button>
           <Button
             size="sm"

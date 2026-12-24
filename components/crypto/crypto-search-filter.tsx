@@ -1,9 +1,10 @@
 'use client';
 
 import { Search, SlidersHorizontal, X } from 'lucide-react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
+import { useGoTo } from '@/components/shortcuts/page-change';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -52,7 +53,7 @@ function Pill({
 }
 
 export function CryptoSearchFilter() {
-  const router = useRouter();
+  const goTo = useGoTo();
   const searchParams = useSearchParams();
 
   const [filters, setFilters] = useState<Filters>({
@@ -97,7 +98,7 @@ export function CryptoSearchFilter() {
     if (next.from) params.set('from', next.from);
     if (next.to) params.set('to', next.to);
     params.set('page', '1');
-    router.push(`/investment/crypto?${params.toString()}`);
+    goTo(`/investment/crypto?${params.toString()}`);
   };
 
   const clearFilters = () => {
@@ -109,7 +110,7 @@ export function CryptoSearchFilter() {
       to: '',
     });
     setSheetOpen(false);
-    router.push('/investment/crypto');
+    goTo('/investment/crypto');
   };
 
   const advancedCount = [
