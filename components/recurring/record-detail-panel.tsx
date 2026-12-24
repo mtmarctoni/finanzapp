@@ -17,7 +17,7 @@ interface RecordDetailProps {
   record: RecurringRecord;
   loading: boolean;
   onEdit: (record: RecurringRecord) => void;
-  onDelete: (id: string) => void;
+  onDelete: (record: RecurringRecord) => void;
   /** Rendered inside a sheet that supplies its own title element. */
   titleAs?: React.ElementType;
 }
@@ -129,6 +129,7 @@ export function RecordDetail({
         <Button
           variant="secondary"
           onClick={() => onEdit(record)}
+          data-shortcut="edit"
           disabled={loading}
         >
           <Pencil />
@@ -137,7 +138,8 @@ export function RecordDetail({
         <Button
           variant="secondary"
           className="text-negative hover:text-negative"
-          onClick={() => onDelete(record.id)}
+          onClick={() => onDelete(record)}
+          data-shortcut="delete"
           disabled={loading}
         >
           <Trash2 />
@@ -152,7 +154,7 @@ interface RecordDetailPanelProps {
   record: RecurringRecord | null;
   loading: boolean;
   onEdit: (record: RecurringRecord) => void;
-  onDelete: (id: string) => void;
+  onDelete: (record: RecurringRecord) => void;
 }
 
 /** Desktop side panel that follows the selected row. */

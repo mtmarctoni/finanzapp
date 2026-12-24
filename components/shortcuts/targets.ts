@@ -44,6 +44,13 @@ export function findTarget(name: ShortcutName): HTMLElement | null {
   return [...targets].find(takesKeys) ?? null;
 }
 
+/** Clicks a button. False when it is missing or off. */
+export function pressButton(button: HTMLElement | null): boolean {
+  if (!button || button.matches(':disabled')) return false;
+  button.click();
+  return true;
+}
+
 /** Where letters belong to what has the focus. A tick box takes no letters. */
 const TAKES_LETTERS = [
   'form',

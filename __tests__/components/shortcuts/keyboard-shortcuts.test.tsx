@@ -4,7 +4,10 @@ import { use, useState } from 'react';
 
 import { OPEN_CHAT_EVENT } from '@/components/ai/chat-events';
 import { KeyboardShortcuts } from '@/components/shortcuts/keyboard-shortcuts';
-import { PageChangeProvider } from '@/components/shortcuts/page-change';
+import {
+  PageChangeProvider,
+  useGoTo,
+} from '@/components/shortcuts/page-change';
 import { reachedWithKeys } from '@/components/shortcuts/reached-with-keys';
 import { GO_KEYS, GO_WAIT_MS } from '@/config';
 
@@ -541,14 +544,43 @@ describe('A', () => {
 });
 
 describe('rows', () => {
+  const onEdit = jest.fn();
+  const onDuplicate = jest.fn();
+  const onDelete = jest.fn();
   let address = 0;
 
   function Rows({ names }: { names: string[] }) {
+    const [shown, setShown] = useState(names);
+    const remove = (name: string) => {
+      onDelete(name);
+      setShown((rows) => rows.filter((row) => row !== name));
+    };
     return (
       <ul>
-        {names.map((name) => (
+        {shown.map((name) => (
           <li key={name} data-shortcut-row>
             <button type="button">{name}</button>
+            <button
+              type="button"
+              data-shortcut="edit"
+              onClick={() => onEdit(name)}
+            >
+              Editar {name}
+            </button>
+            <button
+              type="button"
+              data-shortcut="duplicate"
+              onClick={() => onDuplicate(name)}
+            >
+              Duplicar {name}
+            </button>
+            <button
+              type="button"
+              data-shortcut="delete"
+              onClick={() => remove(name)}
+            >
+              Eliminar {name}
+            </button>
           </li>
         ))}
       </ul>
@@ -558,6 +590,7 @@ describe('rows', () => {
   const row = (name: string) => screen.getByRole('button', { name });
 
   beforeEach(() => {
+    for (const fn of [onEdit, onDuplicate, onDelete]) fn.mockReset();
     // The place of a row belongs to an address: a new one for each test.
     address += 1;
     window.history.pushState(null, '', `/teclas-${address}`);
@@ -602,6 +635,121 @@ describe('rows', () => {
     );
     expect(tap('ArrowDown')).toBe(true);
     expect(document.body).toHaveFocus();
+  });
+
+  it.each([
+    ['e', onEdit],
+    ['E', onEdit],
+    ['d', onDuplicate],
+    ['Backspace', onDelete],
+    ['Delete', onDelete],
+  ])('%s acts on the marked row', (key, action) => {
+    renderPage(<Rows names={['A', 'B']} />);
+    tap('ArrowDown');
+    tap('ArrowDown');
+    expect(tap(key)).toBe(false);
+    expect(action.mock.calls).toEqual([['B']]);
+  });
+
+  it('does nothing without a marked row, also after a click on one', () => {
+    renderPage(<Rows names={['A']} />);
+    for (const key of ['e', 'd', 'Backspace']) expect(tap(key)).toBe(true);
+    fireEvent.pointerDown(row('A'));
+    row('A').focus();
+    for (const key of ['e', 'd', 'Backspace']) expect(tap(key)).toBe(true);
+    for (const fn of [onEdit, onDuplicate, onDelete]) {
+      expect(fn).not.toHaveBeenCalled();
+    }
+  });
+
+  it('does nothing on a page that G is leaving, also in a row reached with Tab', () => {
+    renderPage(
+      <main aria-busy>
+        <Rows names={['A']} />
+      </main>,
+    );
+    expect(tap('ArrowDown')).toBe(true);
+    tap('Tab');
+    row('A').focus();
+    expect(tap('Backspace')).toBe(true);
+    expect(onDelete).not.toHaveBeenCalled();
+  });
+
+  it('deletes once for a key that is held down', () => {
+    renderPage(<Rows names={['A', 'B']} />);
+    tap('ArrowDown');
+    tap('Backspace');
+    tap('Backspace', { repeat: true });
+    expect(onDelete).toHaveBeenCalledTimes(1);
+  });
+
+  it('does nothing the second time, when the row is gone', () => {
+    renderPage(<Rows names={['A', 'B']} />);
+    tap('ArrowDown');
+    tap('Backspace');
+    tap('Backspace');
+    expect(onDelete).toHaveBeenCalledTimes(1);
+    tap('ArrowDown');
+    expect(row('B')).toHaveFocus();
+  });
+
+  it('deletes nothing when Backspace comes at once after E', async () => {
+    function EditRow() {
+      const goTo = useGoTo();
+      return (
+        <ul>
+          <li data-shortcut-row>
+            <button
+              type="button"
+              data-shortcut="edit"
+              onClick={() => goTo('/edit/1')}
+            >
+              Editar
+            </button>
+            <button type="button" data-shortcut="delete" onClick={onDelete}>
+              Eliminar
+            </button>
+          </li>
+        </ul>
+      );
+    }
+    renderPage(
+      <main>
+        <SlowPage>
+          <EditRow />
+        </SlowPage>
+      </main>,
+    );
+    tap('ArrowDown');
+    await act(async () => tap('e'));
+    expect(row('Editar')).toHaveFocus();
+    tap('Backspace');
+    expect(onDelete).not.toHaveBeenCalled();
+
+    await act(async () => arrive());
+    expect(screen.getByText('/edit/1')).toBeInTheDocument();
+  });
+
+  it('acts only in the open window', () => {
+    renderPage(
+      <>
+        <Rows names={['A']} />
+        <div role="dialog" data-state="open" hidden />
+      </>,
+    );
+    fireEvent.keyDown(document.body, { key: 'Tab' });
+    row('A').focus();
+    tap('Backspace');
+    expect(onDelete).not.toHaveBeenCalled();
+  });
+
+  it('gives E to G when it comes after G', () => {
+    renderPage(<Rows names={['A']} />);
+    tap('ArrowDown');
+    tap('g');
+    tap('e');
+    expect(onEdit).not.toHaveBeenCalled();
+    expect(mockPush.mock.calls).toEqual([['/recurring']]);
   });
 });
 

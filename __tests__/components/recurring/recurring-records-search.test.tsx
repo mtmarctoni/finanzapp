@@ -117,4 +117,22 @@ describe('recurring records rows', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Gimnasio' })).toBeNull();
   });
+
+  it.each([
+    ['the panel', true],
+    ['the window of a narrow screen', false],
+  ])('marks Editar and Eliminar in %s', async (_place, wide) => {
+    mockWide = wide;
+    const row = await focusGimnasio();
+    fireEvent.click(row);
+
+    expect(screen.getByRole('button', { name: 'Editar' })).toHaveAttribute(
+      'data-shortcut',
+      'edit',
+    );
+    expect(screen.getByRole('button', { name: 'Eliminar' })).toHaveAttribute(
+      'data-shortcut',
+      'delete',
+    );
+  });
 });

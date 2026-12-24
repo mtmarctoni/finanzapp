@@ -144,8 +144,8 @@ export default function RecurringRecords() {
     }
   };
 
-  const handleDeleteRecord = async (id: string) => {
-    const ok = await deleteRecord(id);
+  const handleDeleteRecord = async (record: RecurringRecord) => {
+    const ok = await deleteRecord(record);
     if (ok) setDetailOpen(false);
   };
 

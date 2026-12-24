@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 
 import CryptoTransactionTable from '@/components/crypto/crypto-transaction-table';
 import { takesKeys } from '@/components/shortcuts/targets';
@@ -75,6 +75,19 @@ function page(ids: string[], currentPage = 1) {
 
 const rowCheckbox = (id: string) =>
   screen.queryByRole('checkbox', { name: `Seleccionar transacción ${id}` });
+
+function expectActionMarks(container: HTMLElement) {
+  for (const [name, mark] of [
+    ['Editar', 'edit'],
+    ['Duplicar', 'duplicate'],
+    ['Eliminar', 'delete'],
+  ]) {
+    expect(within(container).getByRole('button', { name })).toHaveAttribute(
+      'data-shortcut',
+      mark,
+    );
+  }
+}
 
 describe('CryptoTransactionTable', () => {
   beforeEach(() => {
@@ -272,5 +285,42 @@ describe('CryptoTransactionTable', () => {
       container.querySelectorAll('tbody tr[data-shortcut-row]').length,
     ).toBe(2);
     expect(container.querySelectorAll('[data-shortcut-row]').length).toBe(2);
+  });
+
+  it('names the movement in the delete question', async () => {
+    mockGet.mockResolvedValue(page(['one']));
+    (window.confirm as jest.Mock).mockReturnValue(false);
+    render(<CryptoTransactionTable />);
+    const row = (
+      await screen.findByRole('checkbox', {
+        name: 'Seleccionar transacción one',
+      })
+    ).closest('tr') as HTMLElement;
+    const date = within(row).getAllByRole('cell')[1].textContent;
+
+    fireEvent.click(within(row).getByRole('button', { name: 'Eliminar' }));
+
+    expect(date).toContain('ene');
+    expect(window.confirm).toHaveBeenCalledWith(
+      `¿Eliminar la transacción de BTC del ${date}? No se puede deshacer.`,
+    );
+    expect(mockDelete).not.toHaveBeenCalled();
+  });
+
+  it('marks the actions of the row and of the open movement', async () => {
+    mockGet.mockResolvedValue(page(['one']));
+    const { container } = render(<CryptoTransactionTable />);
+    const row = (
+      await screen.findByRole('checkbox', {
+        name: 'Seleccionar transacción one',
+      })
+    ).closest('tr') as HTMLElement;
+    const phoneRow = container.querySelector('ul button') as HTMLElement;
+
+    expectActionMarks(row);
+    expect(container.querySelector('ul [data-shortcut]')).toBeNull();
+
+    fireEvent.click(phoneRow);
+    expectActionMarks(screen.getByRole('dialog'));
   });
 });

@@ -9,7 +9,7 @@ import { GO_KEYS, GO_WAIT_MS } from '@/config';
 
 import { useGoTo } from './page-change';
 import { trackInputMode } from './reached-with-keys';
-import { moveRow, rememberPlace } from './rows';
+import { moveRow, pressRowAction, rememberPlace } from './rows';
 import { findTarget, isTyping, openWindow } from './targets';
 
 /** Pressed alone, these are not keys of their own. */
@@ -21,6 +21,13 @@ const MODIFIERS = new Set([
   'Alt',
   'AltGraph',
 ]);
+
+const ROW_ACTIONS: Partial<Record<string, 'edit' | 'duplicate' | 'delete'>> = {
+  e: 'edit',
+  d: 'duplicate',
+  backspace: 'delete',
+  delete: 'delete',
+};
 
 function isSaveKey(event: KeyboardEvent) {
   return (
@@ -104,8 +111,11 @@ export function KeyboardShortcuts(): null {
     /** False when there was nothing to do: then the browser keeps the key. */
     const act = (event: KeyboardEvent, afterG: boolean): boolean => {
       const key = event.key.toLowerCase();
-      if (openWindow()) return false;
-      if (afterG) return goByKey(key);
+      const inWindow = openWindow() !== null;
+      if (afterG && !inWindow) return goByKey(key);
+      const rowAction = ROW_ACTIONS[key];
+      if (rowAction) return pressRowAction(rowAction);
+      if (inWindow) return false;
 
       switch (key) {
         case 'n':
