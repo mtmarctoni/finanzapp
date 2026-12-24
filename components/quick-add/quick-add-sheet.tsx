@@ -24,6 +24,7 @@ import { useRouter } from 'next/navigation';
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -121,6 +122,11 @@ function whenLabel(when: Date | null) {
   return `${format(when, 'd MMM', { locale: es })}, ${time}`;
 }
 
+/** For a suggestion or a chip that the keys reach: its row scrolls sideways. */
+function keepInView(el: HTMLElement | null) {
+  el?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
 function toLocalInput(d: Date) {
   return format(d, "yyyy-MM-dd'T'HH:mm");
 }
@@ -151,7 +157,8 @@ export function QuickAddSheet({
   const [showNota, setShowNota] = useState(false);
   const [adding, setAdding] = useState<'tipo' | 'plataforma_pago' | null>(null);
   const [draft, setDraft] = useState('');
-  const [queFocused, setQueFocused] = useState(false);
+  const [suggestOpen, setSuggestOpen] = useState(false);
+  const [highlight, setHighlight] = useState(-1);
   const [flash, setFlash] = useState<Field | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -160,6 +167,8 @@ export function QuickAddSheet({
   const tipoRef = useRef<HTMLDivElement>(null);
   const plataformaRef = useRef<HTMLDivElement>(null);
   const amountRef = useRef<HTMLDivElement>(null);
+  /** What a key has moved the cursor to: the next Enter presses it. */
+  const pointedRef = useRef<HTMLElement | null>(null);
 
   // Reset to a fresh record every time the sheet opens, with the last-used
   // choices preselected so the common case is: amount, qué, save.
@@ -179,6 +188,8 @@ export function QuickAddSheet({
     setNota('');
     setShowNota(false);
     setAdding(null);
+    setSuggestOpen(false);
+    setHighlight(-1);
     setError(null);
     setFlash(null);
     /* eslint-enable react-hooks/set-state-in-effect */
@@ -244,6 +255,10 @@ export function QuickAddSheet({
       : all;
     return list.slice(0, 8);
   }, [options, que]);
+  const listboxId = useId();
+  const optionId = (i: number) => `${listboxId}-option-${i}`;
+  const listOpen = suggestOpen && queSuggestions.length > 0;
+  const active = listOpen && highlight < queSuggestions.length ? highlight : -1;
 
   const value = parseAmount(amount);
   const missing: Field | null =
@@ -298,80 +313,86 @@ export function QuickAddSheet({
     });
   }, []);
 
-  const pointAt = useCallback((field: Field) => {
+  const pointAt = useCallback((field: Field, withKeys: boolean) => {
     setFlash(field);
     window.setTimeout(() => setFlash(null), 900);
-    if (field === 'que') queRef.current?.focus();
     const el =
-      field === 'tipo'
-        ? tipoRef.current
-        : field === 'plataforma_pago'
-          ? plataformaRef.current
-          : field === 'cantidad'
-            ? amountRef.current
-            : null;
-    el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      field === 'cantidad'
+        ? amountRef.current
+        : field === 'que'
+          ? queRef.current
+          : stopOf(field === 'tipo' ? tipoRef.current : plataformaRef.current);
+    pointedRef.current = withKeys ? el : null;
+    el?.focus({ preventScroll: field !== 'que' });
+    el?.scrollIntoView({
+      block: 'nearest',
+      inline: 'nearest',
+      behavior: 'smooth',
+    });
   }, []);
 
-  const save = useCallback(async () => {
-    if (saving) return;
-    if (missing) {
-      pointAt(missing);
-      return;
-    }
-    if (!session?.user.id) {
-      setError('Tu sesión ha caducado. Vuelve a iniciar sesión.');
-      return;
-    }
-    setSaving(true);
-    setError(null);
-    const fecha = (when ?? new Date()).toISOString();
-    const cantidad = split ? value / 2 : value;
-    try {
-      await createEntry({
-        fecha,
-        accion,
-        tipo,
-        que: que.trim(),
-        plataforma_pago: plataforma,
-        cantidad,
-        detalle1: nota.trim(),
-        detalle2: '',
-        quien,
-      });
-      rememberSave({ accion, tipo, que, plataforma_pago: plataforma, quien });
-      // The new qué/category/platform should be selectable next time.
-      setOptions(null);
-      onClose();
-      toast({
-        title: SAVED_TITLE[accion],
-        description: `${que.trim()} · ${formatCurrency(value)}`,
-      });
-      router.refresh();
-    } catch {
-      setError(
-        'No se ha podido guardar. Revisa tu conexión e inténtalo otra vez.',
-      );
-    } finally {
-      setSaving(false);
-    }
-  }, [
-    accion,
-    missing,
-    nota,
-    onClose,
-    plataforma,
-    pointAt,
-    que,
-    quien,
-    router,
-    saving,
-    session,
-    split,
-    tipo,
-    value,
-    when,
-  ]);
+  const save = useCallback(
+    async (withKeys: boolean) => {
+      if (saving) return;
+      if (missing) {
+        pointAt(missing, withKeys);
+        return;
+      }
+      if (!session?.user.id) {
+        setError('Tu sesión ha caducado. Vuelve a iniciar sesión.');
+        return;
+      }
+      setSaving(true);
+      setError(null);
+      const fecha = (when ?? new Date()).toISOString();
+      const cantidad = split ? value / 2 : value;
+      try {
+        await createEntry({
+          fecha,
+          accion,
+          tipo,
+          que: que.trim(),
+          plataforma_pago: plataforma,
+          cantidad,
+          detalle1: nota.trim(),
+          detalle2: '',
+          quien,
+        });
+        rememberSave({ accion, tipo, que, plataforma_pago: plataforma, quien });
+        // The new qué/category/platform should be selectable next time.
+        setOptions(null);
+        onClose();
+        toast({
+          title: SAVED_TITLE[accion],
+          description: `${que.trim()} · ${formatCurrency(value)}`,
+        });
+        router.refresh();
+      } catch {
+        setError(
+          'No se ha podido guardar. Revisa tu conexión e inténtalo otra vez.',
+        );
+      } finally {
+        setSaving(false);
+      }
+    },
+    [
+      accion,
+      missing,
+      nota,
+      onClose,
+      plataforma,
+      pointAt,
+      que,
+      quien,
+      router,
+      saving,
+      session,
+      split,
+      tipo,
+      value,
+      when,
+    ],
+  );
 
   // Hardware keyboard: digits go to the amount unless a text field has focus.
   useEffect(() => {
@@ -386,26 +407,49 @@ export function QuickAddSheet({
       if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) {
         if (e.key === 'Enter' && t.tagName === 'INPUT') {
           e.preventDefault();
-          void save();
+          void save(true);
         }
         return;
       }
       // The browser presses the button.
-      if (e.key === 'Enter' && t?.closest('button') && reachedWithKeys()) {
-        return;
+      if (e.key === 'Enter' && t?.closest('button')) {
+        const pointed = t === pointedRef.current;
+        pointedRef.current = null;
+        if (pointed || reachedWithKeys()) return;
       }
       if (/^\d$/.test(e.key)) press(e.key);
       else if (e.key === ',' || e.key === '.') press(',');
       else if (e.key === 'Backspace') press('back');
       else if (e.key === 'Enter') {
         e.preventDefault();
-        void save();
+        void save(true);
       } else return;
       e.preventDefault();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open, mode, press, save]);
+
+  const closeSuggestions = () => {
+    setSuggestOpen(false);
+    setHighlight(-1);
+  };
+
+  const onQueKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    const count = queSuggestions.length;
+    if (e.key === 'ArrowDown' && count > 0) {
+      e.preventDefault();
+      setSuggestOpen(true);
+      setHighlight(active + 1 >= count ? 0 : active + 1);
+    } else if (e.key === 'ArrowUp' && listOpen) {
+      e.preventDefault();
+      setHighlight(active <= 0 ? count - 1 : active - 1);
+    } else if (e.key === 'Enter' && active >= 0) {
+      e.preventDefault();
+      applyQue(queSuggestions[active]);
+      closeSuggestions();
+    }
+  };
 
   const commitDraft = () => {
     const v = draft.trim();
@@ -427,6 +471,14 @@ export function QuickAddSheet({
         <DialogPrimitive.Content
           aria-describedby={undefined}
           onOpenAutoFocus={(e) => e.preventDefault()}
+          onEscapeKeyDown={(e) => {
+            if (!listOpen) return;
+            e.preventDefault();
+            closeSuggestions();
+          }}
+          onPointerDownCapture={() => {
+            pointedRef.current = null;
+          }}
           className={cn(
             'glass-sheet fixed z-[61] flex flex-col overflow-hidden text-foreground outline-none',
             'inset-x-0 bottom-0 max-h-[calc(100dvh-env(safe-area-inset-top)-12px)] rounded-t-[28px] border-t border-hairline-strong animate-sheet-in',
@@ -571,7 +623,11 @@ export function QuickAddSheet({
 
           {mode === 'form' && (
             <>
-              <div className="no-scrollbar flex-1 scroll-py-2 overflow-y-auto px-4 pt-1">
+              <div
+                // Firefox makes a box that scrolls a Tab stop of its own.
+                tabIndex={-1}
+                className="no-scrollbar flex-1 scroll-py-2 overflow-y-auto px-4 pt-1 outline-none"
+              >
                 {/* Gasto / Ingreso / Inversión */}
                 <div
                   role="radiogroup"
@@ -605,10 +661,11 @@ export function QuickAddSheet({
                 {/* Amount */}
                 <div
                   ref={amountRef}
+                  tabIndex={-1}
                   aria-live="polite"
                   aria-label={`Importe ${shown.int}${shown.dec} euros`}
                   className={cn(
-                    'mt-1 flex h-[64px] items-center justify-center rounded-2xl transition-colors',
+                    'mt-1 flex h-[64px] items-center justify-center rounded-2xl outline-none transition-colors',
                     flash === 'cantidad' && 'bg-negative/10',
                   )}
                 >
@@ -654,11 +711,21 @@ export function QuickAddSheet({
                     id="quick-que"
                     ref={queRef}
                     value={que}
-                    onChange={(e) => applyQue(e.target.value)}
-                    onFocus={() => setQueFocused(true)}
-                    onBlur={() =>
-                      window.setTimeout(() => setQueFocused(false), 120)
+                    role="combobox"
+                    aria-autocomplete="list"
+                    aria-expanded={listOpen}
+                    aria-controls={listboxId}
+                    aria-activedescendant={
+                      active >= 0 ? optionId(active) : undefined
                     }
+                    onChange={(e) => {
+                      applyQue(e.target.value);
+                      setSuggestOpen(true);
+                      setHighlight(-1);
+                    }}
+                    onKeyDown={onQueKeyDown}
+                    onFocus={() => setSuggestOpen(true)}
+                    onBlur={() => window.setTimeout(closeSuggestions, 120)}
                     placeholder="Mercadona, cena, gasolina…"
                     autoComplete="off"
                     enterKeyHint="done"
@@ -696,18 +763,35 @@ export function QuickAddSheet({
                     <NotebookPen className="h-4 w-4" />
                   </button>
                 </div>
-                {queFocused && queSuggestions.length > 0 && (
-                  <div className="rail -mx-4 mt-2 px-4">
-                    {queSuggestions.map((s) => (
+                {listOpen && (
+                  <div
+                    id={listboxId}
+                    role="listbox"
+                    aria-label="Sugerencias"
+                    tabIndex={-1}
+                    className="rail -mx-4 mt-2 scroll-pl-4 scroll-pr-7 px-4 outline-none"
+                  >
+                    {queSuggestions.map((s, i) => (
                       <button
                         key={s}
+                        ref={i === active ? keepInView : undefined}
+                        id={optionId(i)}
                         type="button"
+                        role="option"
+                        aria-selected={i === active}
+                        tabIndex={-1}
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => {
                           applyQue(s);
+                          setHighlight(-1);
                           queRef.current?.blur();
                         }}
-                        className="h-9 shrink-0 rounded-full bg-surface-4 px-3.5 text-[13px] font-semibold"
+                        className={cn(
+                          'h-9 shrink-0 rounded-full px-3.5 text-[13px] font-semibold',
+                          i === active
+                            ? 'bg-foreground text-background'
+                            : 'bg-surface-4',
+                        )}
                       >
                         {s}
                       </button>
@@ -829,7 +913,8 @@ export function QuickAddSheet({
                   type="button"
                   data-shortcut="save"
                   tabIndex={0}
-                  onClick={() => void save()}
+                  // A key press arrives as a click with detail 0.
+                  onClick={(e) => void save(e.detail === 0)}
                   disabled={saving}
                   className={cn(
                     'flex h-14 w-full items-center justify-center gap-2.5 rounded-2xl text-[17px] font-bold [@media(max-height:720px)]:h-[52px] tracking-[-0.02em] transition-[background-color,transform] active:scale-[0.98]',
@@ -887,9 +972,7 @@ function Chip({
         // The chosen chip jumps to the front: scroll after that.
         flushSync(onPick);
         // A key press arrives as a click with detail 0.
-        if (e.detail === 0) {
-          chip.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-        }
+        if (e.detail === 0) keepInView(chip);
       }}
       className={cn(
         'flex h-11 shrink-0 items-center gap-2 rounded-[14px] border pl-2 pr-3.5 text-[14px] font-semibold tracking-[-0.01em] transition-colors [@media(max-height:700px)]:h-10',
@@ -998,8 +1081,13 @@ function ChipRow({
           {/* The rail cuts off what sticks out: 4px of room for the focus ring. */}
           <div
             role="presentation"
+            // Firefox makes a box that scrolls a Tab stop of its own.
+            tabIndex={-1}
             onKeyDown={moveWithArrows}
-            className="rail rail-end -my-0.5 -ml-1 min-w-0 flex-1 scroll-pl-1 scroll-pr-8 py-1 pl-1 pr-4 has-[:focus-visible]:pr-8"
+            onFocus={(e) => {
+              if (reachedWithKeys()) keepInView(e.target);
+            }}
+            className="rail rail-end -my-0.5 -ml-1 min-w-0 flex-1 scroll-pl-1 scroll-pr-8 py-1 pl-1 pr-4 outline-none has-[:focus-visible]:pr-8"
           >
             {loading &&
               [0, 1, 2].map((i) => (
