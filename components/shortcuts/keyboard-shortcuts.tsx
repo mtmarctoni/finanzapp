@@ -150,7 +150,7 @@ export function KeyboardShortcuts(): null {
 
     const goByKey = (key: string): boolean => {
       const page = GO_KEYS.find((go) => go.key === key);
-      if (!page) return key === 'g' && startGo();
+      if (!page) return false;
       goTo(page.href);
       focusPage();
       return true;
@@ -160,7 +160,9 @@ export function KeyboardShortcuts(): null {
     const act = (event: KeyboardEvent, afterG: boolean): boolean => {
       const key = event.key.toLowerCase();
       const inWindow = openWindow() !== null;
-      if (afterG && !inWindow) return goByKey(key);
+      if (key === 'g') return startGo();
+      // From a window G goes nowhere, but its letter is still not a key there.
+      if (afterG) return !inWindow && goByKey(key);
       const rowAction = ROW_ACTIONS[key];
       if (rowAction) return pressRowAction(rowAction);
       if (inWindow) return false;
@@ -172,8 +174,6 @@ export function KeyboardShortcuts(): null {
         case 'a':
           openChat();
           return true;
-        case 'g':
-          return startGo();
         case 'b':
         case '/':
           return focusSearch();
