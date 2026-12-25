@@ -195,10 +195,8 @@ export function RecordDetailSheet({
               Podrás deshacerlo durante unos segundos.
             </p>
             <div className="mt-4 grid grid-cols-2 gap-2">
-              {/* Safari skips a button without a tabIndex. */}
               <Button
                 variant="secondary"
-                tabIndex={0}
                 onClick={() => setConfirming(false)}
                 // oxlint-disable-next-line jsx-a11y/no-autofocus -- focus the safe choice in the delete confirmation
                 autoFocus
@@ -207,7 +205,6 @@ export function RecordDetailSheet({
               </Button>
               <Button
                 variant="destructive"
-                tabIndex={0}
                 disabled={busy}
                 aria-label={`Eliminar entrada ${e.id}`}
                 onClick={() => onDelete(e.id)}
@@ -261,6 +258,7 @@ function SheetAction({
   return (
     <button
       type="button"
+      tabIndex={0} // Safari skips a button without it.
       className={cn(
         'flex h-[68px] flex-col items-center justify-center gap-1.5 rounded-2xl bg-surface-2 text-[13px] font-medium transition-[background-color,transform] duration-150 hover:bg-surface-3 active:scale-[0.97] disabled:opacity-40 [&_svg]:h-[18px] [&_svg]:w-[18px]',
         className,
