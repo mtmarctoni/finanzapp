@@ -234,12 +234,7 @@ export default function RecurringRecords() {
         title="Recurrentes"
         eyebrow="Cargos e ingresos fijos"
         actions={
-          <Button
-            size="sm"
-            tabIndex={0} // Safari skips a button without it.
-            onClick={openNewForm}
-            className="h-10 px-4"
-          >
+          <Button size="sm" onClick={openNewForm} className="h-10 px-4">
             <Plus />
             Nuevo
           </Button>

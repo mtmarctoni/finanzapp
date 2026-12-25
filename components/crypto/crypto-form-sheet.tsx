@@ -85,12 +85,7 @@ export function CryptoFormSheet() {
 
 export function NewCryptoButton() {
   return (
-    <Button
-      size="sm"
-      tabIndex={0} // Safari skips a button without it.
-      className="h-10 px-4"
-      onClick={() => openCryptoForm()}
-    >
+    <Button size="sm" className="h-10 px-4" onClick={() => openCryptoForm()}>
       <Plus />
       Nueva
     </Button>

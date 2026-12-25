@@ -136,6 +136,18 @@ describe('RecordDetailSheet', () => {
     );
   });
 
+  it('reaches all its buttons with Tab in Safari', () => {
+    renderSheet({});
+    for (const button of screen.getAllByRole('button')) {
+      expect(button).toHaveAttribute('tabindex', '0');
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar' }));
+    for (const button of screen.getAllByRole('button')) {
+      expect(button).toHaveAttribute('tabindex', '0');
+    }
+  });
+
   it('gives no more keys to its buttons once Editar was pressed', async () => {
     const never = new Promise<null>(() => {});
     function EditPage() {

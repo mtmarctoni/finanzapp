@@ -277,7 +277,6 @@ function CaptureItem({
               flushSync(() => onAskDelete(null));
               askButton.current?.focus();
             }}
-            tabIndex={0}
             // oxlint-disable-next-line jsx-a11y/no-autofocus -- focus the safe choice in the delete confirmation
             autoFocus
           >
@@ -288,7 +287,6 @@ function CaptureItem({
             variant="destructive"
             disabled={working}
             onClick={() => onDelete(row.id)}
-            tabIndex={0}
           >
             Eliminar
           </Button>

@@ -301,7 +301,6 @@ export function ChatWidget() {
                 <Button
                   variant="ghost"
                   size="sm"
-                  tabIndex={0}
                   onClick={handleClearChat}
                   className="text-xs h-7 px-2"
                 >
@@ -388,7 +387,6 @@ export function ChatWidget() {
               <Button
                 type="submit"
                 size="sm"
-                tabIndex={0}
                 disabled={isLoading}
                 className="h-11 w-11 rounded-full p-0"
               >

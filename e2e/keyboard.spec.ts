@@ -100,9 +100,21 @@ test.describe('Keyboard', () => {
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');
 
-    await expect(page.getByRole('dialog', { name })).toBeVisible();
+    const record = page.getByRole('dialog', { name });
+    await expect(record).toBeVisible();
+    // Tab goes round in the window.
+    for (const button of [
+      /^Editar/,
+      /^Duplicar/,
+      'Eliminar',
+      'Cerrar',
+      /^Editar/,
+    ]) {
+      await page.keyboard.press('Tab');
+      await expect(record.getByRole('button', { name: button })).toBeFocused();
+    }
     await page.keyboard.press('Escape');
-    await expect(page.getByRole('dialog', { name })).toBeHidden();
+    await expect(record).toBeHidden();
     await expect(
       rows.first().getByRole('button', { name, exact: true }),
     ).toBeFocused();
