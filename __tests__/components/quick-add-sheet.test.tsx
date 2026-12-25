@@ -1066,6 +1066,16 @@ describe('"Escribir con IA"', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('drops an answer that comes after "Volver"', async () => {
+    await openAI();
+    const answer = holdAnswer();
+    fireEvent.click(sendButton());
+    click(screen.getByRole('button', { name: 'Volver' }));
+    await answer({ success: true, parsedData: { cantidad: 23.5 } });
+    expect(mockRouter.push).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it('keeps the cursor in the sentence while it waits and after an error', async () => {
     await openAI();
     const answer = holdAnswer();
