@@ -76,6 +76,16 @@ describe('buildPairList', () => {
     expect(buildPairList(rows)).toHaveLength(MAX_PAIRS);
   });
 
+  it('gives more than 60 lines when it is asked to', () => {
+    const seventyPairs = Array.from({ length: 70 }, (_, i) =>
+      used({ tipo: 'C', que: `q${i}`, orden: i + 1 }),
+    );
+    expect(
+      buildPairList(seventyPairs, { pairs: 300, chars: Infinity }),
+    ).toHaveLength(70);
+    expect(buildPairList(seventyPairs)).toHaveLength(60);
+  });
+
   it('stays within 1,600 characters, and one long name costs only itself', () => {
     const rows = [
       used({ que: 'x'.repeat(MAX_LIST_CHARS), veces: 99 }),

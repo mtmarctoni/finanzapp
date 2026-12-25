@@ -1,6 +1,6 @@
 import { CONFIRMED_ENTRY_SQL, IMAGE_ORIGENES } from '@/lib/captures/origen';
 import { withPool } from '@/lib/db';
-import type { UsedPair } from '@/lib/filing/pairs';
+import type { Pair, UsedPair } from '@/lib/filing/pairs';
 
 /**
  * What the ledger knows about how the owner files things. Every query reads
@@ -126,6 +126,24 @@ export async function listLastEntriesAt(
       [userId, [...comercios], accion ?? null],
     );
     return result.rows as FiledEntry[];
+  });
+}
+
+/** Every Categoría and Qué ever confirmed at this shop. */
+export async function listPairsAt(
+  comercios: readonly string[],
+  userId: string,
+): Promise<Pair[]> {
+  return await withPool(async (pool) => {
+    const result = await pool.query(
+      `SELECT DISTINCT tipo, que
+         FROM finance_entries
+        WHERE user_id = $1
+          AND TRIM(detalle2) = ANY($2::text[])
+          AND ${CONFIRMED_ENTRY_SQL}`,
+      [userId, [...comercios]],
+    );
+    return result.rows as Pair[];
   });
 }
 
