@@ -966,25 +966,86 @@ describe('A save', () => {
 
 describe('"Escribir con IA"', () => {
   const sentence = () => screen.getByLabelText('Describe tu entrada');
+  const sendButton = () =>
+    screen.getByRole('button', { name: /^(Usar IA|Procesando)/ });
+  const ERROR = { success: false, error: 'No se ha entendido.' };
 
-  async function ask(answer: unknown) {
+  async function openAI() {
     await renderSheet();
     click(screen.getByRole('button', { name: 'Escribir con IA' }));
-    (global.fetch as jest.Mock).mockResolvedValueOnce({
-      json: async () => answer,
-    });
+    (global.fetch as jest.Mock).mockClear();
     fireEvent.change(sentence(), { target: { value: 'cena 23,50' } });
-    fireEvent.submit(sentence());
-    await act(async () => {});
+  }
+  /** Holds the answer back until the test lets it go. */
+  function holdAnswer() {
+    const { promise, resolve } = Promise.withResolvers<unknown>();
+    (global.fetch as jest.Mock).mockReturnValueOnce(promise);
+    return async (answer: unknown) => {
+      await act(async () => resolve({ ok: true, json: async () => answer }));
+    };
   }
 
   it('closes the window itself: its form can be the page behind it', async () => {
-    await ask({ success: true, parsedData: { que: 'Cena', cantidad: 23.5 } });
+    await openAI();
+    const answer = holdAnswer();
+    fireEvent.submit(sentence());
+    await answer({
+      success: true,
+      parsedData: { que: 'Cena', cantidad: 23.5 },
+    });
     expect(mockRouter.push).toHaveBeenCalledTimes(1);
     expect(mockRouter.push).toHaveBeenCalledWith(
       expect.stringMatching(/^\/new\?que=Cena&cantidad=23\.5&.*&at=\d+$/),
     );
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the cursor in the sentence while it waits and after an error', async () => {
+    await openAI();
+    const answer = holdAnswer();
+    reachWithTab(sendButton());
+    fireEvent.click(sendButton());
+    expect(sentence()).toHaveFocus();
+    expect(sentence()).toBeEnabled();
+    expect(sentence()).toHaveAttribute('readonly');
+
+    await answer(ERROR);
+    expect(screen.getByText('No se ha entendido.')).toBeInTheDocument();
+    expect(sentence()).toHaveFocus();
+    expect(sentence()).not.toHaveAttribute('readonly');
+  });
+
+  it('sends one sentence at a time, also soon after an error', async () => {
+    await openAI();
+    const answer = holdAnswer();
+    fireEvent.click(sendButton());
+    fireEvent.click(sendButton());
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    jest.useFakeTimers();
+    await answer(ERROR);
+
+    holdAnswer();
+    fireEvent.click(sendButton());
+    act(() => jest.advanceTimersByTime(5000));
+    jest.useRealTimers();
+    fireEvent.click(sendButton());
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['Cancelar', () => click(screen.getByRole('button', { name: 'Cancelar' }))],
+    ['Esc', () => press('Escape')],
+  ])('has the cursor again after %s to the paid model', async (_, leave) => {
+    await openAI();
+    const answer = holdAnswer();
+    reachWithTab(sendButton());
+    fireEvent.click(sendButton());
+    await answer({ requiresConfirmation: true });
+    const question = screen.getByRole('dialog', { name: /modelos gratuitos/ });
+    leave();
+    await waitFor(() => expect(question).not.toBeInTheDocument());
+    await waitFor(() => expect(sentence()).toHaveFocus());
+    expect(onClose).not.toHaveBeenCalled();
   });
 });
 

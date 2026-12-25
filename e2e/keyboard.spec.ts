@@ -388,11 +388,15 @@ test.describe('Keyboard', () => {
     expect(data).toHaveLength(2);
   });
 
-  test('fills in the form behind the window with the AI', async ({ page }) => {
+  test('fills in the form behind the window with the AI, at the second try', async ({
+    page,
+  }) => {
+    const answers = [
+      { success: false, error: 'No se ha entendido.' },
+      { success: true, parsedData: { que: 'Cena', cantidad: 23.5 } },
+    ];
     await page.route('**/api/ai/parse-for-form', async (route) => {
-      await route.fulfill({
-        json: { success: true, parsedData: { que: 'Cena', cantidad: 23.5 } },
-      });
+      await route.fulfill({ json: answers.shift() });
     });
     await page.goto('/new');
     const amount = page.getByLabel('Cantidad');
@@ -401,8 +405,13 @@ test.describe('Keyboard', () => {
     const sheet = await openWithN(page);
     await sheet.getByRole('button', { name: 'Escribir con IA' }).focus();
     await page.keyboard.press('Space');
-    await expect(page.getByLabel('Describe tu entrada')).toBeFocused();
-    await page.keyboard.type('cena 23,50');
+    const sentence = page.getByLabel('Describe tu entrada');
+    await expect(sentence).toBeFocused();
+    await page.keyboard.type('cena');
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('No se ha entendido.')).toBeVisible();
+    await page.keyboard.type(' 23,50');
+    await expect(sentence).toHaveValue('cena 23,50');
     await page.keyboard.press('Enter');
 
     await expect(page.getByRole('dialog')).toHaveCount(0);
