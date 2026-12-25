@@ -12,14 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { useSession } from 'next-auth/react';
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useTransition,
-} from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { CategoryTile } from '@/components/quick-add/category-icon';
 import { RecordAmount } from '@/components/records/record-amount';
@@ -56,6 +49,7 @@ import {
   DEFAULT_SORT_ORDER,
   ITEMS_PER_PAGE,
 } from '@/config';
+import { useBusyRecords } from '@/hooks/use-busy-records';
 import { useEntriesChanged } from '@/hooks/use-entries-changed';
 import { useListRows } from '@/hooks/use-list-rows';
 import { usePendingDelete } from '@/hooks/use-pending-delete';
@@ -120,7 +114,7 @@ export default function FinanceTable({
 }: {
   searchParams?: SearchParams;
 }) {
-  const [isPending, startTransition] = useTransition();
+  const { isBusy, whileBusy } = useBusyRecords();
   const goTo = useGoTo();
   const { toast } = useToast();
   const { data: session } = useSession();
@@ -207,6 +201,8 @@ export default function FinanceTable({
         data: prev.data.filter((item) => !ids.includes(item.id)),
         totalItems: Math.max(0, prev.totalItems - ids.length),
       }));
+      // An older answer, still on its way, has the deleted rows.
+      reload();
     },
     onFailed: (ids, error) => {
       console.error('Error eliminando entradas:', error);
@@ -236,7 +232,9 @@ export default function FinanceTable({
   const [maxHeight, setMaxHeight] = useState<number>();
   const hasRows = visibleEntries.length > 0;
   const hasSelection = selectedIds.length > 0;
-  const hasPagination = entries.totalPages > 1;
+  // Also the page asked for: it can lose its last row, and the way back stays.
+  const totalPages = Math.max(entries.totalPages, loaded ? currentPage : 1);
+  const hasPagination = totalPages > 1;
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -339,11 +337,11 @@ export default function FinanceTable({
       });
       return;
     }
-    startTransition(async () => {
+    void whileBusy([id], async () => {
       try {
         await duplicateEntry(id);
         reload();
-        setDetail(null);
+        setDetail((open) => (open?.id === id ? null : open));
         toast({ title: 'Registro duplicado' });
       } catch (error) {
         console.error('Error duplicando entrada:', error);
@@ -375,20 +373,19 @@ export default function FinanceTable({
       onOpenChange={(open) => !open && setDetail(null)}
       onDuplicate={handleDuplicate}
       onDelete={handleDelete}
-      busy={isPending}
+      busy={detail !== null && isBusy(detail.id)}
     />
   );
 
-  const pagination =
-    entries.totalPages > 1 ? (
-      <Pagination
-        page={currentPage}
-        totalPages={entries.totalPages}
-        totalItems={visibleTotal}
-        perPage={itemsPerPage}
-        onPage={goToPage}
-      />
-    ) : null;
+  const pagination = hasPagination ? (
+    <Pagination
+      page={currentPage}
+      totalPages={totalPages}
+      totalItems={visibleTotal}
+      perPage={itemsPerPage}
+      onPage={goToPage}
+    />
+  ) : null;
 
   if (!isDesktop) {
     if (!loaded) return <RecordListSkeleton />;
@@ -414,7 +411,10 @@ export default function FinanceTable({
   return (
     <>
       {loaded && visibleEntries.length === 0 ? (
-        <RecordsEmpty filtered={filtered} />
+        <>
+          <RecordsEmpty filtered={filtered} />
+          {pagination && <div className="mt-6">{pagination}</div>}
+        </>
       ) : (
         <div className="overflow-hidden rounded-[20px] border border-hairline bg-surface">
           {selectedIds.length > 0 && (
@@ -436,7 +436,6 @@ export default function FinanceTable({
                 variant="destructive"
                 size="sm"
                 type="button"
-                disabled={isPending || selectedIds.length === 0}
                 aria-label="Eliminar entradas seleccionadas"
                 onClick={() => {
                   setBulkIds(selectedIds);
@@ -537,7 +536,7 @@ export default function FinanceTable({
                       key={entry.id}
                       entry={entry}
                       selected={selectedIds.includes(entry.id)}
-                      busy={isPending}
+                      busy={isBusy(entry.id)}
                       onToggle={() => toggleOne(entry.id)}
                       onOpen={() => setDetail(entry)}
                       onEdit={() =>
@@ -945,7 +944,7 @@ function Pagination({
       className="flex items-center justify-between gap-3"
     >
       <p className="num text-[13px] text-subtle">
-        {totalItems > 0 ? (
+        {first <= totalItems ? (
           <>
             {first}–{last}{' '}
             <span className="text-faint">

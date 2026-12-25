@@ -29,15 +29,6 @@ jest.mock('@/hooks/use-toast', () => ({
   useToast: jest.fn(),
 }));
 
-// Mock useTransition
-jest.mock('react', () => {
-  const originalReact = jest.requireActual('react');
-  return {
-    ...originalReact,
-    useTransition: () => [false, jest.fn((callback) => callback())],
-  };
-});
-
 const mockGoTo = jest.fn();
 jest.mock('@/components/shortcuts/page-change', () => ({
   useGoTo: () => mockGoTo,
@@ -336,7 +327,13 @@ describe('FinanceTable', () => {
 
   it('hides the row, names it in an undo toast, and deletes after the window', async () => {
     jest.useFakeTimers();
-    (deleteEntries as jest.Mock).mockResolvedValue(undefined);
+    (deleteEntries as jest.Mock).mockImplementation(async () => {
+      (getFinanceEntries as jest.Mock).mockResolvedValue({
+        ...mockEntries,
+        data: [mockEntries.data[1]],
+      });
+      await Promise.resolve();
+    });
 
     render(<FinanceTable />);
 
@@ -355,6 +352,30 @@ describe('FinanceTable', () => {
 
     expect(deleteEntries).toHaveBeenCalledTimes(1);
     expect(deleteEntries).toHaveBeenCalledWith(['1']);
+    expect(screen.queryByText('Salario')).not.toBeInTheDocument();
+    expect(screen.getByText('Compra')).toBeInTheDocument();
+  });
+
+  it('does not show a deleted row again with an older answer', async () => {
+    jest.useFakeTimers();
+    (deleteEntries as jest.Mock).mockResolvedValue(undefined);
+    render(<FinanceTable />);
+    fireEvent.click(await screen.findByLabelText('Eliminar entrada 1'));
+
+    let answer: (value: unknown) => void = () => undefined;
+    (getFinanceEntries as jest.Mock).mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    act(() => notifyEntriesChanged());
+    (getFinanceEntries as jest.Mock).mockResolvedValue({
+      ...mockEntries,
+      data: [mockEntries.data[1]],
+    });
+    await passUndoWindow();
+    await act(async () => answer(mockEntries));
+
     expect(screen.queryByText('Salario')).not.toBeInTheDocument();
     expect(screen.getByText('Compra')).toBeInTheDocument();
   });
@@ -518,6 +539,45 @@ describe('FinanceTable', () => {
     expect(getFinanceEntries).toHaveBeenCalledTimes(3);
   });
 
+  describe('while a copy is saved', () => {
+    let store: () => void;
+    const button = (name: string) => screen.getByRole('button', { name });
+
+    beforeEach(() => {
+      (duplicateEntry as jest.Mock).mockReturnValue(
+        new Promise<void>((resolve) => {
+          store = resolve;
+        }),
+      );
+    });
+
+    it('turns off only the buttons of that record', async () => {
+      render(<FinanceTable />);
+      fireEvent.click(await screen.findByLabelText('Duplicar entrada 1'));
+
+      expect(button('Duplicar entrada 1')).toBeDisabled();
+      expect(button('Eliminar entrada 1')).toBeDisabled();
+      expect(button('Duplicar entrada 2')).toBeEnabled();
+      expect(button('Eliminar entrada 2')).toBeEnabled();
+
+      await act(async () => store());
+      expect(button('Duplicar entrada 1')).toBeEnabled();
+    });
+
+    it.each([
+      ['closes its window', 'Trabajo', 0],
+      ['leaves the window of another record open', 'Supermercado', 1],
+    ])('%s once it is stored', async (_name, que, windowsLeft) => {
+      render(<FinanceTable />);
+      fireEvent.click(await screen.findByLabelText('Duplicar entrada 1'));
+      fireEvent.click(button(que));
+      expect(screen.getByRole('dialog', { name: que })).toBeInTheDocument();
+
+      await act(async () => store());
+      expect(screen.queryAllByRole('dialog')).toHaveLength(windowsLeft);
+    });
+  });
+
   describe('when another page is asked for', () => {
     const pageOne = { ...mockEntries, totalPages: 2 };
     const pageTwo = {
@@ -558,6 +618,29 @@ describe('FinanceTable', () => {
 
       fireEvent.click(screen.getByLabelText(name));
       expect(mockGoTo.mock.calls).toEqual([[href]]);
+    });
+
+    it('keeps the way back when the last page loses its last row', async () => {
+      jest.useFakeTimers();
+      (deleteEntries as jest.Mock).mockResolvedValue(undefined);
+      (getFinanceEntries as jest.Mock).mockResolvedValue({
+        ...pageTwo,
+        totalItems: 101,
+      });
+      render(<FinanceTable searchParams={{ page: '2' }} />);
+      fireEvent.click(await screen.findByLabelText('Eliminar entrada 9'));
+      expect(button('Página anterior')).toBeEnabled();
+
+      (getFinanceEntries as jest.Mock).mockResolvedValue({
+        ...pageTwo,
+        data: [],
+        totalItems: 100,
+        totalPages: 1,
+      });
+      await passUndoWindow();
+      expect(getFinanceEntries).toHaveBeenCalledTimes(2);
+      expect(button('Página anterior')).toBeEnabled();
+      expect(screen.getByText('Página 2 de 2')).toBeInTheDocument();
     });
 
     it('takes the search along to the edit page, to come back to it', async () => {
