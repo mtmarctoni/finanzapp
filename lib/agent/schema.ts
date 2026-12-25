@@ -161,3 +161,44 @@ export const agentEntrySchema = z.strictObject({
 });
 
 export type AgentEntry = z.infer<typeof agentEntrySchema>;
+
+/**
+ * What an agent reads first: today's date and the owner's own names, the most
+ * used first. It leaves FinanzApp, so it holds no amounts.
+ */
+export const guideSchema = z.strictObject({
+  status: z.literal('ok'),
+  message: z.string().meta({ description: 'The date and time, in Spanish.' }),
+  hoy: z
+    .strictObject({
+      dia: z.string().meta({ description: 'Today, such as 2026-12-25.' }),
+      dia_semana: z
+        .string()
+        .meta({ description: 'The day of the week, in Spanish.' }),
+      hora: z.string().meta({ description: 'The time now, such as 18:30.' }),
+    })
+    .meta({ description: 'Now, in Madrid. Count other days from here.' }),
+  categorias: z.array(z.string()).meta({
+    description:
+      'The lines "Categoría > Qué" of the last 24 months, as the field `categoria` takes them.',
+  }),
+  categorias_base: z.array(z.string()).meta({
+    description:
+      'Every Categoría. A new Qué is allowed under each of them: "Categoría > new Qué".',
+  }),
+  pagos: z.array(z.string()).meta({ description: 'Payment methods.' }),
+  comercios: z.array(z.string()).meta({
+    description: 'Shops that FinanzApp knows. Another one is allowed.',
+  }),
+  etiquetas: z
+    .array(z.string())
+    .meta({ description: 'Tags. A new one is allowed.' }),
+  personas: z.array(z.string()).meta({
+    description: 'Who can have paid. "Yo" is the owner.',
+  }),
+  por_revisar: z.number().meta({
+    description: 'How many entries wait for the owner in the app.',
+  }),
+});
+
+export type Guide = z.infer<typeof guideSchema>;
