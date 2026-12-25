@@ -560,7 +560,7 @@ describe('The lists of choices', () => {
     const { promise, resolve } = Promise.withResolvers<unknown>();
     (global.fetch as jest.Mock).mockReturnValueOnce(promise);
     return {
-      arrive: async (lists = LISTS) => {
+      arrive: async (lists: object = LISTS) => {
         await act(async () => resolve({ ok: true, json: async () => lists }));
       },
       fail: async () => {
@@ -642,6 +642,45 @@ describe('The lists of choices', () => {
     expect(global.fetch).toHaveBeenCalledTimes(2);
   });
 
+  it('leave alone what was clicked when they come again after a save', async () => {
+    const first = holdLists();
+    render(<Page />);
+    act(() => screen.getByRole('button', { name: 'Abrir' }).click());
+    await first.arrive();
+    fillAll();
+    press('Enter');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    const second = holdLists();
+    await openFromPage();
+    typeAmountAndQue('Gasolina');
+    click(category('Comida'));
+    click(payment('Tarjeta'));
+    await second.arrive();
+    expect(chosen('Categoría')).toBe('Comida');
+    expect(chosen('Pago')).toBe('Tarjeta');
+  });
+
+  it.each([
+    ['answer with an error', async () => await Promise.resolve({ ok: false })],
+    ['do not answer', async () => await Promise.reject(new Error('offline'))],
+  ])('stay when the new ones %s', async (_, load) => {
+    const first = holdLists();
+    render(<Page />);
+    act(() => screen.getByRole('button', { name: 'Abrir' }).click());
+    await first.arrive();
+    fillAll();
+    press('Enter');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    (global.fetch as jest.Mock).mockImplementationOnce(load);
+    await openFromPage();
+    await act(async () => {});
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+    expect(category('Transporte')).toBeInTheDocument();
+    expect(payment('Efectivo')).toBeInTheDocument();
+  });
+
   it('do not bring back a category that does not fit the new type', async () => {
     const first = holdLists();
     render(<Page />);
@@ -697,6 +736,34 @@ describe('The lists of choices', () => {
     expect(createMock).not.toHaveBeenCalled();
     expect(category('Comida')).toHaveFocus();
     expect(screen.getByRole('button', { name: /^Falta/ })).toBeEnabled();
+  });
+
+  it('put the cursor on the payment when only that is still missing', async () => {
+    const lists = renderWithoutLists();
+    typeAmountAndQue('Pan');
+    click(category('Otra'));
+    fireEvent.change(screen.getByLabelText('Añadir categoría'), {
+      target: { value: 'Ocio' },
+    });
+    press('Enter', { metaKey: true });
+    await lists.arrive();
+    expect(createMock).not.toHaveBeenCalled();
+    expect(payment('Tarjeta')).toHaveFocus();
+  });
+
+  it('can say that an expense is shared: your half is stored', async () => {
+    const lists = renderWithoutLists();
+    typeAmountAndQue('Luz');
+    press('Enter', { metaKey: true });
+    await lists.arrive({
+      ...LISTS,
+      hints: {
+        ...LISTS.hints,
+        byQue: { luz: { tipo: 'Casa', plataforma_pago: 'Joyntlanda' } },
+      },
+    });
+    expect(saved()).toEqual([['Luz', 'Casa', 'Joyntlanda']]);
+    expect(createMock.mock.calls[0][0].cantidad).toBe(3.5);
   });
 
   it('bring the choices of a record that is gone from the screen too', async () => {
@@ -1044,6 +1111,60 @@ describe('A save', () => {
     expect(mockRouter.refresh).toHaveBeenCalledTimes(1);
   });
 
+  it('stores every field of the window', async () => {
+    (global.fetch as jest.Mock).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ ...OPTIONS, quien: ['Yo', 'Ana'] }),
+    });
+    await renderSheet();
+    fillAll();
+    click(screen.getByRole('radio', { name: 'Ingreso' }));
+    fireEvent.change(screen.getByLabelText('Quién'), {
+      target: { value: 'Ana' },
+    });
+    fireEvent.change(screen.getByLabelText('Fecha y hora'), {
+      target: { value: '2026-02-24T14:07' },
+    });
+    click(screen.getByRole('button', { name: 'Añadir nota' }));
+    fireEvent.change(screen.getByLabelText('Nota'), {
+      target: { value: ' De marzo ' },
+    });
+
+    press('Enter');
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(createMock.mock.calls).toEqual([
+      [
+        {
+          fecha: new Date('2026-02-24T14:07').toISOString(),
+          accion: 'Ingreso',
+          que: 'Cena',
+          cantidad: 7,
+          tipo: 'Comida',
+          plataforma_pago: 'Tarjeta',
+          detalle1: 'De marzo',
+          detalle2: '',
+          quien: 'Ana',
+        },
+      ],
+    ]);
+  });
+
+  it('stores your half of a shared expense, as the window says', async () => {
+    (global.fetch as jest.Mock).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ ...OPTIONS, plataforma_pago: ['Joyntlanda'] }),
+    });
+    await renderSheet();
+    fillAmountAndQue();
+    click(category('Comida'));
+    click(payment('Joyntlanda'));
+    expect(screen.getByText(/se guardará tu mitad, 3,50/)).toBeInTheDocument();
+
+    press('Enter');
+    await waitFor(() => expect(createMock).toHaveBeenCalledTimes(1));
+    expect(createMock.mock.calls[0][0].cantidad).toBe(3.5);
+  });
+
   it('tells nothing when it failed', async () => {
     createMock.mockRejectedValueOnce(new Error('offline'));
     render(<RecordList />);
@@ -1101,6 +1222,11 @@ it('asks a person who is not signed in to sign in again', async () => {
 });
 
 describe('"Escribir con IA"', () => {
+  afterEach(() => {
+    jest.useRealTimers();
+    Reflect.deleteProperty(window, 'matchMedia');
+  });
+
   const sentence = () => screen.getByLabelText('Describe tu entrada');
   const sendButton = () =>
     screen.getByRole('button', { name: /^(Usar IA|Procesando)/ });
@@ -1125,13 +1251,15 @@ describe('"Escribir con IA"', () => {
     await openAI();
     const answer = holdAnswer();
     fireEvent.submit(sentence());
+    // The time is the mark of the answer: the same one twice is a new form.
+    jest.spyOn(Date, 'now').mockReturnValueOnce(1234);
     await answer({
       success: true,
       parsedData: { que: 'Cena', cantidad: 23.5 },
     });
     expect(mockRouter.push).toHaveBeenCalledTimes(1);
     expect(mockRouter.push).toHaveBeenCalledWith(
-      expect.stringMatching(/^\/new\?que=Cena&cantidad=23\.5&.*&at=\d+$/),
+      expect.stringMatching(/^\/new\?que=Cena&cantidad=23\.5&.*&at=1234$/),
     );
     expect(onClose).toHaveBeenCalledTimes(1);
   });
@@ -1161,6 +1289,31 @@ describe('"Escribir con IA"', () => {
     expect(sentence()).not.toHaveAttribute('readonly');
   });
 
+  it('takes its error away after four seconds', async () => {
+    await openAI();
+    const answer = holdAnswer();
+    fireEvent.submit(sentence());
+    jest.useFakeTimers();
+    await answer(ERROR);
+
+    act(() => jest.advanceTimersByTime(3999));
+    expect(screen.getByText('No se ha entendido.')).toBeInTheDocument();
+    act(() => jest.advanceTimersByTime(1));
+    expect(screen.queryByText('No se ha entendido.')).toBeNull();
+  });
+
+  it('closes the keyboard of a phone, so that the answer is visible', async () => {
+    window.matchMedia = jest.fn((query: string) => ({
+      matches: query === '(pointer: coarse)',
+    })) as unknown as typeof window.matchMedia;
+    await openAI();
+    // Radix sees another target than in a browser when jsdom blurs a field.
+    const blur = jest.spyOn(sentence(), 'blur');
+    holdAnswer();
+    fireEvent.submit(sentence());
+    expect(blur).toHaveBeenCalledTimes(1);
+  });
+
   it('sends one sentence at a time, also soon after an error', async () => {
     await openAI();
     const answer = holdAnswer();
@@ -1176,6 +1329,36 @@ describe('"Escribir con IA"', () => {
     jest.useRealTimers();
     fireEvent.click(sendButton());
     expect(global.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  /** Says yes to the paid model, and holds its answer back. */
+  async function askPaidModel() {
+    await openAI();
+    const answer = holdAnswer();
+    fireEvent.submit(sentence());
+    await answer({ requiresConfirmation: true });
+    (global.fetch as jest.Mock).mockResolvedValueOnce({ ok: true });
+    const paidAnswer = holdAnswer();
+    const yes = screen.getByRole('button', { name: 'Usar modelo de pago' });
+    await act(async () => click(yes));
+    return paidAnswer;
+  }
+
+  it('fills in the form with the answer of the paid model, once', async () => {
+    const answer = await askPaidModel();
+    await answer({ success: true, parsedData: { que: 'Cena' } });
+    expect(mockRouter.push.mock.calls).toEqual([
+      [expect.stringMatching(/^\/new\?que=Cena&.*&ai_paid=true&at=\d+$/)],
+    ]);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops an answer of the paid model that comes after "Volver"', async () => {
+    const answer = await askPaidModel();
+    click(screen.getByRole('button', { name: 'Volver' }));
+    await answer({ success: true, parsedData: { cantidad: 23.5 } });
+    expect(mockRouter.push).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -1251,6 +1434,80 @@ describe('N while a record is being saved', () => {
     expect(mockRouter.refresh).toHaveBeenCalledTimes(1);
     expect(onClose).not.toHaveBeenCalled();
     expect(shownAmount()).toBe('4');
+  });
+
+  it('leaves no note, no date and no pick by hand for the next one', async () => {
+    await renderSheet();
+    fillAll();
+    fireEvent.change(screen.getByLabelText('Fecha y hora'), {
+      target: { value: '2026-02-24T14:07' },
+    });
+    click(screen.getByRole('button', { name: 'Añadir nota' }));
+    fireEvent.change(screen.getByLabelText('Nota'), {
+      target: { value: 'Con Ana' },
+    });
+    const first = holdSave();
+    press('Enter', { metaKey: true });
+    await waitFor(() => expect(createMock).toHaveBeenCalledTimes(1));
+
+    const start = Date.now();
+    press('n');
+    press('4');
+    fireEvent.change(que(), { target: { value: 'Pan' } });
+    // The new lists know this Qué: only a pick by hand would stop them.
+    const pan = { tipo: 'Ocio', plataforma_pago: 'Efectivo' };
+    (global.fetch as jest.Mock).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        ...OPTIONS,
+        hints: { tipoAccion: {}, byQue: { pan } },
+      }),
+    });
+    await first.succeed();
+    press('Enter', { metaKey: true });
+    await waitFor(() => expect(createMock).toHaveBeenCalledTimes(2));
+    const [next] = createMock.mock.calls[1];
+    expect(next).toEqual(expect.objectContaining({ ...pan, detalle1: '' }));
+    expect(Date.parse(String(next.fecha))).toBeGreaterThanOrEqual(start);
+  });
+
+  it('counts once when it is held down', async () => {
+    await renderSheet();
+    fillAll();
+    const first = holdSave();
+    press('Enter', { metaKey: true });
+    await waitFor(() => expect(createMock).toHaveBeenCalledTimes(1));
+
+    expect(press('n', { repeat: true })).toBe(false);
+    expect(shownAmount()).toBe('7');
+    await first.succeed();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the newest lists when an older answer comes last', async () => {
+    await renderSheet();
+    const answers = [1, 2].map(() => {
+      const { promise, resolve } = Promise.withResolvers<unknown>();
+      (global.fetch as jest.Mock).mockReturnValueOnce(promise);
+      return async (tipo: string[]) => {
+        await act(async () =>
+          resolve({ ok: true, json: async () => ({ ...OPTIONS, tipo }) }),
+        );
+      };
+    });
+    for (const saves of [1, 2]) {
+      fillAll();
+      const { succeed } = holdSave();
+      press('Enter', { metaKey: true });
+      await waitFor(() => expect(createMock).toHaveBeenCalledTimes(saves));
+      press('n');
+      await succeed();
+    }
+    expect(global.fetch).toHaveBeenCalledTimes(3);
+
+    await answers[1](['Comida', 'Mascotas']);
+    await answers[0](['Comida']);
+    expect(category('Mascotas')).toBeInTheDocument();
   });
 
   it('finds the save started right after Cmd+Enter', async () => {
