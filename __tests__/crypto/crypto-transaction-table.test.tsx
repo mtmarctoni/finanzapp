@@ -137,7 +137,9 @@ describe('CryptoTransactionTable', () => {
       <CryptoTransactionTable searchParams={{ page: '1' }} />,
     );
     await screen.findByRole('checkbox', { name: /page-1/ });
+    const phoneRow = () => screen.getByRole('listitem');
     expect(takesKeys(rowCheckbox('page-1') as HTMLElement)).toBe(true);
+    expect(takesKeys(phoneRow())).toBe(true);
 
     let answer: (value: unknown) => void = () => undefined;
     mockGet.mockReturnValueOnce(
@@ -147,12 +149,14 @@ describe('CryptoTransactionTable', () => {
     );
     rerender(<CryptoTransactionTable searchParams={{ page: '2' }} />);
     expect(takesKeys(rowCheckbox('page-1') as HTMLElement)).toBe(false);
+    expect(takesKeys(phoneRow())).toBe(false);
     expect(
       takesKeys(screen.getByRole('link', { name: 'Página anterior' })),
     ).toBe(true);
 
     await act(async () => answer({ ...page(['page-2'], 2), totalPages: 2 }));
     expect(takesKeys(rowCheckbox('page-2') as HTMLElement)).toBe(true);
+    expect(takesKeys(phoneRow())).toBe(true);
   });
 
   describe('Duplicar', () => {
@@ -339,17 +343,18 @@ describe('CryptoTransactionTable', () => {
     );
   });
 
-  it('marks the rows of the table, not those of the phone list', async () => {
+  it('marks the rows of the table and those of the phone list', async () => {
     mockGet.mockResolvedValue(page(['one', 'two']));
     const { container } = render(<CryptoTransactionTable />);
     await screen.findByRole('checkbox', {
       name: 'Seleccionar transacción one',
     });
 
-    expect(
-      container.querySelectorAll('tbody tr[data-shortcut-row]').length,
-    ).toBe(2);
-    expect(container.querySelectorAll('[data-shortcut-row]').length).toBe(2);
+    for (const rows of ['tbody tr', 'li']) {
+      expect(
+        container.querySelectorAll(`${rows}[data-shortcut-row]`).length,
+      ).toBe(2);
+    }
   });
 
   it('names the movement in the delete question', async () => {

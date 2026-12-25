@@ -35,12 +35,16 @@ function RecordRow({
     .filter(Boolean)
     .join(' · ');
   return (
-    <li className="border-t border-hairline first:border-t-0">
+    <li
+      data-shortcut-row
+      // The search bar and the menu lie over the top and the bottom of the list.
+      className="scroll-mb-24 scroll-mt-32 border-t border-hairline first:border-t-0"
+    >
       <button
         type="button"
         onClick={() => onOpen(entry)}
         className={cn(
-          '-mx-4 flex w-[calc(100%+2rem)] items-center gap-3 px-4 text-left transition-colors active:bg-surface-2',
+          '-mx-4 flex w-[calc(100%+2rem)] items-center gap-3 px-4 text-left transition-colors active:bg-surface-2 focus-visible:rounded-[19px] focus-visible:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
           entry.tags.length > 0 ? 'min-h-16 py-2' : 'h-16',
         )}
       >

@@ -394,11 +394,13 @@ export default function FinanceTable({
         {visibleEntries.length === 0 ? (
           <RecordsEmpty filtered={filtered} />
         ) : (
-          <RecordList
-            entries={visibleEntries}
-            grouped={sortBy === 'fecha'}
-            onOpen={setDetail}
-          />
+          <div aria-busy={areOld || undefined}>
+            <RecordList
+              entries={visibleEntries}
+              grouped={sortBy === 'fecha'}
+              onOpen={setDetail}
+            />
+          </div>
         )}
         {pagination && <div className="mt-6">{pagination}</div>}
         {sheet}

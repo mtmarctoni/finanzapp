@@ -232,6 +232,25 @@ test.describe('Keyboard', () => {
     await expect(second).toHaveCount(1);
   });
 
+  test('moves and opens in a narrow window', async ({ page }) => {
+    await page.setViewportSize({ width: 700, height: 600 });
+    await page.goto('/records');
+    const rows = page.getByRole('main').getByRole('listitem');
+    const second = rows.nth(1).locator(':focus');
+    await expect(async () => {
+      await page.keyboard.press('ArrowDown'); // pressed again until the page listens
+      await expect(second).toHaveCount(1, { timeout: 1000 });
+    }).toPass();
+
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await expect(second).toHaveCount(1);
+    await page.keyboard.press('ArrowUp');
+    await expect(rows.first().locator(':focus')).toHaveCount(1);
+  });
+
   test('deletes a row and brings it back', async ({ page }) => {
     await page.goto('/records');
     const rows = page.locator('tbody').getByRole('row');
