@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 
+import { daySchema } from '@/components/entry-date';
 import { PageHeader } from '@/components/page-header';
 import { SaveHint } from '@/components/shortcuts/save-hint';
 import { Button } from '@/components/ui/button';
@@ -73,7 +74,7 @@ const hasPrice = (type: string) =>
   ['deposit', 'withdrawal', 'genesis'].includes(type);
 
 const fieldsSchema = z.object({
-  transactionDate: z.string().min(1, 'La fecha es requerida'),
+  transactionDate: daySchema,
   transactionType: z.enum(TRANSACTION_TYPES),
   cryptoSymbol: z.string().min(1, 'El símbolo de la cripto es requerido'),
   amount: z.preprocess(
@@ -315,7 +316,12 @@ export function CryptoTransactionForm({
                   Fecha
                 </FormLabel>
                 <FormControl>
-                  <Input type="date" data-first-field {...field} />
+                  <Input
+                    type="date"
+                    max="9999-12-31"
+                    data-first-field
+                    {...field}
+                  />
                 </FormControl>
                 <FormMessage />
               </FormItem>

@@ -322,6 +322,21 @@ describe('FinanceForm amount', () => {
   });
 });
 
+describe('FinanceForm date', () => {
+  it('stores nothing when the time was typed over the year', async () => {
+    await renderForm(<FinanceForm />);
+    fillNewEntry();
+    choose('Fecha', '0930-12-24');
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    expect(await screen.findByText('El año no es válido')).toBeInTheDocument();
+    expect(screen.getByLabelText('Fecha')).toHaveFocus();
+    expect(createMock).not.toHaveBeenCalled();
+
+    choose('Fecha', '2026-12-24');
+    expect((await create()).fecha).toMatch(/^2026-12-2/);
+  });
+});
+
 describe('FinanceForm start', () => {
   const amount = () => screen.getByLabelText<HTMLInputElement>('Cantidad');
 

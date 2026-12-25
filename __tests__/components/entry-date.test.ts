@@ -1,4 +1,5 @@
 import {
+  daySchema,
   entryDateFields,
   entryInstant,
   formTimeZone,
@@ -151,5 +152,23 @@ describe('savedInstant: an untouched date and time are never rebuilt', () => {
         MADRID,
       ),
     ).toBe('2026-12-01T13:32:00.000Z');
+  });
+});
+
+describe('the day of a date field', () => {
+  const message = (day: string) =>
+    daySchema.safeParse(day).error?.issues[0].message;
+
+  // What the browsers make of 2026 and then 0930, or one digit too many.
+  it.each(['0930-12-24', '0030-12-24', '20266-12-24', '260930-12-24'])(
+    'is not %s',
+    (day) => {
+      expect(message(day)).toBe('El año no es válido');
+    },
+  );
+
+  it('is missing, or is a day', () => {
+    expect(message('')).toBe('La fecha es requerida');
+    expect(message('2026-12-24')).toBeUndefined();
   });
 });

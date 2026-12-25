@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 import { OWNER_TIME_ZONE } from '@/lib/utils';
 
 /**
@@ -27,6 +29,12 @@ import { OWNER_TIME_ZONE } from '@/lib/utils';
  * midnight, and a wall time inside the autumn clock change has two
  * instants), so rebuilding them from the fields could move them.
  */
+
+/** The day of a date field. A time typed after the year replaces it: 0930. */
+export const daySchema = z
+  .string()
+  .min(1, 'La fecha es requerida')
+  .regex(/^[1-9]\d{3}-/, 'El año no es válido');
 
 export interface EntryDateFields {
   /** `YYYY-MM-DD`, for the date input. */

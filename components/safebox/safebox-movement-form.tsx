@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { type Resolver, useForm } from 'react-hook-form';
 import { z } from 'zod';
 
+import { daySchema } from '@/components/entry-date';
 import { SaveError } from '@/components/safebox/save-error';
 import { SaveHint } from '@/components/shortcuts/save-hint';
 import { Button } from '@/components/ui/button';
@@ -58,7 +59,7 @@ const formSchema = z.object({
       .positive('La cantidad debe ser mayor a 0')
       .max(999_999_999.99, 'La cantidad es demasiado grande'),
   ),
-  movementDate: z.string().min(1, 'La fecha es requerida'),
+  movementDate: daySchema,
   note: z.string().max(255, 'Máximo 255 caracteres').optional(),
 });
 

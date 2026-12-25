@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 
 import { signInAsTestUser } from './utils/auth';
 import { pick } from './utils/combobox';
@@ -93,6 +93,17 @@ test.describe('Create and Edit Finance Entries', () => {
   });
 });
 
+/** From the amount to the payment method. */
+async function fillWithKeys(page: Page, que: string) {
+  await page.keyboard.type('3');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('ArrowRight'); // Ingreso
+  for (const text of [que, 'Tipo E2E', 'Plataforma E2E']) {
+    await page.keyboard.press('Tab');
+    await page.keyboard.type(text);
+  }
+}
+
 /** Only keys, so that WebKit on a Mac can run it too. */
 test.describe('The full form without the mouse', () => {
   test.beforeEach(async ({ page }) => {
@@ -165,13 +176,7 @@ test.describe('The full form without the mouse', () => {
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.keyboard.type('3');
-    await page.keyboard.press('Tab');
-    await page.keyboard.press('ArrowRight'); // Ingreso
-    for (const text of ['Que E2E', 'Tipo E2E', 'Plataforma E2E']) {
-      await page.keyboard.press('Tab');
-      await page.keyboard.type(text);
-    }
+    await fillWithKeys(page, 'Que E2E');
     for (let i = 0; i < 4; i++) await page.keyboard.press('Shift+Tab');
     const amount = page.getByRole('textbox', { name: 'Cantidad' });
     await expect(amount).toBeFocused();
@@ -186,5 +191,30 @@ test.describe('The full form without the mouse', () => {
     const bar = page.getByRole('button', { name: 'Guardar' });
     expect(end).toBeLessThan((await bar.boundingBox())?.y ?? 0);
     await expect(amount).toBeFocused();
+  });
+
+  test('stores no date with a time in its year', async ({ page }) => {
+    const que = `Fecha E2E ${randomBytes(4).toString('hex')}`;
+    const date = page.getByLabel('Fecha');
+    const typeYear = async (year: string) => {
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.type(year);
+    };
+    const year = String(new Date().getFullYear());
+    await fillWithKeys(page, que);
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    await expect(date).toBeFocused();
+    await typeYear(`${year}0930`);
+    await expect(date).toHaveValue(/^\d{4}-/);
+    await page.keyboard.press('ControlOrMeta+Enter');
+    await expect(page.getByText('El año no es válido')).toBeVisible();
+    await expect(date).toBeFocused();
+
+    await typeYear(year);
+    await page.keyboard.press('ControlOrMeta+Enter');
+    await page.waitForURL('/records');
+    await expect(page.getByRole('row').filter({ hasText: que })).toBeVisible();
   });
 });

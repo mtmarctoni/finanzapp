@@ -8,6 +8,7 @@ import {
 
 import { CryptoTransactionForm } from '@/components/crypto/crypto-transaction-form';
 import {
+  createCryptoTransaction,
   getCryptoMarketPrices,
   updateCryptoTransaction,
 } from '@/lib/crypto-data';
@@ -73,6 +74,17 @@ describe('CryptoTransactionForm', () => {
     expect(
       screen.getByText('El símbolo de la cripto es requerido'),
     ).toBeInTheDocument();
+  });
+
+  it('stores nothing when the time was typed over the year', async () => {
+    render(<CryptoTransactionForm />);
+    const date = screen.getByLabelText('Fecha');
+    fireEvent.change(date, { target: { value: '0930-12-24' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+
+    expect(await screen.findByText('El año no es válido')).toBeInTheDocument();
+    expect(date).toHaveFocus();
+    expect(createCryptoTransaction).not.toHaveBeenCalled();
   });
 
   describe('the numbers', () => {

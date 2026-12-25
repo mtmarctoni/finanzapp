@@ -23,6 +23,7 @@ import { z } from 'zod';
 import { buildReceiptProvenance } from '@/components/ai/receiptSubmitContext';
 import { bringIntoView } from '@/components/bring-into-view';
 import {
+  daySchema,
   entryDateFields,
   formTimeZone,
   localFields,
@@ -59,7 +60,7 @@ import {
 
 const formSchema = z
   .object({
-    fecha: z.string().min(1, { message: 'La fecha es requerida' }),
+    fecha: daySchema,
     hora: z.coerce
       .number()
       .min(0)
@@ -691,7 +692,12 @@ export function FinanceForm({
               <FormItem className={cn(FIELD, 'order-1 col-span-1 md:order-5')}>
                 <FormLabel className={LABEL}>Fecha</FormLabel>
                 <FormControl>
-                  <Input type="date" {...field} className={INPUT} />
+                  <Input
+                    type="date"
+                    max="9999-12-31"
+                    {...field}
+                    className={INPUT}
+                  />
                 </FormControl>
                 <FormMessage className={MESSAGE} />
               </FormItem>
