@@ -128,3 +128,16 @@ export function madridWallTimeToIso(ymd: string, hhmm: string): string {
   }
   return new Date(guess).toISOString();
 }
+
+/**
+ * The instant to store for a Madrid day and time: that time, or UTC midnight
+ * of the day when there is none or when it falls on the UTC day before
+ * (Madrid's first hour, or two in summer).
+ *
+ * The app buckets days by UTC date in analytics and the duplicate check. Every
+ * view and the edit form read UTC midnight as that day, without a time.
+ */
+export function storedInstant(dia: string, hora: string | null): string {
+  const timed = hora === null ? null : madridWallTimeToIso(dia, hora);
+  return timed?.startsWith(dia) === true ? timed : `${dia}T00:00:00.000Z`;
+}

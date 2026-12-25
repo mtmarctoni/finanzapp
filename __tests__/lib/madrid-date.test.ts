@@ -6,6 +6,7 @@ import {
   madridToday,
   madridWallTimeToIso,
   parseClockTime,
+  storedInstant,
 } from '@/lib/receipts/madrid-date';
 
 describe('madridToday', () => {
@@ -46,6 +47,27 @@ describe('madridWallTimeToIso', () => {
   it('handles a time just after midnight', () => {
     expect(madridWallTimeToIso('2026-12-06', '00:15')).toBe(
       '2026-12-05T23:15:00.000Z',
+    );
+  });
+});
+
+describe('storedInstant', () => {
+  it('stores the first hour of a day on that day', () => {
+    expect(storedInstant('2026-12-25', '18:30')).toBe(
+      '2026-12-25T17:30:00.000Z',
+    );
+    expect(storedInstant('2026-12-26', '00:10')).toBe(
+      '2026-12-26T00:00:00.000Z',
+    );
+    expect(storedInstant('2026-12-25', null)).toBe('2026-12-25T00:00:00.000Z');
+  });
+
+  it('does so for the first two hours in summer', () => {
+    expect(storedInstant('2026-07-10', '01:59')).toBe(
+      '2026-07-10T00:00:00.000Z',
+    );
+    expect(storedInstant('2026-07-10', '02:01')).toBe(
+      '2026-07-10T00:01:00.000Z',
     );
   });
 });
