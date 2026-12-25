@@ -547,11 +547,24 @@ describe('G and a letter', () => {
     expect(mockPush).not.toHaveBeenCalled();
   });
 
-  it('does nothing while a window is open', () => {
-    renderPage(<div role="dialog" data-state="open" />);
-    expect(tap('g')).toBe(true);
+  it('goes nowhere from an open window, and the letter does nothing there', () => {
+    const edit = jest.fn();
+    renderPage(
+      <div role="dialog" data-state="open">
+        <button type="button" data-shortcut="edit" onClick={edit}>
+          Editar
+        </button>
+      </div>,
+    );
+    tap('g');
     tap('r');
+    tap('g');
+    tap('e');
     expect(mockPush).not.toHaveBeenCalled();
+    expect(edit).not.toHaveBeenCalled();
+
+    tap('e');
+    expect(edit).toHaveBeenCalledTimes(1);
   });
 });
 
