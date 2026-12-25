@@ -931,7 +931,6 @@ export function FinanceForm({
             ref={saveRef}
             type="submit"
             data-shortcut="save"
-            tabIndex={0}
             disabled={isSubmitting || saved}
             className="h-12 flex-1 text-[15px] md:h-11 md:flex-none md:px-8 md:text-sm"
           >

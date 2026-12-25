@@ -423,12 +423,7 @@ export function RecordForm({
         >
           Cancelar
         </Button>
-        <Button
-          type="submit"
-          data-shortcut="save"
-          tabIndex={0}
-          disabled={loading}
-        >
+        <Button type="submit" data-shortcut="save" disabled={loading}>
           {isEditing ? 'Guardar cambios' : 'Añadir registro'}
           {!loading && <SaveHint />}
         </Button>

@@ -233,7 +233,6 @@ export function QuickEntryBar({
           type="submit"
           size="lg"
           data-shortcut="save"
-          tabIndex={0}
           disabled={status === 'loading' || !text.trim()}
           className="w-full"
         >
