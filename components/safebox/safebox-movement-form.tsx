@@ -194,12 +194,7 @@ export function SafeboxMovementForm({
             >
               Cancelar
             </Button>
-            <Button
-              type="submit"
-              data-shortcut="save"
-              tabIndex={0}
-              disabled={isSubmitting}
-            >
+            <Button type="submit" data-shortcut="save" disabled={isSubmitting}>
               {isSubmitting ? 'Guardando…' : copy.submit}
               {!isSubmitting && <SaveHint />}
             </Button>

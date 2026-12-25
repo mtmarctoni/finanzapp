@@ -186,7 +186,6 @@ export function SafeboxCountForm({
               type="button"
               variant="secondary"
               data-shortcut="save"
-              tabIndex={0}
               onClick={handleCompare}
               disabled={counted === null}
             >
@@ -255,7 +254,6 @@ export function SafeboxCountForm({
           {compared && variance !== null && variance !== 0 && (
             <Button
               data-shortcut="save"
-              tabIndex={0}
               onClick={handleAdjust}
               disabled={isSubmitting || !note.trim()}
             >
