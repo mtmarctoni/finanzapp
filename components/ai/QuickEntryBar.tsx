@@ -2,7 +2,6 @@
 
 import { Sparkles, Loader2, AlertCircle, Wand2 } from 'lucide-react';
 import { useSession } from 'next-auth/react';
-import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -25,9 +24,13 @@ interface FallbackError {
   freeProviderErrors: string[];
 }
 
-export function QuickEntryBar() {
+/** Reads a sentence. `onParsed` gets what the form on /new starts with. */
+export function QuickEntryBar({
+  onParsed,
+}: {
+  onParsed: (query: URLSearchParams) => void;
+}) {
   const { status: sessionStatus } = useSession();
-  const router = useRouter();
   const [mounted, setMounted] = useState(false);
   const [text, setText] = useState('');
   const [status, setStatus] = useState<QuickEntryStatus>('idle');
@@ -65,7 +68,6 @@ export function QuickEntryBar() {
       const data = await response.json();
 
       if (data.success && data.parsedData) {
-        // Parse successful - redirect to /new with pre-filled data
         const queryParams = new URLSearchParams();
 
         // Add parsed data to query params
@@ -90,8 +92,7 @@ export function QuickEntryBar() {
           queryParams.set('ai_cost', String(data.costUsd ?? 0));
         }
 
-        // Redirect to /new with parsed data
-        router.push(`/new?${queryParams.toString()}`);
+        onParsed(queryParams);
       } else if (data.requiresConfirmation) {
         // Need paid fallback confirmation
         setStatus('needs-confirmation');
@@ -134,7 +135,6 @@ export function QuickEntryBar() {
       const data = await response.json();
 
       if (data.success && data.parsedData) {
-        // Paid fallback succeeded - redirect to /new
         const queryParams = new URLSearchParams();
 
         Object.entries(data.parsedData).forEach(([key, value]) => {
@@ -156,7 +156,7 @@ export function QuickEntryBar() {
         queryParams.set('ai_cost', String(data.costUsd ?? 0));
         queryParams.set('ai_paid', 'true');
 
-        router.push(`/new?${queryParams.toString()}`);
+        onParsed(queryParams);
       } else {
         setStatus('error');
         setMessage(data.error ?? 'Error al procesar con modelo de pago.');

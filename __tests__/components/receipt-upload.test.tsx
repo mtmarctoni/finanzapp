@@ -1,18 +1,16 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useSession } from 'next-auth/react';
-import { useRouter } from 'next/navigation';
 
 import { downscaleImageFile } from '@/components/ai/imageDownscale';
 import { ReceiptUpload } from '@/components/ai/ReceiptUpload';
 
-jest.mock('next/navigation', () => ({ useRouter: jest.fn() }));
 jest.mock('next-auth/react', () => ({ useSession: jest.fn() }));
 jest.mock('@/components/ai/imageDownscale', () => ({
   ...jest.requireActual('@/components/ai/imageDownscale'),
   downscaleImageFile: jest.fn(),
 }));
 
-const push = jest.fn();
+const onParsed = jest.fn<void, [URLSearchParams]>();
 const downscaleMock = downscaleImageFile as jest.MockedFunction<
   typeof downscaleImageFile
 >;
@@ -39,7 +37,6 @@ function pick() {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  (useRouter as jest.Mock).mockReturnValue({ push });
   (useSession as jest.Mock).mockReturnValue({
     status: 'authenticated',
     data: { user: { id: 'user-1' } },
@@ -50,11 +47,11 @@ beforeEach(() => {
 describe('ReceiptUpload', () => {
   it('stays hidden for an anonymous visitor', () => {
     (useSession as jest.Mock).mockReturnValue({ status: 'loading' });
-    render(<ReceiptUpload />);
+    render(<ReceiptUpload onParsed={onParsed} />);
     expect(screen.queryByLabelText(/recibo/i)).not.toBeInTheDocument();
   });
 
-  it('sends the downscaled file and redirects to the prefilled form', async () => {
+  it('sends the downscaled file and hands over what it read', async () => {
     const fetchMock = mockFetch({
       success: true,
       duplicate: false,
@@ -71,11 +68,11 @@ describe('ReceiptUpload', () => {
       modelUsed: 'mimo-v2.5-free',
     });
 
-    render(<ReceiptUpload />);
+    render(<ReceiptUpload onParsed={onParsed} />);
     pick();
     fireEvent.click(screen.getByRole('button', { name: /analizar/i }));
 
-    await waitFor(() => expect(push).toHaveBeenCalled());
+    await waitFor(() => expect(onParsed).toHaveBeenCalled());
 
     const [url, init] = fetchMock.mock.calls[0] ?? [];
     expect(url).toBe('/api/ai/parse-receipt');
@@ -84,12 +81,12 @@ describe('ReceiptUpload', () => {
     expect(body.get('image')).toBe(RECEIPT);
     expect(downscaleMock).toHaveBeenCalledWith(RECEIPT);
 
-    const target = String(push.mock.calls[0]?.[0] ?? '');
-    expect(target.startsWith('/new?')).toBe(true);
-    expect(target).toContain('rcpt=1');
-    expect(target).toContain('tipo=Supermercado');
-    expect(target).toContain('content_hash=abc');
-    expect(target).toContain('comercio=Mercadona');
+    expect(Object.fromEntries(onParsed.mock.calls[0][0])).toMatchObject({
+      rcpt: '1',
+      tipo: 'Supermercado',
+      content_hash: 'abc',
+      comercio: 'Mercadona',
+    });
   });
 
   it('marks a low-confidence read for review', async () => {
@@ -104,16 +101,16 @@ describe('ReceiptUpload', () => {
         reviewReasons: ['confianza', 'moneda'],
       },
     });
-    render(<ReceiptUpload />);
+    render(<ReceiptUpload onParsed={onParsed} />);
     pick();
     fireEvent.click(screen.getByRole('button', { name: /analizar/i }));
-    await waitFor(() => expect(push).toHaveBeenCalled());
-    expect(String(push.mock.calls[0]?.[0] ?? '')).toContain(
-      'needs_review=confianza%2Cmoneda',
+    await waitFor(() => expect(onParsed).toHaveBeenCalled());
+    expect(onParsed.mock.calls[0][0].get('needs_review')).toBe(
+      'confianza,moneda',
     );
   });
 
-  it('tells the user the receipt is already saved instead of redirecting', async () => {
+  it('tells the user the receipt is already saved instead of handing it over', async () => {
     mockFetch({
       success: true,
       duplicate: true,
@@ -125,14 +122,14 @@ describe('ReceiptUpload', () => {
         cantidad: 43.2,
       },
     });
-    render(<ReceiptUpload />);
+    render(<ReceiptUpload onParsed={onParsed} />);
     pick();
     fireEvent.click(screen.getByRole('button', { name: /analizar/i }));
 
     expect(
       await screen.findByText('Ya tienes esta entrada: Mercadona, 43.2.'),
     ).toBeInTheDocument();
-    expect(push).not.toHaveBeenCalled();
+    expect(onParsed).not.toHaveBeenCalled();
   });
 
   it('shows the field-level message when the amount cannot be read', async () => {
@@ -144,7 +141,7 @@ describe('ReceiptUpload', () => {
       },
       422,
     );
-    render(<ReceiptUpload />);
+    render(<ReceiptUpload onParsed={onParsed} />);
     pick();
     fireEvent.click(screen.getByRole('button', { name: /analizar/i }));
     expect(
@@ -157,18 +154,18 @@ describe('ReceiptUpload', () => {
       { success: false, message: 'Prueba con una foto más nítida.' },
       503,
     );
-    render(<ReceiptUpload />);
+    render(<ReceiptUpload onParsed={onParsed} />);
     pick();
     fireEvent.click(screen.getByRole('button', { name: /analizar/i }));
     expect(
       await screen.findByText('Prueba con una foto más nítida.'),
     ).toBeInTheDocument();
-    expect(push).not.toHaveBeenCalled();
+    expect(onParsed).not.toHaveBeenCalled();
   });
 
   it('does nothing without a file', () => {
     mockFetch({});
-    render(<ReceiptUpload />);
+    render(<ReceiptUpload onParsed={onParsed} />);
     fireEvent.click(screen.getByRole('button', { name: /analizar/i }));
     expect(global.fetch).not.toHaveBeenCalled();
   });
@@ -185,12 +182,12 @@ describe('ReceiptUpload', () => {
       },
       415,
     );
-    render(<ReceiptUpload />);
+    render(<ReceiptUpload onParsed={onParsed} />);
     pick();
     fireEvent.click(screen.getByRole('button', { name: /analizar/i }));
     expect(
       await screen.findByText(/no es una imagen válida/i),
     ).toBeInTheDocument();
-    expect(push).not.toHaveBeenCalled();
+    expect(onParsed).not.toHaveBeenCalled();
   });
 });

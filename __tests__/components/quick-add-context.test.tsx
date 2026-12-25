@@ -27,7 +27,7 @@ const app = () => (
   </QuickAddProvider>
 );
 
-/** Opens the window on /dashboard. The answer moves the app to another page. */
+/** Opens the window on /dashboard. The result moves the app to another page. */
 function openWindow() {
   mockPathname = '/dashboard';
   const { rerender } = render(app());
@@ -39,17 +39,15 @@ function openWindow() {
   };
 }
 
-it('stays open when a page that was asked for before arrives late', () => {
-  const goTo = openWindow();
-  goTo('/records');
-  expect(screen.getByText('Nuevo registro')).toBeInTheDocument();
-});
-
-it('closes on the page where the AI and the receipt photo send you', () => {
-  const goTo = openWindow();
-  goTo('/new');
-  expect(screen.queryByText('Nuevo registro')).toBeNull();
-});
+// The AI and the receipt photo also go to /new, but they close the window.
+it.each(['/records', '/new'])(
+  'stays open when %s was asked for before and arrives late',
+  (pathname) => {
+    const goTo = openWindow();
+    goTo(pathname);
+    expect(screen.getByText('Nuevo registro')).toBeInTheDocument();
+  },
+);
 
 it('closes with the back button of the browser', () => {
   openWindow();

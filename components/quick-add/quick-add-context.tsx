@@ -1,6 +1,5 @@
 'use client';
 
-import { usePathname } from 'next/navigation';
 import {
   createContext,
   useCallback,
@@ -27,17 +26,10 @@ export function QuickAddProvider({ children }: { children: React.ReactNode }) {
   const [isOpen, setIsOpen] = useState(false);
   const open = useCallback(() => setIsOpen(true), []);
   const close = useCallback(() => setIsOpen(false), []);
-  const pathname = usePathname();
 
-  // The AI and receipt shortcuts hand off to the /new review page. Any other
-  // page was asked for before the window opened and only arrives late: closing
-  // for it would throw away what is typed.
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- close on navigation
-    if (pathname === '/new') setIsOpen(false);
-  }, [pathname]);
-
-  // The back button leaves the page the window was opened on.
+  // The back button leaves the page the window was opened on. A page that was
+  // asked for before the window opened only arrives late: closing for it would
+  // throw away what is typed.
   useEffect(() => {
     window.addEventListener('popstate', close);
     return () => window.removeEventListener('popstate', close);

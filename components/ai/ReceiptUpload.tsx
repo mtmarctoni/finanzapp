@@ -2,7 +2,6 @@
 
 import { Camera, Loader2 } from 'lucide-react';
 import { useSession } from 'next-auth/react';
-import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 import { downscaleImageFile } from '@/components/ai/imageDownscale';
@@ -38,8 +37,12 @@ interface ReceiptPayload {
   error?: string;
 }
 
-export function ReceiptUpload() {
-  const router = useRouter();
+/** Reads a photo. `onParsed` gets what the form on /new starts with. */
+export function ReceiptUpload({
+  onParsed,
+}: {
+  onParsed: (query: URLSearchParams) => void;
+}) {
   const { status } = useSession();
   const [file, setFile] = useState<File | null>(null);
   const [uploadStatus, setUploadStatus] = useState<UploadStatus>('idle');
@@ -108,7 +111,7 @@ export function ReceiptUpload() {
         if (reasons.length > 0) query.set('needs_review', reasons.join(','));
       }
 
-      router.push(`/new?${query.toString()}`);
+      onParsed(query);
     } catch {
       setUploadStatus('error');
       setMessage('No se ha podido subir la imagen. Inténtalo de nuevo.');

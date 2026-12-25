@@ -22,6 +22,7 @@ import {
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import {
+  startTransition,
   useCallback,
   useEffect,
   useId,
@@ -603,6 +604,17 @@ export function QuickAddSheet({
     setAdding(null);
   };
 
+  // The form on /new takes over from the AI and the receipt photo. It can be
+  // the page behind the window, so the window closes in one step with the page.
+  const review = (query: URLSearchParams) => {
+    // The form starts again, also when the answer is the same as the last one.
+    query.set('at', String(Date.now()));
+    startTransition(() => {
+      router.push(`/new?${query.toString()}`);
+      onClose();
+    });
+  };
+
   const shown = displayAmount(amount);
   const dateLabel = dateMissing ? 'Fecha incompleta' : whenLabel(when);
   // Longer than "24 feb, 14:07": it needs the room of the icons beside it.
@@ -781,7 +793,7 @@ export function QuickAddSheet({
               <p className="text-sm text-subtle">
                 Escribe como hablas. Lo revisarás antes de guardar.
               </p>
-              <QuickEntryBar />
+              <QuickEntryBar onParsed={review} />
             </div>
           )}
 
@@ -791,7 +803,7 @@ export function QuickAddSheet({
                 Haz una foto del ticket. Leemos el importe, el comercio y la
                 fecha, y lo revisas antes de guardar.
               </p>
-              <ReceiptUpload />
+              <ReceiptUpload onParsed={review} />
             </div>
           )}
 
