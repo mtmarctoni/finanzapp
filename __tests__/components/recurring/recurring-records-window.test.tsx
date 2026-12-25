@@ -1,11 +1,13 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 
 import RecurringRecords from '@/components/recurring-records';
+import { isTyping } from '@/components/shortcuts/targets';
 import type { RecurringRecord } from '@/types/finance';
 
 const mockToast = jest.fn();
 const mockAddRecord = jest.fn();
 const mockUpdateRecord = jest.fn();
+const mockGenerateRecords = jest.fn();
 const mockRecords = [
   {
     id: 'r1',
@@ -56,7 +58,7 @@ jest.mock('@/components/recurring/use-recurring-records', () => ({
     addRecord: mockAddRecord,
     updateRecord: mockUpdateRecord,
     deleteRecord: jest.fn(),
-    generateRecords: jest.fn(),
+    generateRecords: mockGenerateRecords,
   }),
 }));
 
@@ -170,5 +172,46 @@ describe('the amounts of a stored record', () => {
     );
     expect(amount()).toHaveFocus();
     expect(mockUpdateRecord).not.toHaveBeenCalled();
+  });
+});
+
+describe('the date for new records', () => {
+  const date = () => screen.getByLabelText('Fecha de generación');
+  const type = (value: string) =>
+    fireEvent.change(date(), { target: { value } });
+  const generate = () =>
+    fireEvent.click(screen.getByRole('button', { name: 'Generar registros' }));
+
+  beforeEach(async () => {
+    await act(async () => {
+      render(<RecurringRecords />);
+    });
+  });
+
+  it('stays the same while its year is typed', () => {
+    for (const day of [
+      '0002-11-24',
+      '0020-11-24',
+      '0202-11-24',
+      '2026-11-24',
+    ]) {
+      type(day);
+      expect(date()).toHaveValue(day);
+    }
+    generate();
+    expect(mockGenerateRecords).toHaveBeenCalledWith('2026-11-24');
+  });
+
+  it('leaves the letters to the shortcuts on its button', () => {
+    const button = screen.getByRole('button', { name: 'Generar registros' });
+    expect(isTyping(button)).toBe(false);
+    expect(isTyping(date())).toBe(true);
+  });
+
+  it.each(['', '0930-11-24'])('makes no records when it is "%s"', (day) => {
+    type(day);
+    expect(date()).toHaveValue(day);
+    generate();
+    expect(mockGenerateRecords).not.toHaveBeenCalled();
   });
 });

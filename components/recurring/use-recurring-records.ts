@@ -1,4 +1,3 @@
-import { format } from 'date-fns';
 import { useCallback, useEffect, useState } from 'react';
 
 import {
@@ -16,7 +15,7 @@ interface UseRecurringRecordsResult {
   addRecord: (record: RecurringFormData) => Promise<boolean>;
   updateRecord: (id: string, record: RecurringFormData) => Promise<boolean>;
   deleteRecord: (record: RecurringRecord) => Promise<boolean>;
-  generateRecords: (date: Date) => Promise<boolean>;
+  generateRecords: (date: string) => Promise<boolean>;
 }
 
 const buildPayload = (record: RecurringFormData) => ({
@@ -167,7 +166,7 @@ export function useRecurringRecords(): UseRecurringRecordsResult {
   );
 
   const generateRecords = useCallback(
-    async (date: Date) => {
+    async (date: string) => {
       if (
         !confirm(
           '¿Generar ahora los registros recurrentes para la fecha seleccionada?',
@@ -180,9 +179,7 @@ export function useRecurringRecords(): UseRecurringRecordsResult {
         const response = await fetch('/api/recurring/generate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            date: format(date, 'yyyy-MM-dd'),
-          }),
+          body: JSON.stringify({ date }),
         });
 
         if (!response.ok) {

@@ -1,5 +1,6 @@
 'use client';
 
+import { format } from 'date-fns';
 import { Plus } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
@@ -59,7 +60,9 @@ export default function RecurringRecords() {
   const [sortBy, setSortBy] = useState<SortState>('day');
   const [search, setSearch] = useState('');
   const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null);
-  const [generateDate, setGenerateDate] = useState(() => new Date());
+  const [generateDate, setGenerateDate] = useState(() =>
+    format(new Date(), 'yyyy-MM-dd'),
+  );
   const [detailOpen, setDetailOpen] = useState(false);
   const isWide = useIsWide();
 

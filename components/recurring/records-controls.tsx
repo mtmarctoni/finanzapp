@@ -1,5 +1,5 @@
-import { format } from 'date-fns';
 import { CalendarDays, Search, X } from 'lucide-react';
+import { useId } from 'react';
 
 import { type FilterState, type SortState } from '@/components/recurring/types';
 import { Button } from '@/components/ui/button';
@@ -136,8 +136,9 @@ export function RecordsControls({
 
 interface GenerateCardProps {
   loading: boolean;
-  generateDate: Date;
-  onGenerateDateChange: (date: Date) => void;
+  /** The text of the date field: `YYYY-MM-DD`. */
+  generateDate: string;
+  onGenerateDateChange: (date: string) => void;
   onGenerateRecords: () => void;
 }
 
@@ -148,6 +149,7 @@ export function GenerateCard({
   onGenerateDateChange,
   onGenerateRecords,
 }: GenerateCardProps) {
+  const formId = useId();
   return (
     <section className="rounded-[20px] border border-hairline bg-surface p-4">
       <div className="flex items-start gap-3">
@@ -164,18 +166,30 @@ export function GenerateCard({
         </div>
       </div>
       <div className="mt-4 flex flex-col gap-2 sm:flex-row">
-        <Input
-          type="date"
-          aria-label="Fecha de generación"
-          value={format(generateDate, 'yyyy-MM-dd')}
-          onChange={(e) => {
-            if (e.target.value) onGenerateDateChange(new Date(e.target.value));
+        <form
+          id={formId}
+          onSubmit={(e) => {
+            e.preventDefault();
+            onGenerateRecords();
           }}
-          className="sm:w-48"
-        />
+          className="contents"
+        >
+          <Input
+            type="date"
+            aria-label="Fecha de generación"
+            required
+            min="1000-01-01"
+            max="9999-12-31"
+            value={generateDate}
+            onChange={(e) => onGenerateDateChange(e.target.value)}
+            className="sm:w-48"
+          />
+        </form>
+        {/* Not in the form: there the letters are no shortcuts. */}
         <Button
+          type="submit"
+          form={formId}
           variant="secondary"
-          onClick={onGenerateRecords}
           disabled={loading}
           className="sm:flex-1"
         >
