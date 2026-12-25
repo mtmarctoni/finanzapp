@@ -183,6 +183,38 @@ describe('receiptMatchScore: which names count', () => {
   });
 });
 
+describe('receiptMatchScore: a purchase that was said', () => {
+  const SPOKEN = {
+    ...CANDIDATE,
+    comercios: ['Mercadona'],
+    maxDayDifference: 0,
+  };
+
+  it('leaves the same coffee of yesterday alone when only the same day counts', () => {
+    expect(matches(SPOKEN, entry({ fecha: '2026-09-25' }))).toBe(false);
+    expect(matches(SPOKEN, entry())).toBe(true);
+  });
+
+  it('compares Qué when the purchase names no shop', () => {
+    const parking = { ...SPOKEN, comercios: [], que: 'Parking', cantidad: 5 };
+    expect(
+      matches(
+        parking,
+        entry({ que: 'Parking', detalle2: 'Garaje Centro', cantidad: 5 }),
+      ),
+    ).toBe(true);
+  });
+
+  it('does not compare Qué when both name a shop', () => {
+    expect(
+      matches(
+        { ...SPOKEN, comercios: ['Bar Luna'], que: 'Bares' },
+        entry({ que: 'Bares', detalle2: 'Bar Sol Rojo' }),
+      ),
+    ).toBe(false);
+  });
+});
+
 describe('findEntryByContentHash', () => {
   it('returns null when nothing matches', async () => {
     mockRead([]);

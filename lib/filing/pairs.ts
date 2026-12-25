@@ -46,8 +46,17 @@ export const pairLine = (pair: Pair) => oneLine(`${pair.tipo} > ${pair.que}`);
  * December 2026 those held the shop in Qué, so their pair is not the
  * owner's. A line that does not fit is skipped, and shorter ones after it
  * still get in.
+ *
+ * The default limits are those of the prompt; a list that no model reads can
+ * be longer.
  */
-export function buildPairList(used: readonly UsedPair[]): Pair[] {
+export function buildPairList(
+  used: readonly UsedPair[],
+  limits: { pairs: number; chars: number } = {
+    pairs: MAX_PAIRS,
+    chars: MAX_LIST_CHARS,
+  },
+): Pair[] {
   const totals = new Map<string, UsedPair>();
   for (const row of used) {
     if (row.deImagen && !usableComercio(row.comercio)) continue;
@@ -67,13 +76,13 @@ export function buildPairList(used: readonly UsedPair[]): Pair[] {
   for (const { tipo, que } of [...totals.values()].toSorted(
     (a, b) => b.veces - a.veces || a.orden - b.orden,
   )) {
-    if (pairs.length === MAX_PAIRS) break;
+    if (pairs.length === limits.pairs) break;
     const line = pairLine({ tipo, que });
     // Two spellings of one line: an answer could only ever match the first.
     if (lines.has(foldName(line))) continue;
     // Each line after the first also costs its line break.
     const cost = line.length + (pairs.length > 0 ? 1 : 0);
-    if (chars + cost > MAX_LIST_CHARS) continue;
+    if (chars + cost > limits.chars) continue;
     lines.add(foldName(line));
     chars += cost;
     pairs.push({ tipo, que });

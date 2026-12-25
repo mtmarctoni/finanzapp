@@ -22,14 +22,20 @@ export interface ReceiptCandidate {
   fecha: string;
   hora: number;
   minuto: number;
-  /** The shop as printed, and the Comercio it is filed under. */
+  /**
+   * The shop as printed, and the Comercio it is filed under. Empty for a
+   * spoken purchase that names no shop.
+   */
   comercios: readonly string[];
   /**
-   * Qué the payment is filed under. Only a screenshot sets it: then an entry
-   * that names no shop also matches on the same Qué. That is weak evidence,
-   * good for a warning; a ticket photo stops at a match, so it needs a name.
+   * Qué the payment is filed under. A screenshot and a spoken purchase set
+   * it: then the same Qué also matches when either of the two names no shop.
+   * That is weak evidence, good for a warning; a ticket photo stops at a
+   * match, so it needs a name.
    */
   que?: string;
+  /** Days between the two at most. 1 when left out, as for a screenshot. */
+  maxDayDifference?: number;
   /**
    * The whole payment, before any shared-account split: what the screen or
    * the receipt shows, not the half that may be stored.
@@ -149,7 +155,7 @@ function nameScore(
   if (score >= MIN_MERCHANT_SIMILARITY) return score;
 
   const sameQue =
-    !comercio &&
+    (!comercio || candidate.comercios.length === 0) &&
     candidate.que !== undefined &&
     foldName(candidate.que) !== '' &&
     foldName(candidate.que) === foldName(entry.que);
@@ -160,10 +166,10 @@ function nameScore(
 /**
  * How well an entry matches the payment, or `null` when it is another one.
  *
- * The same payment has whole amounts within a cent, days at most one apart,
- * and names that match (`nameScore`). Whole amounts on both sides, so a
- * capture stored as a half on the shared account and one stored in full
- * elsewhere still match.
+ * The same payment has whole amounts within a cent, days at most one apart
+ * (or `maxDayDifference`), and names that match (`nameScore`). Whole amounts
+ * on both sides, so a capture stored as a half on the shared account and one
+ * stored in full elsewhere still match.
  */
 export function receiptMatchScore(
   candidate: ReceiptCandidate,
@@ -189,7 +195,8 @@ export function receiptMatchScore(
   if (
     Number.isNaN(candidateDay) ||
     Number.isNaN(entryDay) ||
-    Math.abs(candidateDay - entryDay) > MAX_DAY_DIFFERENCE
+    Math.abs(candidateDay - entryDay) >
+      (candidate.maxDayDifference ?? MAX_DAY_DIFFERENCE)
   ) {
     return null;
   }
