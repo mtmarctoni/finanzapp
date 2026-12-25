@@ -61,34 +61,25 @@ import {
 const formSchema = z
   .object({
     fecha: daySchema,
-    hora: z.coerce
-      .number()
-      .min(0)
-      .max(23, { message: 'La hora debe estar entre 0 y 23' }),
+    hora: z.coerce.number().min(0).max(23, 'La hora debe estar entre 0 y 23'),
     minuto: z.coerce
       .number()
       .min(0)
-      .max(59, { message: 'El minuto debe estar entre 0 y 59' }),
-    tipo: z.string().min(1, { message: 'El tipo es requerido' }),
-    accion: z.string().min(1, { message: 'La acción es requerida' }),
-    que: z.string().min(1, { message: "El campo 'Qué' es requerido" }),
-    plataforma_pago: z
-      .string()
-      .min(1, { message: 'La plataforma de pago es requerida' }),
+      .max(59, 'El minuto debe estar entre 0 y 59'),
+    tipo: z.string().min(1, 'El tipo es requerido'),
+    accion: z.string().min(1, 'La acción es requerida'),
+    que: z.string().min(1, "El campo 'Qué' es requerido"),
+    plataforma_pago: z.string().min(1, 'La plataforma de pago es requerida'),
     cantidad: z.preprocess(
       readEuros,
-      z
-        .number(INVALID_AMOUNT)
-        .min(0.01, { message: 'La cantidad debe ser mayor a 0' }),
+      z.number(INVALID_AMOUNT).min(0.01, 'La cantidad debe ser mayor a 0'),
     ),
     detalle1: z.string().optional(),
     detalle2: z
       .string()
-      .max(255, {
-        message: 'El comercio no puede superar los 255 caracteres',
-      })
+      .max(255, 'El comercio no puede superar los 255 caracteres')
       .optional(),
-    quien: z.string().min(1, { message: 'El pagador es requerido' }),
+    quien: z.string().min(1, 'El pagador es requerido'),
     tags: z.array(z.string()),
     /** The dato as typed: a comma or a dot decimal, read by `parseDato`. */
     dato_valor: z.string(),

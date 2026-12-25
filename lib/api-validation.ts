@@ -72,7 +72,7 @@ export const CreateEntrySchema = z
       ((data.dato_valor ?? null) === null) ===
       ((data.dato_unidad ?? null) === null),
     {
-      message: DATO_PAIR_MESSAGE,
+      error: DATO_PAIR_MESSAGE,
       path: ['dato_valor'],
     },
   )
