@@ -83,6 +83,7 @@ export function TagInput({ value, onChange, suggestions, id }: TagInputProps) {
             <span className="truncate">{tag}</span>
             <button
               type="button"
+              tabIndex={0} // Safari skips a button without it.
               aria-label={`Quitar etiqueta ${tag}`}
               onClick={() => remove(tag)}
               className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-subtle transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"

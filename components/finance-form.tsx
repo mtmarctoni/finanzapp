@@ -876,6 +876,7 @@ export function FinanceForm({
                 />
                 <button
                   type="button"
+                  tabIndex={0} // Safari skips a button without it.
                   aria-label="Quitar dato"
                   onClick={hideDato}
                   className="col-start-3 row-start-2 grid h-11 w-11 place-items-center rounded-xl text-subtle transition-colors hover:bg-surface-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -887,6 +888,7 @@ export function FinanceForm({
               <button
                 ref={addDatoRef}
                 type="button"
+                tabIndex={0} // Safari skips a button without it.
                 onClick={showDato}
                 className="-mx-1 inline-flex h-9 items-center gap-1.5 rounded-lg px-1 text-[13px] font-medium text-subtle transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >

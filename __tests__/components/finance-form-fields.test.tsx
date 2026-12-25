@@ -436,6 +436,17 @@ describe('FinanceForm cursor around the dato', () => {
     expect(que).toHaveFocus();
   });
 
+  it('reaches "Añadir dato" and "Quitar dato" with Tab in Safari', async () => {
+    await renderForm(<FinanceForm />);
+    const add = screen.getByRole('button', { name: 'Añadir dato' });
+    expect(add).toHaveAttribute('tabindex', '0');
+    fireEvent.click(add);
+    expect(screen.getByRole('button', { name: 'Quitar dato' })).toHaveAttribute(
+      'tabindex',
+      '0',
+    );
+  });
+
   it('goes to "Añadir dato" after "Quitar dato"', async () => {
     await renderForm(
       <FinanceForm entry={entry({ dato_valor: '172', dato_unidad: 'km' })} />,

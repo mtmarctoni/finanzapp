@@ -217,4 +217,23 @@ test.describe('The full form without the mouse', () => {
     await page.waitForURL('/records');
     await expect(page.getByRole('row').filter({ hasText: que })).toBeVisible();
   });
+
+  test('comes with Tab to the buttons of the tags and the dato', async ({
+    page,
+  }) => {
+    const button = (name: string) => page.getByRole('button', { name });
+    await page.getByLabel('Etiquetas').focus();
+    await page.keyboard.type('e2e');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Shift+Tab');
+    await expect(button('Quitar etiqueta e2e')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    await expect(button('Añadir dato')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('textbox', { name: 'Dato' })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    await expect(button('Quitar dato')).toBeFocused();
+  });
 });

@@ -343,6 +343,22 @@ describe('RecordForm type', () => {
   });
 });
 
+describe('RecordForm switches', () => {
+  it('are reached with Tab in Safari', async () => {
+    setOptions([]);
+    render(<RecordForm {...props} />);
+    await waitFor(() =>
+      expect(screen.getByTestId('combobox-loading')).toHaveTextContent('false'),
+    );
+    for (const name of [/Contar pagos/, /Activo/]) {
+      expect(screen.getByRole('switch', { name })).toHaveAttribute(
+        'tabindex',
+        '0',
+      );
+    }
+  });
+});
+
 describe('RecordForm save button', () => {
   beforeEach(() => {
     jest.clearAllMocks();
