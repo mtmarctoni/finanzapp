@@ -1,9 +1,9 @@
 'use client';
 
 import { AlertCircle, RotateCcw } from 'lucide-react';
-import Link from 'next/link';
 import { useEffect } from 'react';
 
+import { GoLink } from '@/components/shortcuts/page-change';
 import { Button } from '@/components/ui/button';
 
 export default function Error({
@@ -39,7 +39,7 @@ export default function Error({
       )}
       <div className="mt-8 grid w-full grid-cols-2 gap-2">
         <Button variant="secondary" size="lg" asChild>
-          <Link href="/">Ir al inicio</Link>
+          <GoLink href="/">Ir al inicio</GoLink>
         </Button>
         <Button
           size="lg"

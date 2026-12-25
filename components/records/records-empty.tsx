@@ -1,9 +1,9 @@
 'use client';
 
 import { Plus, ReceiptText, SearchX } from 'lucide-react';
-import Link from 'next/link';
 
 import { useQuickAdd } from '@/components/quick-add/quick-add-context';
+import { GoLink } from '@/components/shortcuts/page-change';
 import { Button } from '@/components/ui/button';
 
 /**
@@ -28,7 +28,7 @@ export function RecordsEmpty({ filtered }: { filtered: boolean }) {
       </p>
       {filtered ? (
         <Button asChild variant="secondary" className="mt-6">
-          <Link href="/records?page=1">Quitar filtros</Link>
+          <GoLink href="/records?page=1">Quitar filtros</GoLink>
         </Button>
       ) : (
         <Button variant="secondary" className="mt-6" onClick={open}>

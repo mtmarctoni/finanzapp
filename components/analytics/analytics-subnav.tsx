@@ -1,10 +1,10 @@
 'use client';
 
-import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 
 import { pillClass } from '@/components/analytics/kit';
+import { GoLink } from '@/components/shortcuts/page-change';
 import { cn } from '@/lib/utils';
 
 const LINKS = [
@@ -51,7 +51,7 @@ export function AnalyticsSubnav({ actions }: { actions?: React.ReactNode }) {
           {LINKS.map(({ href, label }) => {
             const active = pathname === href;
             return (
-              <Link
+              <GoLink
                 key={href}
                 href={`${href}${suffix}`}
                 className={cn(
@@ -61,7 +61,7 @@ export function AnalyticsSubnav({ actions }: { actions?: React.ReactNode }) {
                 aria-current={active ? 'page' : undefined}
               >
                 {label}
-              </Link>
+              </GoLink>
             );
           })}
         </nav>

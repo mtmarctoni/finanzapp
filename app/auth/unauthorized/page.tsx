@@ -1,10 +1,10 @@
 'use client';
 
 import { ChevronRight, Lock } from 'lucide-react';
-import Link from 'next/link';
 
 import { AuthMessage, AuthShell } from '@/components/auth/auth-shell';
 import { GithubMark } from '@/components/auth/github-mark';
+import { GoLink } from '@/components/shortcuts/page-change';
 
 const LINKS = [
   {
@@ -33,7 +33,7 @@ export default function Unauthorized() {
       <ul className="mt-2 divide-y divide-hairline overflow-hidden rounded-[20px] border border-hairline bg-surface">
         {LINKS.map((link) => (
           <li key={link.href}>
-            <Link
+            <GoLink
               href={link.href}
               target="_blank"
               className="flex min-h-16 items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-2/60"
@@ -50,17 +50,17 @@ export default function Unauthorized() {
                 </span>
               </span>
               <ChevronRight className="h-4 w-4 text-faint" />
-            </Link>
+            </GoLink>
           </li>
         ))}
       </ul>
 
-      <Link
+      <GoLink
         href="/auth/signin"
         className="mt-6 block text-center text-[13px] font-medium text-subtle hover:text-foreground"
       >
         Volver a iniciar sesión
-      </Link>
+      </GoLink>
     </AuthShell>
   );
 }

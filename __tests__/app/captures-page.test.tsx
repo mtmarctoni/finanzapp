@@ -8,6 +8,10 @@ import type { CaptureRow } from '@/components/captures/capture-list';
 import { listCaptures, type CaptureEntry } from '@/lib/captures/repo';
 
 jest.mock('next-auth');
+jest.mock('next/navigation', () => ({
+  redirect: jest.fn(),
+  useRouter: () => ({ push: jest.fn() }),
+}));
 jest.mock('@/lib/captures/repo', () => ({ listCaptures: jest.fn() }));
 
 /** `mock` prefix: jest only lets a hoisted factory use such variables. */

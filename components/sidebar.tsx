@@ -11,11 +11,11 @@ import {
 } from 'lucide-react';
 import { signOut, useSession } from 'next-auth/react';
 import { useTheme } from 'next-themes';
-import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 import { openChat } from '@/components/ai/chat-events';
 import { useQuickAdd } from '@/components/quick-add/quick-add-context';
+import { GoLink } from '@/components/shortcuts/page-change';
 import { openShortcuts } from '@/components/shortcuts/shortcut-events';
 import { APP_NAME, NAV_ITEMS, isActivePath } from '@/config';
 import { usePendingCaptures } from '@/hooks/use-pending-captures';
@@ -43,7 +43,7 @@ export function Sidebar() {
 
   return (
     <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-hairline px-3 py-5 md:flex">
-      <Link
+      <GoLink
         href="/dashboard"
         className="mb-6 flex h-11 items-center gap-2.5 px-2.5 text-[17px] font-bold tracking-[-0.03em]"
       >
@@ -51,7 +51,7 @@ export function Sidebar() {
           F
         </span>
         <span className="capitalize">{APP_NAME.toLowerCase()}</span>
-      </Link>
+      </GoLink>
 
       <button
         type="button"
@@ -67,7 +67,7 @@ export function Sidebar() {
           const active = isActivePath(pathname, item.href);
           const badge = item.href === '/records' ? pendingCaptures : 0;
           return (
-            <Link
+            <GoLink
               key={item.href}
               href={item.href}
               aria-current={active ? 'page' : undefined}
@@ -96,7 +96,7 @@ export function Sidebar() {
                   {badge}
                 </span>
               )}
-            </Link>
+            </GoLink>
           );
         })}
       </nav>
@@ -132,7 +132,7 @@ export function Sidebar() {
         </button>
 
         <div className="mt-3 flex items-center gap-2 border-t border-hairline pt-3">
-          <Link
+          <GoLink
             href="/user"
             aria-current={userActive ? 'page' : undefined}
             className={cn(
@@ -149,7 +149,7 @@ export function Sidebar() {
               </span>
               <span className="block text-xs text-faint">Perfil</span>
             </span>
-          </Link>
+          </GoLink>
           <button
             type="button"
             onClick={() => void signOut({ callbackUrl: '/auth/signin' })}

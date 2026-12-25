@@ -1,7 +1,6 @@
 'use client';
 
 import { Check, Pencil, Smartphone, Trash2 } from 'lucide-react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef, useState, useTransition } from 'react';
 import { flushSync } from 'react-dom';
@@ -363,7 +362,7 @@ function CapturesEmpty() {
         Comparte una captura de tu banco con el atajo y aparecerá aquí.
       </p>
       <Button asChild variant="secondary" className="mt-6">
-        <Link href="/user#capturas">Configurar el atajo</Link>
+        <GoLink href="/user#capturas">Configurar el atajo</GoLink>
       </Button>
     </div>
   );

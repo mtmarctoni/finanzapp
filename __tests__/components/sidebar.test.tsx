@@ -12,6 +12,7 @@ jest.mock('next-themes', () => ({
 }));
 jest.mock('next/navigation', () => ({
   usePathname: () => '/records',
+  useRouter: () => ({ push: jest.fn() }),
 }));
 jest.mock('@/components/quick-add/quick-add-context', () => ({
   useQuickAdd: () => ({ open: jest.fn() }),

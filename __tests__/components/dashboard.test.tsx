@@ -10,6 +10,10 @@ jest.mock('next-auth/react', () => ({
   })),
 }));
 
+jest.mock('next/navigation', () => ({
+  useRouter: () => ({ push: jest.fn() }),
+}));
+
 jest.mock('@/components/quick-add/quick-add-context', () => ({
   useQuickAdd: () => ({ open: jest.fn(), close: jest.fn(), isOpen: false }),
 }));
