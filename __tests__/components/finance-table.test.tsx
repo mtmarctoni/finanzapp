@@ -846,13 +846,29 @@ describe('FinanceTable', () => {
       expect(screen.getByText('Trabajo')).toBeInTheDocument();
     });
 
-    it('has no marks for the keyboard in the list', async () => {
-      render(<FinanceTable />);
-      await screen.findAllByRole('listitem');
+    it.each([
+      ['by day', undefined],
+      ['in one list', { sortBy: 'cantidad' }],
+    ])('marks each row for the keyboard, %s', async (_name, searchParams) => {
+      render(<FinanceTable searchParams={searchParams} />);
+      const rows = await screen.findAllByRole('listitem');
 
-      expect(
-        document.querySelector('[data-shortcut-row], [data-shortcut]'),
-      ).toBeNull();
+      for (const row of rows) {
+        expect(row).toHaveAttribute('data-shortcut-row');
+        expect(takesKeys(row)).toBe(true);
+      }
+    });
+
+    it('gives no key to the old rows while another page loads', async () => {
+      const { rerender } = render(<FinanceTable />);
+      const [row] = await screen.findAllByRole('listitem');
+
+      (getFinanceEntries as jest.Mock).mockReturnValueOnce(
+        new Promise(() => {}),
+      );
+      rerender(<FinanceTable searchParams={{ page: '2' }} />);
+      expect(row).toBeInTheDocument();
+      expect(takesKeys(row)).toBe(false);
     });
 
     it('opens the detail sheet and deletes only after confirming', async () => {

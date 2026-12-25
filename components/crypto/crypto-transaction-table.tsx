@@ -423,19 +423,26 @@ export default function CryptoTransactionTable({
       ) : (
         <>
           {/* Mobile: rows */}
-          <ul className="rounded-[20px] border border-hairline bg-surface px-4 md:hidden">
+          <ul
+            aria-busy={areOld || undefined}
+            className="rounded-[20px] border border-hairline bg-surface px-4 md:hidden"
+          >
             {transactions.data.map((transaction, index) => {
               const info = typeInfo(transaction.transactionType);
               const route = walletRoute(transaction);
               return (
                 <li
                   key={transaction.id}
-                  className={cn(index > 0 && 'border-t border-hairline')}
+                  data-shortcut-row
+                  className={cn(
+                    'scroll-mb-24',
+                    index > 0 && 'border-t border-hairline',
+                  )}
                 >
                   <button
                     type="button"
                     onClick={() => setActiveTransaction(transaction)}
-                    className="flex min-h-16 w-full items-center gap-3 py-3 text-left"
+                    className="-mx-2 flex min-h-16 w-[calc(100%+1rem)] items-center gap-3 rounded-[14px] px-2 py-3 text-left focus-visible:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                   >
                     <TypeTile type={transaction.transactionType} />
                     <span className="min-w-0 flex-1">
