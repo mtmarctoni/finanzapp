@@ -1314,6 +1314,39 @@ describe('N while a record is being saved', () => {
     expect(shownAmount()).toBe('4');
   });
 
+  it.each(['Escribir con IA', 'Foto de recibo'])(
+    'is not needed before "%s": that starts the next one too',
+    async (name) => {
+      await renderSheet();
+      fillAll();
+      const [first, second] = [holdSave(), holdSave()];
+      const openView = async (saves: number) => {
+        press('Enter', { metaKey: true });
+        await waitFor(() => expect(createMock).toHaveBeenCalledTimes(saves));
+        click(screen.getByRole('button', { name }));
+      };
+      await openView(1);
+      await first.succeed();
+      expect(toastMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ title: 'Gasto guardado' }),
+      );
+      expect(onClose).not.toHaveBeenCalled();
+      expect(screen.getByRole('dialog', { name })).toBeInTheDocument();
+
+      click(screen.getByRole('button', { name: 'Volver' }));
+      expect(shownAmount()).toBe('0');
+      fillAll();
+      await openView(2);
+      await second.fail();
+      expect(toastMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          title: expect.stringMatching(/^No se ha guardado: Cena/),
+        }),
+      );
+      expect(screen.getByRole('dialog', { name })).toBeInTheDocument();
+    },
+  );
+
   it('is the only letter that does something', async () => {
     await renderSheet();
     fillAll();
