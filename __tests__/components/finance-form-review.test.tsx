@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 
 import { FinanceForm } from '@/components/finance-form';
 
@@ -49,4 +49,15 @@ describe('FinanceForm receipt warning', () => {
     );
     expect(screen.queryByText(/no estaba segura/)).not.toBeInTheDocument();
   });
+});
+
+it('keeps a correction when the page renders again', () => {
+  // Another record was saved in the window over this page. The page then reads
+  // its address again: the same answer, in a new object.
+  const { rerender } = render(<FinanceForm parsedData={{ ...RECEIPT }} />);
+  const amount = screen.getByLabelText('Cantidad');
+  expect(amount).toHaveValue('12,5');
+  fireEvent.change(amount, { target: { value: '21,50' } });
+  rerender(<FinanceForm parsedData={{ ...RECEIPT }} />);
+  expect(amount).toHaveValue('21,50');
 });
