@@ -8,7 +8,7 @@ import {
   KeyRound,
   RefreshCw,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 
 import {
   SettingsGroup,
@@ -16,9 +16,14 @@ import {
   SettingsRow,
 } from '@/components/settings/settings-group';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { useOrigin } from '@/hooks/use-origin';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
+
+/** The description that tells an agent how to use its key. */
+const AGENT_DESCRIPTION_PATH = '/api/v1/agent/openapi.json';
 
 type ApiKeyItem = {
   id: string;
@@ -44,9 +49,15 @@ function formatDate(value: string | null) {
 
 export function ApiKeyManager() {
   const { toast } = useToast();
+  const agentAddress = `${useOrigin()}${AGENT_DESCRIPTION_PATH}`;
   const [apiKeys, setApiKeys] = useState<ApiKeyItem[]>([]);
   const [newKeyName, setNewKeyName] = useState('');
-  const [generatedKey, setGeneratedKey] = useState<string | null>(null);
+  const [generatedKey, setGeneratedKey] = useState<{
+    plaintext: string;
+    forAgent: boolean;
+  } | null>(null);
+  const [forAgent, setForAgent] = useState(false);
+  const forAgentId = useId();
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [revokingId, setRevokingId] = useState<string | null>(null);
@@ -113,7 +124,11 @@ export function ApiKeyManager() {
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ name: trimmedName }),
+        body: JSON.stringify(
+          forAgent
+            ? { name: trimmedName, agente: true }
+            : { name: trimmedName },
+        ),
       });
 
       const payload = await response.json();
@@ -123,7 +138,7 @@ export function ApiKeyManager() {
         throw new Error(payload.error || 'No se pudo crear la llave');
       }
 
-      setGeneratedKey(payload.data.plaintext);
+      setGeneratedKey({ plaintext: payload.data.plaintext, forAgent });
       setApiKeys((current) => [
         {
           id: payload.data.id,
@@ -137,6 +152,7 @@ export function ApiKeyManager() {
         ...current,
       ]);
       setNewKeyName('');
+      setForAgent(false);
 
       toast({
         title: 'Llave creada',
@@ -197,17 +213,15 @@ export function ApiKeyManager() {
     }
   };
 
-  const handleCopyKey = async () => {
-    if (!generatedKey) return;
-
+  const copy = async (
+    text: string,
+    copied: { title: string; description: string },
+  ) => {
     try {
-      await navigator.clipboard.writeText(generatedKey);
-      toast({
-        title: 'Llave copiada',
-        description: 'Ya la puedes pegar en tu otra app.',
-      });
+      await navigator.clipboard.writeText(text);
+      toast(copied);
     } catch (error) {
-      console.error('Failed to copy API key:', error);
+      console.error('Failed to copy to the clipboard:', error);
       toast({
         title: 'No se pudo copiar',
         description: 'Cópiala manualmente antes de cerrar este mensaje.',
@@ -260,10 +274,19 @@ export function ApiKeyManager() {
             </div>
           </div>
           <div className="break-all rounded-[12px] border border-hairline bg-background p-3 font-mono text-[12px]">
-            {generatedKey}
+            {generatedKey.plaintext}
           </div>
           <div className="flex gap-2">
-            <Button size="sm" variant="secondary" onClick={handleCopyKey}>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={async () =>
+                await copy(generatedKey.plaintext, {
+                  title: 'Llave copiada',
+                  description: 'Ya la puedes pegar en tu otra app.',
+                })
+              }
+            >
               <Copy />
               Copiar llave
             </Button>
@@ -275,33 +298,71 @@ export function ApiKeyManager() {
               Ocultar
             </Button>
           </div>
+          {generatedKey.forAgent && (
+            <>
+              <p className="text-[15px] font-semibold">
+                Dirección para el agente
+              </p>
+              <div className="break-all rounded-[12px] border border-hairline bg-background p-3 font-mono text-[12px]">
+                {agentAddress}
+              </div>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={async () =>
+                  await copy(agentAddress, {
+                    title: 'Dirección copiada',
+                    description:
+                      'Dásela a tu agente. La clave, solo cuando te la pida en privado.',
+                  })
+                }
+              >
+                <Copy />
+                Copiar dirección
+              </Button>
+            </>
+          )}
         </div>
       )}
 
-      <form
-        className="flex items-center gap-2 p-2 pl-4"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void handleCreateKey();
-        }}
-      >
-        <Input
-          value={newKeyName}
-          onChange={(event) => setNewKeyName(event.target.value)}
-          placeholder="Nombre de la integración"
-          aria-label="Nombre de la nueva llave"
-          className="h-10 flex-1 border-transparent bg-transparent px-0 focus-visible:ring-0"
-        />
-        <Button
-          type="submit"
-          size="sm"
-          variant="secondary"
-          disabled={submitting}
-          className="h-10 shrink-0"
+      <div className="p-2 pl-4">
+        <form
+          className="flex items-center gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void handleCreateKey();
+          }}
         >
-          {submitting ? 'Creando...' : 'Crear llave'}
-        </Button>
-      </form>
+          <Input
+            value={newKeyName}
+            onChange={(event) => setNewKeyName(event.target.value)}
+            placeholder="Nombre de la integración"
+            aria-label="Nombre de la nueva llave"
+            className="h-10 flex-1 border-transparent bg-transparent px-0 focus-visible:ring-0"
+          />
+          <Button
+            type="submit"
+            size="sm"
+            variant="secondary"
+            disabled={submitting}
+            className="h-10 shrink-0"
+          >
+            {submitting ? 'Creando...' : 'Crear llave'}
+          </Button>
+        </form>
+        <label
+          htmlFor={forAgentId}
+          className="flex min-h-11 cursor-pointer items-center gap-3 text-[15px]"
+        >
+          <Checkbox
+            id={forAgentId}
+            checked={forAgent}
+            disabled={submitting}
+            onCheckedChange={(checked) => setForAgent(checked === true)}
+          />
+          Para un agente: guarda movimientos
+        </label>
+      </div>
 
       {loading ? (
         <SettingsRow

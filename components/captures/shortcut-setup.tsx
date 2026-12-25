@@ -1,25 +1,16 @@
 'use client';
 
 import { Check, Copy, Smartphone } from 'lucide-react';
-import { useState, useSyncExternalStore } from 'react';
+import { useState } from 'react';
 
 import {
   SettingsGroup,
   SettingsIcon,
   SettingsRow,
 } from '@/components/settings/settings-group';
+import { useOrigin } from '@/hooks/use-origin';
 
 const CAPTURE_PATH = '/api/v1/captures';
-
-/** The deployment's own origin, known only in the browser. */
-const subscribeNoop = () => () => {};
-function useOrigin() {
-  return useSyncExternalStore(
-    subscribeNoop,
-    () => window.location.origin,
-    () => '',
-  );
-}
 
 function Step({ n, children }: { n: number; children: React.ReactNode }) {
   return (
