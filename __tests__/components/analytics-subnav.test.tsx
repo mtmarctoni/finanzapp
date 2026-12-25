@@ -6,6 +6,7 @@ const mockUsePathname = jest.fn(() => '/analytics/tipo');
 const mockUseSearchParams = jest.fn(() => new URLSearchParams());
 jest.mock('next/navigation', () => ({
   usePathname: () => mockUsePathname(),
+  useRouter: () => ({ push: jest.fn() }),
   useSearchParams: () => mockUseSearchParams(),
 }));
 

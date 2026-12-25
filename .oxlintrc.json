@@ -58,6 +58,17 @@
       }
     ],
     "react/jsx-no-useless-fragment": "error",
+    "no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          {
+            "name": "next/link",
+            "message": "Use GoLink from '@/components/shortcuts/page-change'. It marks the old page as busy, so that no key acts on it while the next one loads."
+          }
+        ]
+      }
+    ],
     "import/no-duplicates": "error",
     "import/no-cycle": "error",
     "nextjs/google-font-display": "error",
@@ -210,6 +221,12 @@
     ]
   },
   "overrides": [
+    {
+      "files": ["components/shortcuts/page-change.tsx"],
+      "rules": {
+        "no-restricted-imports": "off"
+      }
+    },
     {
       "files": ["__tests__/**", "jest.setup.js"],
       "plugins": [

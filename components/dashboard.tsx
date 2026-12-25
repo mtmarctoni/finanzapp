@@ -13,7 +13,6 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { useSession } from 'next-auth/react';
-import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { DashboardBodySkeleton } from '@/components/dashboard/dashboard-skeleton';
@@ -22,6 +21,7 @@ import MonthlyTrendsChart from '@/components/monthly-trends-chart';
 import { PageHeader } from '@/components/page-header';
 import { CategoryTile } from '@/components/quick-add/category-icon';
 import { useQuickAdd } from '@/components/quick-add/quick-add-context';
+import { GoLink } from '@/components/shortcuts/page-change';
 import { Button } from '@/components/ui/button';
 import { useNow } from '@/hooks/use-now';
 import { getFinanceEntries } from '@/lib/data';
@@ -445,7 +445,7 @@ function RecordRow({ entry, first }: { entry: RecentEntry; first: boolean }) {
 
 function RecurringLink({ className }: { className?: string }) {
   return (
-    <Link
+    <GoLink
       href="/recurring"
       className={cn(
         'flex h-14 items-center gap-3 rounded-[20px] border border-hairline bg-surface px-4 transition-colors hover:bg-surface-2',
@@ -459,7 +459,7 @@ function RecurringLink({ className }: { className?: string }) {
         Registros recurrentes
       </span>
       <ChevronRight className="h-4 w-4 text-faint" />
-    </Link>
+    </GoLink>
   );
 }
 
@@ -702,10 +702,10 @@ export default function Dashboard() {
               title="Últimos registros"
               action={
                 recent && recent.length > 0 ? (
-                  <Link href="/records" className={linkAction}>
+                  <GoLink href="/records" className={linkAction}>
                     Ver todo
                     <ChevronRight className="h-4 w-4" />
-                  </Link>
+                  </GoLink>
                 ) : undefined
               }
             />

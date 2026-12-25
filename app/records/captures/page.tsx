@@ -1,6 +1,5 @@
 import { ChevronLeft } from 'lucide-react';
 import { getServerSession } from 'next-auth';
-import Link from 'next/link';
 import { redirect } from 'next/navigation';
 
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';
@@ -9,6 +8,7 @@ import {
   type CaptureRow,
 } from '@/components/captures/capture-list';
 import { PageHeader } from '@/components/page-header';
+import { GoLink } from '@/components/shortcuts/page-change';
 import { appNotes, hasHalfNote, readOriginal } from '@/lib/captures/notes';
 import { parseOrigen, reviewLabel } from '@/lib/captures/origen';
 import { listCaptures, type CaptureEntry } from '@/lib/captures/repo';
@@ -62,14 +62,14 @@ export default async function CapturesPage() {
     <div className="mx-auto w-full max-w-2xl">
       <PageHeader
         eyebrow={
-          <Link
+          <GoLink
             href="/records"
             tabIndex={0} // Safari skips a link without it.
             className="-ml-1 inline-flex items-center gap-0.5 text-subtle transition-colors hover:text-foreground"
           >
             <ChevronLeft className="h-4 w-4" aria-hidden />
             Registros
-          </Link>
+          </GoLink>
         }
         title="Capturas"
       />

@@ -154,6 +154,50 @@ test.describe('Keyboard', () => {
     await expect(rows.first().locator(':focus')).toHaveCount(1);
   });
 
+  test('leaves the old rows alone after a link in the side menu', async ({
+    page,
+  }) => {
+    await page.goto('/records?itemsPerPage=5&page=2');
+    const rows = page.locator('tbody').getByRole('row');
+    await expect(rows).toHaveCount(5);
+    await expect(async () => {
+      await page.keyboard.press('ArrowDown'); // pressed again until the page listens
+      await expect(page.locator('tbody tr:focus-within')).toHaveCount(1, {
+        timeout: 1000,
+      });
+    }).toPass();
+
+    let letPageIn = () => {};
+    const held = new Promise<void>((resolve) => {
+      letPageIn = resolve;
+    });
+    const isNextPage = (url: URL) =>
+      url.pathname === '/records' && !url.searchParams.has('page');
+    await page.route(isNextPage, async (route) => {
+      await held;
+      await route.continue();
+    });
+    const asked = page.waitForRequest((request) =>
+      isNextPage(new URL(request.url())),
+    );
+    await page
+      .getByRole('navigation', { name: 'Navegación principal' })
+      .getByRole('link', { name: /^Registros/ })
+      .focus();
+    await page.keyboard.press('Enter');
+    await asked;
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Delete');
+    await expect(rows).toHaveCount(5);
+    letPageIn();
+
+    await page.waitForURL('/records');
+    await expect(rows).not.toHaveCount(5);
+    await expect(
+      page.getByText('Registro eliminado', { exact: true }),
+    ).toHaveCount(0);
+  });
+
   test('deletes a row and brings it back', async ({ page }) => {
     await page.goto('/records');
     const rows = page.locator('tbody').getByRole('row');

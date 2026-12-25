@@ -1,8 +1,8 @@
 'use client';
 
 import { Smartphone } from 'lucide-react';
-import Link from 'next/link';
 
+import { GoLink } from '@/components/shortcuts/page-change';
 import { Button } from '@/components/ui/button';
 import { usePendingCaptures } from '@/hooks/use-pending-captures';
 
@@ -20,7 +20,7 @@ export function CapturesLink() {
       size="icon"
       className="relative border border-hairline"
     >
-      <Link href="/records/captures" aria-label={label} title={label}>
+      <GoLink href="/records/captures" aria-label={label} title={label}>
         <Smartphone className="!size-[18px]" />
         {pending > 0 && (
           <span
@@ -30,7 +30,7 @@ export function CapturesLink() {
             {pending > 99 ? '99+' : pending}
           </span>
         )}
-      </Link>
+      </GoLink>
     </Button>
   );
 }

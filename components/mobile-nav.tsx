@@ -12,12 +12,12 @@ import {
 } from 'lucide-react';
 import { signOut, useSession } from 'next-auth/react';
 import { useTheme } from 'next-themes';
-import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
 import { openChat } from '@/components/ai/chat-events';
 import { useQuickAdd } from '@/components/quick-add/quick-add-context';
+import { GoLink } from '@/components/shortcuts/page-change';
 import { MOBILE_TABS, MORE_ITEMS, isActivePath } from '@/config';
 import { usePendingCaptures } from '@/hooks/use-pending-captures';
 import { cn } from '@/lib/utils';
@@ -101,7 +101,7 @@ function Tab({
 }) {
   const active = isActivePath(pathname, item.href);
   return (
-    <Link
+    <GoLink
       href={item.href}
       aria-current={active ? 'page' : undefined}
       aria-label={
@@ -120,7 +120,7 @@ function Tab({
         {badge > 0 && <CountBadge count={badge} />}
       </span>
       {item.name}
-    </Link>
+    </GoLink>
   );
 }
 
@@ -165,7 +165,7 @@ function MoreSheet({
             {MORE_ITEMS.map((item) => {
               const active = isActivePath(pathname, item.href);
               return (
-                <Link
+                <GoLink
                   key={item.href}
                   href={item.href}
                   aria-current={active ? 'page' : undefined}
@@ -178,7 +178,7 @@ function MoreSheet({
                     {item.name}
                   </span>
                   <ChevronRight className="h-4 w-4 text-faint" />
-                </Link>
+                </GoLink>
               );
             })}
           </div>
