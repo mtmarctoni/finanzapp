@@ -65,18 +65,30 @@ export function Combobox({
 }: ComboboxProps) {
   const [open, setOpen] = React.useState(false);
   const [inputValue, setInputValue] = React.useState('');
+  const fieldRef = React.useRef<HTMLButtonElement>(null);
+  React.useImperativeHandle(
+    ref,
+    () => fieldRef.current as HTMLButtonElement,
+    [],
+  );
   const searchRef = React.useRef<HTMLInputElement>(null);
   const movedRef = React.useRef(false);
 
   const changeOpen = (next: boolean) => {
     setOpen(next);
-    if (!next) setInputValue('');
+    if (!next || !loading) setInputValue('');
     movedRef.current = false;
+  };
+
+  /** Radix gives the cursor back a moment later. A fast next key would get lost. */
+  const backToField = () => {
+    changeOpen(false);
+    fieldRef.current?.focus();
   };
 
   const choose = (option: string) => {
     onChange(option);
-    changeOpen(false);
+    backToField();
   };
 
   const filteredOptions = options.filter((option) =>
@@ -88,6 +100,35 @@ export function Combobox({
   );
 
   const showCreateOption = allowCreate && inputValue && !exactMatch;
+
+  // Typed, and left with Tab, before the options were there. When they come, they
+  // say what it is, as the list would. The form does not save without it.
+  const waits = !open && loading && inputValue !== '';
+  const shown = waits ? inputValue : value;
+  const takeTyped = React.useEffectEvent(() => {
+    const score = (option: string) => defaultFilter(option, inputValue);
+    const [best] = filteredOptions.toSorted((a, b) => score(b) - score(a));
+    if (showCreateOption && (preferTyped || !best)) {
+      onChange(inputValue);
+    } else if (best) {
+      onChange(best);
+    }
+  });
+  React.useEffect(() => {
+    if (open || !inputValue) return undefined;
+    if (!loading) {
+      takeTyped();
+      return undefined;
+    }
+    const form = fieldRef.current?.form;
+    const hold = (event: Event) => {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      fieldRef.current?.focus();
+    };
+    form?.addEventListener('submit', hold);
+    return () => form?.removeEventListener('submit', hold);
+  }, [open, inputValue, loading]);
 
   const onFieldKeyDown = (event: React.KeyboardEvent) => {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
@@ -107,6 +148,17 @@ export function Combobox({
       movedRef.current = true;
       return;
     }
+    if (event.key === 'Tab' && !event.ctrlKey) {
+      if (inputValue || movedRef.current) {
+        event.currentTarget
+          .querySelector<HTMLElement>('[aria-selected="true"]')
+          ?.click();
+      }
+      // The browser moves on from the field.
+      backToField();
+      if (loading) setInputValue(inputValue); // It waits, see above.
+      return;
+    }
     if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) return;
     if (!inputValue && !movedRef.current) {
       event.preventDefault();
@@ -122,7 +174,7 @@ export function Combobox({
     <Popover open={open} onOpenChange={changeOpen}>
       <PopoverTrigger asChild>
         <button
-          ref={ref}
+          ref={fieldRef}
           type="button"
           id={id}
           // Safari skips plain buttons with Tab.
@@ -135,10 +187,12 @@ export function Combobox({
           aria-describedby={ariaDescribedBy}
           className={cn(
             'flex h-11 w-full items-center justify-between gap-2 rounded-xl border border-hairline bg-surface-2 px-3.5 text-left text-[15px] transition-colors hover:bg-surface-3 focus-visible:border-hairline-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 aria-expanded:border-hairline-strong aria-invalid:border-negative/60',
-            value ? 'font-medium text-foreground' : 'text-faint',
+            shown ? 'font-medium text-foreground' : 'text-faint',
           )}
         >
-          <span className="truncate">{value || placeholder}</span>
+          <span className={cn('truncate', waits && 'animate-pulse')}>
+            {shown || placeholder}
+          </span>
           <ChevronsUpDown className="h-4 w-4 shrink-0 text-faint" />
         </button>
       </PopoverTrigger>

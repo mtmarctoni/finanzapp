@@ -225,6 +225,129 @@ describe('Cmd+Enter in an open list', () => {
   });
 });
 
+describe('Tab in an open list', () => {
+  const press = (init: object) => fireEvent.keyDown(search(), init);
+
+  // The browser goes on from the field that has the focus.
+  const expectLeft = (field: HTMLElement) => {
+    expect(screen.queryByPlaceholderText('Buscar...')).toBeNull();
+    expect(field).toHaveFocus();
+  };
+
+  it.each([{ key: 'Tab' }, { key: 'Tab', shiftKey: true }])(
+    'takes the option you searched for (%p)',
+    (tab) => {
+      const field = renderField({});
+      fireEvent.keyDown(field, { key: 'v' });
+      expect(press(tab)).toBe(true);
+      expect(onChange).toHaveBeenCalledTimes(1);
+      expect(onChange).toHaveBeenCalledWith('Vivienda');
+      expectLeft(field);
+    },
+  );
+
+  it('takes the option you moved to', () => {
+    const field = renderField({ value: 'Vivienda' });
+    fireEvent.click(field);
+    press({ key: 'ArrowDown' });
+    expect(press({ key: 'Tab' })).toBe(true);
+    expect(onChange).toHaveBeenCalledWith('Comida');
+    expectLeft(field);
+  });
+
+  it('takes a new name', () => {
+    const field = renderField({});
+    fireEvent.click(field);
+    fireEvent.change(search(), { target: { value: 'Regalos' } });
+    expect(press({ key: 'Tab' })).toBe(true);
+    expect(onChange).toHaveBeenCalledWith('Regalos');
+    expectLeft(field);
+  });
+
+  it('changes nothing in a list that was only opened', () => {
+    const field = renderField({ value: 'Vivienda' });
+    fireEvent.click(field);
+    fireEvent.pointerMove(screen.getByRole('option', { name: 'Comida' }));
+    expect(press({ key: 'Tab' })).toBe(true);
+    expect(onChange).not.toHaveBeenCalled();
+    expectLeft(field);
+  });
+});
+
+describe('Tab before the options are there', () => {
+  const onSubmit = jest.fn((event: React.SyntheticEvent) =>
+    event.preventDefault(),
+  );
+
+  /** Types, leaves with Tab, and gives a way to let the options come. */
+  function leaveEarly(typed: string, preferTyped = false) {
+    const form = (options?: string[]) => (
+      <form onSubmit={onSubmit}>
+        <Combobox
+          id="categoria"
+          options={options ?? []}
+          value="Vivienda"
+          onChange={onChange}
+          loading={!options}
+          preferTyped={preferTyped}
+        />
+        <input aria-label="Nota" />
+        <button type="submit">Guardar</button>
+      </form>
+    );
+    onSubmit.mockClear();
+    const { rerender } = render(form());
+    const field = screen.getByRole('combobox');
+    fireEvent.click(field);
+    fireEvent.change(search(), { target: { value: typed } });
+    expect(fireEvent.keyDown(search(), { key: 'Tab' })).toBe(true);
+    expect(field).toHaveFocus();
+    expect(screen.queryByPlaceholderText('Buscar...')).toBeNull();
+    act(() => screen.getByLabelText('Nota').focus());
+    return { field, arrive: (options: string[]) => rerender(form(options)) };
+  }
+
+  it.each([
+    ['co', false, 'Comida'],
+    ['co', true, 'co'],
+    ['comida', true, 'Comida'],
+    ['Regalos', false, 'Regalos'],
+  ])('%p waits for them (preferTyped %p) and is %p', (typed, prefer, taken) => {
+    const { field, arrive } = leaveEarly(typed, prefer);
+    expect(field).toHaveTextContent(typed);
+    expect(onChange).not.toHaveBeenCalled();
+
+    arrive(OPTIONS);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith(taken);
+    expect(screen.getByLabelText('Nota')).toHaveFocus();
+  });
+
+  it('stays as it was typed when no options came', () => {
+    const { arrive } = leaveEarly('Ana');
+    arrive([]);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith('Ana');
+  });
+
+  it('does not save the form without the text', () => {
+    const { field, arrive } = leaveEarly('co');
+    fireEvent.click(screen.getByText('Guardar'));
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(field).toHaveFocus();
+
+    arrive(OPTIONS);
+    fireEvent.click(screen.getByText('Guardar'));
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the text again when you go back to the list', () => {
+    const { field } = leaveEarly('co');
+    fireEvent.keyDown(field, { key: 'm' });
+    expect(search()).toHaveValue('com');
+  });
+});
+
 describe('the focus', () => {
   // Radix gives the focus back in a timer.
   const afterClosing = async () => {
@@ -239,6 +362,13 @@ describe('the focus', () => {
     const ref = createRef<HTMLButtonElement>();
     const field = renderField({ ref });
     act(() => ref.current?.focus());
+    expect(field).toHaveFocus();
+  });
+
+  it('is on the field again right after Enter, for a fast next key', () => {
+    const field = renderField({});
+    fireEvent.keyDown(field, { key: 'v' });
+    fireEvent.keyDown(search(), { key: 'Enter' });
     expect(field).toHaveFocus();
   });
 

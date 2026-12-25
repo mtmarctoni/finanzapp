@@ -134,4 +134,30 @@ test.describe('The full form without the mouse', () => {
       '20.500,75',
     );
   });
+
+  test('goes on with Tab from a list and takes what was typed', async ({
+    page,
+  }) => {
+    const que = `Lista E2E ${randomBytes(4).toString('hex')}`;
+    const list = (name: string) => page.getByRole('combobox', { name });
+    await page.keyboard.type('3');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('ArrowRight'); // Ingreso
+    await page.keyboard.press('Tab');
+    for (const text of [que, 'Tipo E2E', 'Plataforma E2E']) {
+      await page.keyboard.type(text);
+      await page.keyboard.press('Tab');
+    }
+    await expect(list('Quién')).toBeFocused();
+    await page.keyboard.type('Ana E2E');
+    await page.keyboard.press('Shift+Tab');
+    await expect(list('Plataforma de pago')).toBeFocused();
+    await expect(list('Quién')).toHaveText('Ana E2E');
+    await page.keyboard.press('ControlOrMeta+Enter');
+
+    await page.waitForURL('/records');
+    const row = page.getByRole('row').filter({ hasText: que });
+    await expect(row).toContainText('Tipo E2E');
+    await expect(row).toContainText('Plataforma E2E');
+  });
 });
