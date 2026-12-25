@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { useSession } from 'next-auth/react';
 
 import { downscaleImageFile } from '@/components/ai/imageDownscale';
@@ -29,9 +35,17 @@ function mockFetch(payload: unknown, status = 200) {
   return fetchMock;
 }
 
-function pick() {
+function pick(photo = RECEIPT) {
   fireEvent.change(screen.getByLabelText(/recibo/i), {
-    target: { files: [RECEIPT] },
+    target: { files: [photo] },
+  });
+}
+
+async function settle() {
+  await act(async () => {
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
   });
 }
 
@@ -99,12 +113,57 @@ describe('ReceiptUpload', () => {
     fireEvent.click(screen.getByRole('button', { name: /analizar/i }));
     unmount();
 
-    await new Promise((resolve) => {
-      setTimeout(resolve, 0);
-    });
+    await settle();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(onParsed).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['an answer', () => mockFetch({ success: true, parsedData: {} })],
+    [
+      'an error',
+      () => {
+        global.fetch = jest.fn().mockRejectedValue(new Error('offline'));
+      },
+    ],
+  ])('drops %s for a photo that was changed meanwhile', async (_, reply) => {
+    reply();
+    render(<ReceiptUpload onParsed={onParsed} />);
+    const button = screen.getByRole('button', { name: /analizar/i });
+    pick();
+    fireEvent.click(button);
+    pick(new File(['other'], 'other.jpg', { type: 'image/jpeg' }));
+
+    await settle();
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(onParsed).not.toHaveBeenCalled();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+    mockFetch({ success: true, parsedData: { cantidad: 12 } });
+    fireEvent.click(button);
+    await waitFor(() => expect(onParsed).toHaveBeenCalledTimes(1));
+  });
+
+  // The field then holds a new object, and the browser says nothing about it.
+  it.each(['before', 'during'])(
+    'hands over a photo that was chosen again %s the reading',
+    async (when) => {
+      mockFetch({ success: true, parsedData: { cantidad: 12 } });
+      render(<ReceiptUpload onParsed={onParsed} />);
+      const chooseAgain = () => {
+        const photo = new File(['same'], RECEIPT.name, { type: RECEIPT.type });
+        Object.defineProperty(screen.getByLabelText(/recibo/i), 'files', {
+          value: [photo],
+        });
+      };
+      pick();
+      if (when === 'before') chooseAgain();
+      fireEvent.click(screen.getByRole('button', { name: /analizar/i }));
+      if (when === 'during') chooseAgain();
+
+      await waitFor(() => expect(onParsed).toHaveBeenCalledTimes(1));
+    },
+  );
 
   it('marks a low-confidence read for review', async () => {
     mockFetch({

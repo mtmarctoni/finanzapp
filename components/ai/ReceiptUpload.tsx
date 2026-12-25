@@ -2,7 +2,7 @@
 
 import { Camera, Loader2 } from 'lucide-react';
 import { useSession } from 'next-auth/react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { downscaleImageFile } from '@/components/ai/imageDownscale';
 import { Button } from '@/components/ui/button';
@@ -47,12 +47,22 @@ export function ReceiptUpload({
   const [file, setFile] = useState<File | null>(null);
   const [uploadStatus, setUploadStatus] = useState<UploadStatus>('idle');
   const [message, setMessage] = useState('');
-  const viewRef = useRef<HTMLDivElement>(null);
+  // The photo whose answer counts. None once the person has chosen another one,
+  // or has left and may be typing a record by hand.
+  const readingRef = useRef<File | null>(null);
+  useEffect(
+    () => () => {
+      readingRef.current = null;
+    },
+    [],
+  );
 
   if (status === 'unauthenticated') return null;
 
   async function handleAnalyze() {
     if (!file) return;
+    readingRef.current = file;
+    const isOld = () => readingRef.current !== file;
 
     setUploadStatus('working');
     setMessage('');
@@ -67,8 +77,7 @@ export function ReceiptUpload({
         body: formData,
       });
       const data = (await response.json()) as ReceiptPayload;
-      // The person has left, and may be typing a record by hand.
-      if (!viewRef.current) return;
+      if (isOld()) return;
 
       if (data.duplicate && data.entry) {
         setUploadStatus('duplicate');
@@ -116,13 +125,14 @@ export function ReceiptUpload({
 
       onParsed(query);
     } catch {
+      if (isOld()) return;
       setUploadStatus('error');
       setMessage('No se ha podido subir la imagen. Inténtalo de nuevo.');
     }
   }
 
   return (
-    <div ref={viewRef} className="space-y-3">
+    <div className="space-y-3">
       <label
         htmlFor="receipt-image"
         className="flex min-h-36 cursor-pointer flex-col items-center justify-center gap-2 rounded-[20px] border border-dashed border-hairline-strong bg-surface-2 px-4 py-6 text-center transition-colors active:bg-surface-3"
@@ -144,6 +154,7 @@ export function ReceiptUpload({
           accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
           capture="environment"
           onChange={(event) => {
+            readingRef.current = null;
             setFile(event.target.files?.[0] ?? null);
             setUploadStatus('idle');
             setMessage('');
