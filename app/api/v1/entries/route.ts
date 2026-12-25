@@ -3,6 +3,7 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { ZodError } from 'zod';
 
 import { authenticateAndRateLimitApiRequest } from '@/lib/api-auth';
+import { isAgentKey, sentKeys } from '@/lib/api-key-kind';
 import {
   CreateEntrySchema,
   BatchCreateEntrySchema,
@@ -96,6 +97,16 @@ export async function POST(request: NextRequest) {
   });
 
   if (!auth) {
+    if (sentKeys(request).some(isAgentKey)) {
+      return NextResponse.json(
+        {
+          error: 'Forbidden',
+          message:
+            'This key is for agents and opens only /api/v1/agent. Use a key made without "Para un agente".',
+        },
+        { status: 403 },
+      );
+    }
     return NextResponse.json(
       {
         error: 'Unauthorized',

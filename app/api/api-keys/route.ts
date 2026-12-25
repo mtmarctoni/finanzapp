@@ -3,7 +3,7 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { ZodError } from 'zod';
 
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';
-import { createApiKey, listApiKeys } from '@/lib/api-keys';
+import { createAgentApiKey, createApiKey, listApiKeys } from '@/lib/api-keys';
 import { CreateApiKeySchema } from '@/lib/api-validation';
 
 export async function GET() {
@@ -34,8 +34,11 @@ export async function POST(request: NextRequest) {
 
   try {
     const body = await request.json();
-    const { name } = CreateApiKeySchema.parse(body);
-    const apiKey = await createApiKey(session.user.id, name);
+    const { name, agente } = CreateApiKeySchema.parse(body);
+    const apiKey = await (agente ? createAgentApiKey : createApiKey)(
+      session.user.id,
+      name,
+    );
 
     return NextResponse.json(
       {

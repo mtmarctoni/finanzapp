@@ -95,4 +95,6 @@ export const BatchCreateEntrySchema = z.object({
 
 export const CreateApiKeySchema = z.object({
   name: z.string().trim().min(1, 'name is required').max(255),
+  /** A key for an agent, which opens only `/api/v1/agent`. */
+  agente: z.boolean().optional(),
 });

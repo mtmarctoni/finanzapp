@@ -11,6 +11,7 @@ import {
 } from '@/app/api/api-keys/[id]/route';
 import { GET as listKeys, POST as createKey } from '@/app/api/api-keys/route';
 import {
+  createAgentApiKey,
   createApiKey,
   getApiKeyById,
   listApiKeys,
@@ -91,6 +92,34 @@ describe('api key routes', () => {
     expect(response.status).toBe(201);
     expect(json.data.plaintext).toBe('fa_secret_key');
     expect(mockedCreateApiKey).toHaveBeenCalledWith('user-123', 'Zapier');
+  });
+
+  it('creates an agent key when it is asked for', async () => {
+    jest.mocked(createAgentApiKey).mockResolvedValue({
+      id: 'key-1',
+      user_id: 'user-123',
+      key_hash: 'hashed',
+      name: 'Muse',
+      is_active: true,
+      created_at: '2026-01-01T00:00:00.000Z',
+      updated_at: '2026-01-01T00:00:00.000Z',
+      last_used_at: null,
+      plaintext: 'fa_agent_secret',
+    });
+
+    const response = await createKey(
+      new Request('http://localhost/api/api-keys', {
+        method: 'POST',
+        body: JSON.stringify({ name: 'Muse', agente: true }),
+      }) as unknown as NextRequest,
+    );
+    const json = await response.json();
+
+    expect(response.status).toBe(201);
+    expect(json.data.plaintext).toBe('fa_agent_secret');
+    expect(json.data).not.toHaveProperty('key_hash');
+    expect(createAgentApiKey).toHaveBeenCalledWith('user-123', 'Muse');
+    expect(mockedCreateApiKey).not.toHaveBeenCalled();
   });
 
   it('fetches a single api key for the signed-in user', async () => {

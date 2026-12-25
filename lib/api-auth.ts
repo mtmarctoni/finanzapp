@@ -3,6 +3,7 @@ import {
   createRateLimitResponse,
   getRateLimitHeaders,
 } from './ai/rate-limit';
+import { isAgentKey, sentKeys } from './api-key-kind';
 import { verifyApiKey } from './api-keys';
 
 export interface ApiAuthContext {
@@ -16,34 +17,34 @@ export interface ApiAuthenticationResult {
   rateLimitHeaders?: Record<string, string>;
 }
 
+/** The first of these keys that is valid. */
+async function verifyFirst(keys: string[]): Promise<ApiAuthContext | null> {
+  for (const key of keys) {
+    const result = await verifyApiKey(key);
+    if (result) {
+      return result;
+    }
+  }
+  return null;
+}
+
 /**
  * Extract and verify an API key from a request.
  * Looks for `X-API-Key` header or `Authorization: Bearer <key>`.
- * Returns null if missing or invalid.
+ * Returns null if missing or invalid. An agent key never counts here: it
+ * opens only `/api/v1/agent`.
  */
 export async function authenticateApiRequest(
   request: Request,
 ): Promise<ApiAuthContext | null> {
-  // Check X-API-Key header first
-  const apiKey = request.headers.get('x-api-key');
-  if (apiKey) {
-    const result = await verifyApiKey(apiKey);
-    if (result) {
-      return result;
-    }
-  }
+  return await verifyFirst(sentKeys(request).filter((key) => !isAgentKey(key)));
+}
 
-  // Fallback to Authorization: Bearer <key>
-  const authHeader = request.headers.get('authorization');
-  if (authHeader?.toLowerCase().startsWith('bearer ')) {
-    const token = authHeader.slice(7).trim();
-    const result = await verifyApiKey(token);
-    if (result) {
-      return result;
-    }
-  }
-
-  return null;
+/** As `authenticateApiRequest`, but only with an agent key. */
+export async function authenticateAgentRequest(
+  request: Request,
+): Promise<ApiAuthContext | null> {
+  return await verifyFirst(sentKeys(request).filter(isAgentKey));
 }
 
 export async function authenticateAndRateLimitApiRequest(
