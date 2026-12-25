@@ -10,10 +10,11 @@ import {
 import { PageHeader } from '@/components/page-header';
 import { GoLink } from '@/components/shortcuts/page-change';
 import { appNotes, hasHalfNote, readOriginal } from '@/lib/captures/notes';
-import { parseOrigen, reviewLabel } from '@/lib/captures/origen';
+import { isFromAgent, parseOrigen, reviewLabel } from '@/lib/captures/origen';
 import { listCaptures, type CaptureEntry } from '@/lib/captures/repo';
 import { shopName } from '@/lib/filing/comercio';
 import { foldName } from '@/lib/filing/pairs';
+import { shouldSplitTransaction } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,13 +23,10 @@ function toRow(entry: CaptureEntry): CaptureRow {
   const state = parseOrigen(entry.origen);
   const cantidad = Number(entry.cantidad);
   const comercio = shopName(entry);
-  // Nota holds the app's notes; older captures have them in Comercio.
-  const inNota = appNotes(entry.detalle1);
-  const noted = inNota.length > 0 ? entry.detalle1 : entry.detalle2;
-  // Without its euros the entry shows the original amount as the headline,
-  // so that note is not repeated below.
-  const original = cantidad > 0 ? null : readOriginal(noted);
-  const ctx = { sinEuros: cantidad === 0, mitad: hasHalfNote(noted) };
+  const { mitad, ...source } = isFromAgent(entry.origen)
+    ? agentParts(entry)
+    : captureParts(entry, cantidad);
+  const ctx = { sinEuros: cantidad === 0, mitad };
   return {
     id: entry.id,
     fecha: new Date(entry.fecha).toISOString(),
@@ -43,10 +41,45 @@ function toRow(entry: CaptureEntry): CaptureRow {
       state.kind === 'pending'
         ? state.reasons.map((reason) => reviewLabel(reason, ctx))
         : [],
+    ...source,
+  };
+}
+
+/** What a row shows that depends on where the entry came from. */
+type SourceParts = Pick<CaptureRow, 'desde' | 'original' | 'notas'> & {
+  /** Whether only the owner's half of a shared payment was stored. */
+  mitad: boolean;
+};
+
+/** An agent writes no notes of the app: its Nota is what the person said. */
+function agentParts(entry: CaptureEntry): SourceParts {
+  const nota = entry.detalle1?.trim();
+  return {
+    desde: 'Desde un agente',
+    original: null,
+    notas: nota ? [nota] : [],
+    mitad: shouldSplitTransaction(
+      entry.plataforma_pago,
+      entry.detalle1,
+      entry.accion,
+    ),
+  };
+}
+
+function captureParts(entry: CaptureEntry, cantidad: number): SourceParts {
+  // Nota holds the app's notes; older captures have them in Comercio.
+  const inNota = appNotes(entry.detalle1);
+  const noted = inNota.length > 0 ? entry.detalle1 : entry.detalle2;
+  // Without its euros the entry shows the original amount as the headline,
+  // so that note is not repeated below.
+  const original = cantidad > 0 ? null : readOriginal(noted);
+  return {
+    desde: 'Desde una captura',
     original,
     notas: appNotes(noted).filter(
       (note) => original === null || readOriginal(note) === null,
     ),
+    mitad: hasHalfNote(noted),
   };
 }
 
@@ -74,8 +107,8 @@ export default async function CapturesPage() {
         title="Capturas"
       />
       <p className="-mt-2 mb-5 text-[13px] text-subtle">
-        Movimientos guardados desde capturas de tu banco. Cada uno espera aquí
-        hasta que lo confirmes o lo edites.
+        Movimientos guardados desde capturas de tu banco o por un agente. Los de
+        «Por revisar» esperan hasta que los confirmes o los edites.
       </p>
       <CaptureList pending={pending.map(toRow)} recent={recent.map(toRow)} />
     </div>

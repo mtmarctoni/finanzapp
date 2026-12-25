@@ -43,6 +43,7 @@ const PENDING: CaptureRow = {
   reasons: ['Lectura poco segura'],
   original: null,
   notas: ['Importe original: 13,00 USD'],
+  desde: 'Desde una captura',
 };
 
 const RECENT: CaptureRow = {
@@ -109,12 +110,30 @@ describe('CaptureList', () => {
     expect(screen.queryByText(/€/)).toBeNull();
   });
 
+  it('shows where each row came from, also when it is finished', () => {
+    render(
+      <CaptureList
+        pending={[PENDING]}
+        recent={[{ ...RECENT, desde: 'Desde un agente' }]}
+      />,
+    );
+    expect(screen.getByText('Desde una captura')).toBeInTheDocument();
+    expect(screen.getByText('Desde un agente')).toBeInTheDocument();
+  });
+
+  it('says that nothing waits', () => {
+    render(<CaptureList pending={[]} recent={[RECENT]} />);
+    expect(
+      screen.getByText('Nada pendiente. Todo está revisado.'),
+    ).toBeInTheDocument();
+  });
+
   it('refuses to confirm a capture without euros and says why', () => {
     render(<CaptureList pending={[UNCONVERTED]} recent={[]} />);
     const confirm = screen.getByLabelText('Confirmar Starbucks');
     expect(confirm).toBeDisabled();
     expect(confirm).toHaveAccessibleDescription(
-      /Se guardó sin importe en euros. Añádelo con Editar: al guardarlo, la captura queda confirmada/,
+      /Se guardó sin importe en euros. Añádelo con Editar: al guardarlo, queda confirmado\./,
     );
     fireEvent.click(confirm);
     expect(confirmMock).not.toHaveBeenCalled();

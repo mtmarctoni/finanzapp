@@ -29,8 +29,13 @@ export interface CaptureRow {
   reasons: string[];
   /** The amount on screen, for a capture still without its euros. */
   original: string | null;
-  /** The app's own notes: another currency, a second amount, a half. */
+  /**
+   * On a capture, the app's own notes: another currency, a second amount, a
+   * half. On an entry from an agent, its Nota.
+   */
   notas: string[];
+  /** Where it came from: "Desde una captura" or "Desde un agente". */
+  desde: string;
 }
 
 /** Saved without its euro amount: it cannot be confirmed as it is. */
@@ -41,9 +46,9 @@ type Action = 'confirm' | 'delete';
 type Busy = Readonly<Partial<Record<string, Action>>>;
 
 /**
- * The review list for screenshot captures: entries waiting for review first,
- * each with one-tap confirm, edit and delete, then the most recent ones the
- * owner has confirmed.
+ * The review list for screenshot captures and entries from an agent: the ones
+ * waiting for review first, each with one-tap confirm, edit and delete, then
+ * the most recent ones that do not wait.
  */
 export function CaptureList({
   pending,
@@ -136,7 +141,7 @@ export function CaptureList({
         </div>
         {pending.length === 0 ? (
           <p className="rounded-[20px] border border-hairline bg-surface px-4 py-4 text-[15px] text-subtle">
-            Nada pendiente. Todas las capturas están revisadas.
+            Nada pendiente. Todo está revisado.
           </p>
         ) : (
           <ul className="overflow-hidden rounded-[20px] border border-hairline bg-surface">
@@ -234,31 +239,30 @@ function CaptureItem({
         </div>
       </div>
 
-      {(reasons.length > 0 || row.notas.length > 0) && (
-        <p className="mt-2 flex flex-wrap gap-x-2 gap-y-1 pl-[52px] text-[12px] leading-[18px] text-subtle">
-          {reasons.map((reason) => (
-            <span
-              key={reason}
-              className="rounded-full bg-primary/15 px-2 font-semibold text-primary"
-            >
-              {reason}
-            </span>
-          ))}
-          {row.notas.map((nota) => (
-            <span key={nota} className="text-foreground">
-              {nota}
-            </span>
-          ))}
-        </p>
-      )}
+      <p className="mt-2 flex flex-wrap gap-x-2 gap-y-1 pl-[52px] text-[12px] leading-[18px] text-subtle">
+        {reasons.map((reason) => (
+          <span
+            key={reason}
+            className="rounded-full bg-primary/15 px-2 font-semibold text-primary"
+          >
+            {reason}
+          </span>
+        ))}
+        {row.notas.map((nota) => (
+          <span key={nota} className="min-w-0 break-words text-foreground">
+            {nota}
+          </span>
+        ))}
+        <span className="ml-auto">{row.desde}</span>
+      </p>
 
       {pending && needsEuros(row) && (
         <p
           id={`needs-euros-${row.id}`}
           className="mt-2 pl-[52px] text-[12px] leading-[18px] text-subtle"
         >
-          Se guardó sin importe en euros. Añádelo con Editar: al guardarlo, la
-          captura queda confirmada.
+          Se guardó sin importe en euros. Añádelo con Editar: al guardarlo,
+          queda confirmado.
         </p>
       )}
 
