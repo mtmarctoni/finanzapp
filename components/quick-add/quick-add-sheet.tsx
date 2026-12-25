@@ -104,7 +104,7 @@ const FOCUS_RING =
 const PILL_FOCUS_RING =
   'has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-background';
 
-/** "12,5" -> 12.5; "" -> 0. */
+/** "12,5" and "12.5" -> 12.5; "" -> 0. Dots of thousands are not kept. */
 function parseAmount(raw: string) {
   const n = parseFloat(raw.replace(',', '.'));
   return Number.isFinite(n) ? n : 0;
@@ -113,7 +113,7 @@ function parseAmount(raw: string) {
 /** Group thousands while typing, keeping the user's partial decimals. */
 function displayAmount(raw: string) {
   if (!raw) return { int: '0', dec: '' };
-  const [i, d] = raw.split(',') as [string, string?];
+  const [i, d] = raw.split(/[.,]/) as [string, string?];
   const int = (i || '0').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
   return { int, dec: d === undefined ? '' : `,${d}` };
 }
@@ -322,15 +322,20 @@ export function QuickAddSheet({
     setError(null);
     setAmount((prev) => {
       if (key === 'back') return prev.slice(0, -1);
-      if (key === ',') {
-        if (prev.includes(',')) return prev;
-        return prev ? `${prev},` : '0,';
+      const [int, dec] = prev.split(/[.,]/) as [string, string?];
+      if (key === ',' || key === '.') {
+        if (dec === undefined) return `${int || '0'}${key}`;
+        return key === ',' ? prev.replace('.', ',') : prev;
       }
-      const [int, dec] = prev.split(',') as [string, string?];
-      if (dec !== undefined) return dec.length >= 2 ? prev : prev + key;
-      if (int === '0') return key;
-      if (int.length >= MAX_INT_DIGITS) return prev;
-      return prev + key;
+      if (dec === undefined) {
+        if (int === '0') return key;
+        return int.length >= MAX_INT_DIGITS ? prev : prev + key;
+      }
+      if (dec.length < 2) return prev + key;
+      // Three digits after a dot: it was the dot of the thousands.
+      const isThousands =
+        prev.includes('.') && int !== '0' && int.length + 3 <= MAX_INT_DIGITS;
+      return isThousands ? int + dec + key : prev;
     });
   }, []);
 
@@ -449,7 +454,7 @@ export function QuickAddSheet({
         if (pointed || reachedWithKeys()) return;
       }
       if (/^\d$/.test(e.key)) press(e.key);
-      else if (e.key === ',' || e.key === '.') press(',');
+      else if (e.key === ',' || e.key === '.') press(e.key);
       else if (e.key === 'Backspace') press('back');
       else if (e.key === 'Enter') {
         e.preventDefault();

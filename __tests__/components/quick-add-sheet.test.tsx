@@ -445,6 +445,75 @@ describe('A missing field', () => {
   });
 });
 
+describe('The amount', () => {
+  const type = (keys: string) => {
+    for (const key of keys) press(key);
+  };
+  const shown = () =>
+    screen
+      .getByLabelText(/^Importe/)
+      .getAttribute('aria-label')
+      ?.replace(/^Importe | euros$/g, '');
+
+  it.each([
+    ['12,5', '12,5', 12.5],
+    ['12.5', '12,5', 12.5],
+    ['1.234,56', '1.234,56', 1234.56],
+    ['1.234', '1.234', 1234],
+    ['12.500', '12.500', 12500],
+    ['1.234.567', '1.234.567', 1234567],
+    ['0.123', '0,12', 0.12],
+    ['1,234', '1,23', 1.23],
+  ])(
+    '%s is %s on screen and %d in the record',
+    async (keys, text, cantidad) => {
+      await renderSheet();
+      type(keys);
+      expect(shown()).toBe(text);
+
+      fireEvent.change(que(), { target: { value: 'Cena' } });
+      click(category('Comida'));
+      click(payment('Tarjeta'));
+      press('Enter', { metaKey: true });
+      await waitFor(() => expect(createMock).toHaveBeenCalledTimes(1));
+      expect(createMock).toHaveBeenCalledWith(
+        expect.objectContaining({ cantidad }),
+      );
+    },
+  );
+
+  it('follows at each key, and Backspace takes the last digit away', async () => {
+    await renderSheet();
+    const seen = Array.from('1.234.5', (key) => {
+      press(key);
+      return shown();
+    });
+    expect(seen).toEqual([
+      '1',
+      '1,',
+      '1,2',
+      '1,23',
+      '1.234',
+      '1.234,',
+      '1.234,5',
+    ]);
+
+    for (const left of ['1.234,', '1.234', '123', '12']) {
+      press('Backspace');
+      expect(shown()).toBe(left);
+    }
+  });
+
+  it('has at most seven digits before the comma', async () => {
+    await renderSheet();
+    type('12345678');
+    expect(shown()).toBe('1.234.567');
+    // There is no room for three more digits, so this dot is a comma.
+    type('.899');
+    expect(shown()).toBe('1.234.567,89');
+  });
+});
+
 describe('The date', () => {
   // Only `Date` is faked.
   beforeEach(() => {
