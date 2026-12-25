@@ -4,9 +4,10 @@ import {
   otherEuroNote,
 } from '@/lib/captures/notes';
 import type { ReviewReason } from '@/lib/captures/origen';
+import { LARGE_EUROS, MAX_AGE_DAYS, MAX_EUROS } from '@/lib/entries/limits';
 import { keptDescription } from '@/lib/filing/nota';
 import type { NormalizedFacts } from '@/lib/receipts/extract';
-import { daysBetween, madridWallTimeToIso } from '@/lib/receipts/madrid-date';
+import { daysBetween, storedInstant } from '@/lib/receipts/madrid-date';
 
 /**
  * The saving rules for a screenshot capture, as a pure function of what the
@@ -43,20 +44,9 @@ import { daysBetween, madridWallTimeToIso } from '@/lib/receipts/madrid-date';
 const CONFIDENT = 0.7;
 
 /**
- * A screenshot is taken right after paying. A date further back than this is
- * more likely a misread than a real old movement, so it is kept but flagged.
+ * The hard cap for another currency, as `MAX_EUROS` is for euros. It is in
+ * units of whatever currency was shown, so it allows yen and forints.
  */
-const MAX_AGE_DAYS = 60;
-
-/** Above this a screenshot payment is unusual enough to need a look. */
-const LARGE_EUROS = 1000;
-
-/**
- * Hard caps: an amount above these is a misread (a reference number, an
- * account balance), not a payment, and nothing is saved. The foreign cap is
- * in units of whatever currency was shown, so it allows yen and forints.
- */
-const MAX_EUROS = 50_000;
 const MAX_FOREIGN = 10_000_000;
 
 /**
@@ -186,17 +176,7 @@ export function decideCapture(
   }
 
   // A time only means something together with the date it was read with.
-  // It is also dropped when keeping it would put the stored instant on the
-  // previous UTC day (Madrid's first hour, or two in summer): the app buckets
-  // days by UTC date in analytics and the duplicate check, so such a capture
-  // is stored date-only, at UTC midnight of its Madrid day, which every view
-  // and the edit form read as that day.
-  const timed =
-    facts.hora !== null && dia === facts.fecha
-      ? madridWallTimeToIso(dia, facts.hora)
-      : null;
-  const fecha =
-    timed?.startsWith(dia) === true ? timed : `${dia}T00:00:00.000Z`;
+  const fecha = storedInstant(dia, dia === facts.fecha ? facts.hora : null);
 
   return {
     kind: 'save',
