@@ -54,8 +54,9 @@ test.describe('Analytics por Tipo', () => {
     await page.getByRole('button', { name: 'Ordenar por Importe' }).click();
     await sortRequest;
 
-    // The seeded data has more than one page of Vivienda movements.
-    await expect(page.getByText('Página 1 de 2')).toBeVisible();
+    // The seeded data has more than one page of Vivienda movements. How many
+    // depends on the records that the other tests have added.
+    await expect(page.getByText(/^Página 1 de ([2-9]|\d\d)$/)).toBeVisible();
     const nextPageRequest = page.waitForRequest(
       (request) =>
         request.url().includes('/api/entries') &&
@@ -63,7 +64,7 @@ test.describe('Analytics por Tipo', () => {
     );
     await page.getByRole('button', { name: 'Página siguiente' }).click();
     await nextPageRequest;
-    await expect(page.getByText('Página 2 de 2')).toBeVisible();
+    await expect(page.getByText(/^Página 2 de \d+$/)).toBeVisible();
 
     // A reload keeps the tipo-scoped state coming from the URL.
     await page.reload();
