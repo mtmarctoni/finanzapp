@@ -117,7 +117,7 @@ export default function FinanceTable({
   const { isBusy, whileBusy } = useBusyRecords();
   const goTo = useGoTo();
   const { toast } = useToast();
-  const { data: session } = useSession();
+  const signedOut = useSession().status === 'unauthenticated';
   const isDesktop = useIsDesktop();
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -190,7 +190,7 @@ export default function FinanceTable({
 
   const { pendingIds, schedule } = usePendingDelete({
     commit: async (ids) => {
-      if (!session?.user.id) {
+      if (signedOut) {
         throw new Error('User session not available');
       }
       await deleteEntries(ids);
@@ -330,7 +330,7 @@ export default function FinanceTable({
   };
 
   const handleDuplicate = (id: string) => {
-    if (!session?.user.id) {
+    if (signedOut) {
       toast({
         title: 'Debes iniciar sesión para duplicar entradas',
         variant: 'destructive',

@@ -205,7 +205,7 @@ export function ChatWidget() {
     return () => clearTimeout(timeout);
   }, [paidSessionActive]);
 
-  if (!mounted || sessionStatus !== 'authenticated') return null;
+  if (!mounted || sessionStatus === 'unauthenticated') return null;
 
   const handleSubmit = async (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();

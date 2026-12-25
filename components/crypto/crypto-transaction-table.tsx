@@ -161,7 +161,7 @@ export default function CryptoTransactionTable({
   const cryptoSymbol = searchParams?.cryptoSymbol ?? '';
   const from = searchParams?.from ?? '';
   const to = searchParams?.to ?? '';
-  const { data: session } = useSession();
+  const signedOut = useSession().status === 'unauthenticated';
   const currentPage = Number(searchParams?.page) || 1;
   const itemsPerPage = Number(searchParams?.itemsPerPage) || ITEMS_PER_PAGE;
   const rawSortBy = searchParams?.sortBy;
@@ -317,7 +317,7 @@ export default function CryptoTransactionTable({
   };
 
   const handleDuplicate = (id: string) => {
-    if (!session?.user.id) {
+    if (signedOut) {
       alert('Debes iniciar sesión para duplicar transacciones');
       return;
     }

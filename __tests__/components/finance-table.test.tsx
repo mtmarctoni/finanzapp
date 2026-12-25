@@ -45,11 +45,13 @@ jest.mock('@/components/quick-add/quick-add-context', () => ({
 }));
 
 // Mock next-auth
+const SIGNED_IN = {
+  data: { user: { id: 'test-user' } },
+  status: 'authenticated',
+};
+let mockSession: object = SIGNED_IN;
 jest.mock('next-auth/react', () => ({
-  useSession: jest.fn(() => ({
-    data: { user: { id: 'test-user' } },
-    status: 'authenticated',
-  })),
+  useSession: () => mockSession,
   SessionProvider: async ({ children }: { children: React.ReactNode }) =>
     await children,
 }));
@@ -101,6 +103,7 @@ describe('FinanceTable', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockSession = SIGNED_IN;
     (useToast as jest.Mock).mockReturnValue({ toast: mockToast });
     // Mock the getFinanceEntries function to return test data
     (getFinanceEntries as jest.Mock).mockResolvedValue(mockEntries);
@@ -503,6 +506,32 @@ describe('FinanceTable', () => {
         screen.getByRole('button', { name: 'Trabajo' }),
       ).toBeInTheDocument();
     });
+  });
+
+  it('copies and deletes while the app still asks who is signed in', async () => {
+    jest.useFakeTimers();
+    mockSession = { status: 'loading' };
+    (deleteEntries as jest.Mock).mockResolvedValue(undefined);
+    render(<FinanceTable />);
+
+    fireEvent.click(await screen.findByLabelText('Duplicar entrada 1'));
+    expect(duplicateEntry).toHaveBeenCalledWith('1');
+
+    fireEvent.click(screen.getByLabelText('Eliminar entrada 2'));
+    await passUndoWindow();
+    expect(deleteEntries).toHaveBeenCalledWith(['2']);
+  });
+
+  it('asks to sign in when nobody is signed in', async () => {
+    mockSession = { status: 'unauthenticated', data: null };
+    render(<FinanceTable />);
+    fireEvent.click(await screen.findByLabelText('Duplicar entrada 1'));
+    expect(duplicateEntry).not.toHaveBeenCalled();
+    expect(mockToast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Debes iniciar sesión para duplicar entradas',
+      }),
+    );
   });
 
   it('stays on the page asked for when a copy is stored late', async () => {

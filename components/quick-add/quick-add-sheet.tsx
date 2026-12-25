@@ -192,7 +192,7 @@ export function QuickAddSheet({
   onClose: () => void;
 }) {
   const router = useRouter();
-  const { data: session } = useSession();
+  const signedOut = useSession().status === 'unauthenticated';
 
   const [mode, setMode] = useState<Mode>('form');
   const [options, setOptions] = useState<Options | null>(null);
@@ -455,7 +455,7 @@ export function QuickAddSheet({
         pointAt(stop, withKeys);
         return;
       }
-      if (!session?.user.id) {
+      if (signedOut) {
         setError('Tu sesión ha caducado. Vuelve a iniciar sesión.');
         return;
       }
@@ -526,7 +526,7 @@ export function QuickAddSheet({
       quien,
       router,
       saving,
-      session,
+      signedOut,
       tipo,
       value,
       when,

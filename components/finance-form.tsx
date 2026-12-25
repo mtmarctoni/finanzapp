@@ -159,7 +159,7 @@ export function FinanceForm({
   returnTo = '/records',
 }: FinanceFormProps) {
   const router = useRouter();
-  const { data: session } = useSession();
+  const signedOut = useSession().status === 'unauthenticated';
   const [tipoOptions, setTipoOptions] = useState<string[]>([]);
   const [queOptions, setQueOptions] = useState<string[]>([]);
   const [plataformaOptions, setPlataformaOptions] = useState<string[]>([]);
@@ -406,7 +406,7 @@ export function FinanceForm({
 
     setSaveError(null);
 
-    if (!session?.user.id) {
+    if (signedOut) {
       setSaveError('Tu sesión ha caducado. Vuelve a iniciar sesión.');
       return;
     }

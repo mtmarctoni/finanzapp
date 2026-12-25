@@ -14,14 +14,12 @@ import {
 } from '@/lib/crypto-data';
 import type { CryptoTransaction } from '@/types/finance';
 
-jest.mock('next-auth/react', () => ({
-  useSession: jest.fn(() => ({
-    data: { user: { id: 'test-user' } },
-    status: 'authenticated',
-  })),
-  SessionProvider: async ({ children }: { children: React.ReactNode }) =>
-    await children,
-}));
+const SIGNED_IN = {
+  data: { user: { id: 'test-user' } },
+  status: 'authenticated',
+};
+let mockSession: object = SIGNED_IN;
+jest.mock('next-auth/react', () => ({ useSession: () => mockSession }));
 
 jest.mock('next/navigation', () => ({
   useRouter: jest.fn(() => ({
@@ -51,6 +49,13 @@ jest.mock('@/lib/crypto-data', () => ({
 
 describe('CryptoTransactionForm', () => {
   const update = jest.mocked(updateCryptoTransaction);
+  const deposit = {
+    id: 't1',
+    transactionDate: '2026-01-15T00:00:00.000Z',
+    transactionType: 'deposit',
+    cryptoSymbol: 'BTC',
+    amount: 2,
+  } as unknown as CryptoTransaction;
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -239,17 +244,39 @@ describe('CryptoTransactionForm', () => {
     });
   });
 
-  describe('the save button on its own page', () => {
-    const transaction = {
-      id: 't1',
-      transactionDate: '2026-01-15T00:00:00.000Z',
-      transactionType: 'deposit',
-      cryptoSymbol: 'BTC',
-      amount: 2,
-    } as unknown as CryptoTransaction;
+  describe('the sign-in', () => {
+    afterEach(() => {
+      mockSession = SIGNED_IN;
+    });
 
     async function save() {
-      render(<CryptoTransactionForm transaction={transaction} />);
+      const alert = jest.spyOn(window, 'alert').mockImplementation(() => {});
+      update.mockResolvedValue(deposit);
+      render(<CryptoTransactionForm transaction={deposit} />);
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Actualizar' }));
+      });
+      const said = alert.mock.lastCall?.[0];
+      alert.mockRestore();
+      return said;
+    }
+
+    it('may still be unknown: the server knows it', async () => {
+      mockSession = { status: 'loading' };
+      expect(await save()).toBeUndefined();
+      expect(update).toHaveBeenCalledTimes(1);
+    });
+
+    it('is asked for when nobody is signed in', async () => {
+      mockSession = { status: 'unauthenticated', data: null };
+      expect(await save()).toBe('Debes iniciar sesión');
+      expect(update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('the save button on its own page', () => {
+    async function save() {
+      render(<CryptoTransactionForm transaction={deposit} />);
       const button = screen.getByRole('button', { name: 'Actualizar' });
       expect(button.querySelector('kbd')).toBeInTheDocument();
       fireEvent.click(button);
@@ -260,7 +287,7 @@ describe('CryptoTransactionForm', () => {
     }
 
     it('stays off after a good save, until the next page is there', async () => {
-      update.mockResolvedValueOnce(transaction);
+      update.mockResolvedValueOnce(deposit);
       const button = await save();
 
       expect(button).toBeDisabled();
@@ -271,8 +298,8 @@ describe('CryptoTransactionForm', () => {
     });
 
     it('counts once when it is pressed again while the fields are checked', async () => {
-      update.mockResolvedValue(transaction);
-      render(<CryptoTransactionForm transaction={transaction} />);
+      update.mockResolvedValue(deposit);
+      render(<CryptoTransactionForm transaction={deposit} />);
       const button = screen.getByRole('button', { name: 'Actualizar' });
       fireEvent.click(button);
       fireEvent.click(button);

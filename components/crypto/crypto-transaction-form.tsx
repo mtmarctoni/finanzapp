@@ -124,7 +124,7 @@ export function CryptoTransactionForm({
 }: CryptoTransactionFormProps) {
   const now = useNow();
   const router = useRouter();
-  const { data: session } = useSession();
+  const signedOut = useSession().status === 'unauthenticated';
   const [cryptoSymbols, setCryptoSymbols] = useState<string[]>([]);
   const [wallets, setWallets] = useState<string[]>([]);
   const [transactionTypes, setTransactionTypes] = useState<
@@ -268,7 +268,7 @@ export function CryptoTransactionForm({
   }
 
   async function onSubmit({ total: _total, ...values }: CryptoFormValues) {
-    if (!session?.user.id) {
+    if (signedOut) {
       alert('Debes iniciar sesión');
       return;
     }

@@ -25,6 +25,13 @@ jest.mock('@/components/quick-add/quick-add-context', () => ({
 }));
 
 const useSessionMock = useSession as jest.Mock;
+const SIGNED_IN = {
+  status: 'authenticated',
+  data: { user: { id: 'u-1' } },
+};
+const SIGNED_OUT = { status: 'unauthenticated', data: null };
+/** The page is there, the answer to "who is signed in" is not. */
+const ASKING = { status: 'loading', data: undefined };
 const save = jest.fn();
 
 function press(el: Element, init: KeyboardEventInit) {
@@ -89,7 +96,7 @@ beforeEach(() => {
   mockOpenQuickAdd.mockReset();
   mockPush.mockReset();
   Element.prototype.scrollIntoView = jest.fn();
-  useSessionMock.mockReturnValue({ data: { user: { id: 'u-1' } } });
+  useSessionMock.mockReturnValue(SIGNED_IN);
 });
 
 afterEach(() => {
@@ -229,7 +236,7 @@ describe('Cmd+Enter', () => {
   });
 
   it('does nothing when nobody is signed in', () => {
-    useSessionMock.mockReturnValue({ data: null });
+    useSessionMock.mockReturnValue(SIGNED_OUT);
     renderPage(form);
     expect(press(note(), CMD_ENTER)).toBe(true);
     expect(save).not.toHaveBeenCalled();
@@ -421,11 +428,30 @@ describe('N', () => {
   });
 
   it('does nothing when nobody is signed in', () => {
-    useSessionMock.mockReturnValue({ data: null });
+    useSessionMock.mockReturnValue(SIGNED_OUT);
     renderPage(null);
     expect(press(document.body, { key: 'n' })).toBe(true);
     expect(mockOpenQuickAdd).not.toHaveBeenCalled();
   });
+
+  it('works while the app still asks who is signed in', () => {
+    useSessionMock.mockReturnValue(ASKING);
+    renderPage(null);
+    expect(press(document.body, { key: 'n' })).toBe(false);
+    expect(mockOpenQuickAdd).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([ASKING, SIGNED_IN])(
+    'does nothing on the sign-in page with %p',
+    (session) => {
+      window.history.replaceState(null, '', '/auth/signin');
+      useSessionMock.mockReturnValue(session);
+      renderPage(null);
+      expect(press(document.body, { key: 'n' })).toBe(true);
+      expect(mockOpenQuickAdd).not.toHaveBeenCalled();
+      window.history.replaceState(null, '', '/');
+    },
+  );
 });
 
 /** Presses a key without running the timers, so that G can wait. */
