@@ -1,3 +1,5 @@
+import { randomBytes } from 'node:crypto';
+
 import { test, expect } from '@playwright/test';
 
 import { signInAsTestUser } from './utils/auth';
@@ -88,5 +90,48 @@ test.describe('Create and Edit Finance Entries', () => {
     await page.getByRole('button', { name: 'Actualizar' }).click();
 
     await page.waitForURL('/records', { timeout: 15000 });
+  });
+});
+
+/** Only keys, so that WebKit on a Mac can run it too. */
+test.describe('The full form without the mouse', () => {
+  test.beforeEach(async ({ page }) => {
+    await signInAsTestUser(page);
+    await page.goto('/new');
+    // These keys are faster than a person. The options and the answer to "who
+    // is signed in" must be there before the first one.
+    await page.waitForLoadState('networkidle');
+    await expect(page.getByRole('textbox', { name: 'Cantidad' })).toBeFocused();
+  });
+
+  test('stores the amount as it is written in Spanish', async ({ page }) => {
+    const que = `Importe E2E ${randomBytes(4).toString('hex')}`;
+    const amount = page.getByRole('textbox', { name: 'Cantidad' });
+    await page.keyboard.type('10.500,75');
+    for (let i = 0; i < 8; i++) await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('Backspace');
+    await expect(amount).toHaveValue('0.500,75');
+    await page.keyboard.type('2');
+    await expect(amount).toHaveValue('20.500,75');
+
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('ArrowRight'); // Ingreso
+    for (const [field, text] of [
+      ['Qué', que],
+      ['Categoría', 'Tipo E2E'],
+      ['Plataforma de pago', 'Plataforma E2E'],
+    ]) {
+      await page.keyboard.press('Tab');
+      await page.keyboard.type(text);
+      await expect(page.getByRole('option', { name: text })).toBeVisible();
+      await page.keyboard.press('Enter');
+      await expect(page.getByRole('combobox', { name: field })).toBeFocused();
+    }
+    await page.keyboard.press('ControlOrMeta+Enter');
+
+    await page.waitForURL('/records');
+    await expect(page.getByRole('row').filter({ hasText: que })).toContainText(
+      '20.500,75',
+    );
   });
 });

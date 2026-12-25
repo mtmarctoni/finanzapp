@@ -278,6 +278,46 @@ describe('FinanceForm missing field', () => {
   });
 });
 
+describe('FinanceForm amount', () => {
+  const amount = () => screen.getByLabelText<HTMLInputElement>('Cantidad');
+
+  it('reads 1.234,56 the Spanish way', async () => {
+    await renderForm(<FinanceForm />);
+    fillNewEntry();
+    fireEvent.change(amount(), { target: { value: '1.234,56 €' } });
+    expect(amount()).toHaveValue('1.234,56');
+    expect((await create()).cantidad).toBe(1234.56);
+  });
+
+  it('says at the field that it cannot read the amount, and stores nothing', async () => {
+    await renderForm(<FinanceForm />);
+    fillNewEntry();
+    fireEvent.change(amount(), { target: { value: '1.34,56' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    expect(
+      await screen.findByText('Número no válido. Escríbelo así: 1.234,56'),
+    ).toBeInTheDocument();
+    expect(amount()).toHaveFocus();
+    expect(createMock).not.toHaveBeenCalled();
+
+    fireEvent.change(amount(), { target: { value: '1.345,6' } });
+    expect((await create()).cantidad).toBe(1345.6);
+  });
+
+  it('still asks for an amount when there is none', async () => {
+    await renderForm(<FinanceForm />);
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    expect(
+      await screen.findByText('La cantidad debe ser mayor a 0'),
+    ).toBeInTheDocument();
+  });
+
+  it('shows the amount of the AI with a comma', async () => {
+    await renderForm(<FinanceForm parsedData={{ cantidad: 1234.5 }} />);
+    expect(amount()).toHaveValue('1234,5');
+  });
+});
+
 describe('FinanceForm start', () => {
   const amount = () => screen.getByLabelText<HTMLInputElement>('Cantidad');
 

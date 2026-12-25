@@ -35,9 +35,15 @@ function open(mode: SafeboxFormMode) {
   act(() => openSafeboxForm(mode));
 }
 
+beforeEach(() => {
+  jest.mocked(createSafeboxMovement).mockClear();
+});
+
 afterEach(() => {
   Reflect.deleteProperty(window, 'matchMedia');
 });
+
+const UNREADABLE = 'Número no válido. Escríbelo así: 1.234,56';
 
 describe('the window for a movement', () => {
   it('starts in Cantidad', () => {
@@ -63,6 +69,33 @@ describe('the window for a movement', () => {
     await waitFor(() => expect(createSafeboxMovement).toHaveBeenCalled());
     await act(async () => {});
     expect(createSafeboxMovement).toHaveBeenCalledTimes(1);
+  });
+
+  it('stores 1.250,75 as it is written in Spanish', async () => {
+    open('deposit');
+    fireEvent.change(screen.getByLabelText('Cantidad'), {
+      target: { value: '1.250,75' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar ingreso' }));
+
+    await waitFor(() =>
+      expect(createSafeboxMovement).toHaveBeenCalledWith(
+        expect.objectContaining({ amount: 1250.75 }),
+      ),
+    );
+    await act(async () => {});
+  });
+
+  it('says at the field that it cannot read the amount', async () => {
+    open('withdrawal');
+    const amount = screen.getByLabelText('Cantidad');
+    fireEvent.change(amount, { target: { value: '1.2345' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar retirada' }));
+
+    expect(await screen.findByText(UNREADABLE)).toBeInTheDocument();
+    expect(amount).toHaveFocus();
+    expect(amount).toHaveValue('1.2345');
+    expect(createSafeboxMovement).not.toHaveBeenCalled();
   });
 });
 
@@ -108,5 +141,32 @@ describe('the cash count', () => {
       name: /^Guardar ajuste de .*€$/,
     });
     expect(save.querySelector('kbd')).toBeInTheDocument();
+  });
+
+  it('compares 1.250,75 as it is written in Spanish', async () => {
+    open('count');
+    fireEvent.change(await load(), { target: { value: '1.250,75' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Comparar' }));
+
+    expect(
+      screen.getByRole('button', { name: /^Guardar ajuste de 1\.150,75\s€$/ }),
+    ).toBeInTheDocument();
+  });
+
+  it('says at the field that it cannot read the counted cash', async () => {
+    open('count');
+    const counted = await load();
+    expect(screen.getByRole('button', { name: 'Comparar' })).toBeDisabled();
+    fireEvent.change(counted, { target: { value: '1.2345' } });
+    act(() => counted.blur());
+    fireEvent.click(screen.getByRole('button', { name: 'Comparar' }));
+
+    expect(counted).toHaveFocus();
+    expect(counted).toBeInvalid();
+    expect(counted).toHaveAccessibleDescription(UNREADABLE);
+    expect(screen.queryByText('Diferencia')).not.toBeInTheDocument();
+
+    fireEvent.change(counted, { target: { value: '1.234' } });
+    expect(screen.queryByText(UNREADABLE)).not.toBeInTheDocument();
   });
 });

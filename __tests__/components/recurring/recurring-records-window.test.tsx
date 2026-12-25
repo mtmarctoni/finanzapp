@@ -5,6 +5,7 @@ import type { RecurringRecord } from '@/types/finance';
 
 const mockToast = jest.fn();
 const mockAddRecord = jest.fn();
+const mockUpdateRecord = jest.fn();
 const mockRecords = [
   {
     id: 'r1',
@@ -23,6 +24,23 @@ const mockRecords = [
     cuenta_pagos: false,
     plan_total: null,
   },
+  {
+    id: 'r2',
+    name: 'Netflix',
+    accion: 'Gasto',
+    tipo: 'Ocio',
+    detalle1: '',
+    detalle2: '',
+    quien: 'Yo',
+    amount: '12.345', // Postgres answers with a text.
+    frequency: 'monthly',
+    active: true,
+    dia: 1,
+    plataforma_pago: 'Tarjeta',
+    tags: [],
+    cuenta_pagos: true,
+    plan_total: '1299.50',
+  },
 ] as unknown as RecurringRecord[];
 
 jest.mock('@/hooks/use-toast', () => ({
@@ -36,7 +54,7 @@ jest.mock('@/components/recurring/use-recurring-records', () => ({
     recurringRecords: mockRecords,
     loading: false,
     addRecord: mockAddRecord,
-    updateRecord: jest.fn(),
+    updateRecord: mockUpdateRecord,
     deleteRecord: jest.fn(),
     generateRecords: jest.fn(),
   }),
@@ -84,4 +102,73 @@ it('puts the focus on the detail window, which has no form', async () => {
   await openWith('Ver Gimnasio');
 
   expect(screen.getByRole('dialog')).toHaveFocus();
+});
+
+describe('the amounts of a stored record', () => {
+  const UNREADABLE = 'Número no válido. Escríbelo así: 1.234,56';
+  const amount = () => screen.getByLabelText('Importe');
+  const total = () => screen.getByLabelText('Total del plan');
+  const type = (field: HTMLElement, value: string) =>
+    fireEvent.change(field, { target: { value } });
+  const press = async (name: string) =>
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name }));
+    });
+
+  beforeEach(async () => {
+    await openWith('Ver Netflix');
+    await press('Editar');
+  });
+
+  it('keep their three decimals when nobody changes them', async () => {
+    expect(amount()).toHaveValue('12,345');
+    expect(total()).toHaveValue('1299,5');
+    await press('Guardar cambios');
+
+    expect(mockUpdateRecord).toHaveBeenCalledWith(
+      'r2',
+      expect.objectContaining({ amount: 12.345, plan_total: 1299.5 }),
+    );
+  });
+
+  it('are not saved when Importe cannot be read', async () => {
+    type(amount(), '1.34,56');
+    expect(screen.queryByText(UNREADABLE)).not.toBeInTheDocument();
+    await press('Guardar cambios');
+
+    expect(amount()).toHaveValue('1.34,56');
+    expect(amount()).toHaveFocus();
+    expect(amount()).toHaveAccessibleDescription(UNREADABLE);
+    expect(mockUpdateRecord).not.toHaveBeenCalled();
+    expect(mockToast).not.toHaveBeenCalled();
+
+    type(amount(), '1.345,6');
+    expect(screen.queryByText(UNREADABLE)).not.toBeInTheDocument();
+    await press('Guardar cambios');
+    expect(mockUpdateRecord).toHaveBeenCalledTimes(1);
+  });
+
+  it('are not saved when Total del plan cannot be read, while it shows', async () => {
+    type(total(), '1.2345');
+    await press('Guardar cambios');
+
+    expect(total()).toHaveFocus();
+    expect(total()).toHaveAccessibleDescription(UNREADABLE);
+    expect(mockUpdateRecord).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('switch', { name: /Contar pagos/ }));
+    await press('Guardar cambios');
+    expect(mockUpdateRecord).toHaveBeenCalledTimes(1);
+  });
+
+  it('are not saved when Importe is zero', async () => {
+    type(amount(), '0,00');
+    await press('Guardar cambios');
+
+    expect(mockToast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Datos incompletos' }),
+    );
+    expect(amount()).toHaveFocus();
+    expect(mockUpdateRecord).not.toHaveBeenCalled();
+  });
 });

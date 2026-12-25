@@ -136,6 +136,7 @@ module.exports = {
           // Pure entry helpers (tags, dato, payment labels, the address of the
           // edit page): no db or server import.
           '^lib/entries/tags\\.ts$',
+          '^lib/entries/amount\\.ts$',
           '^lib/entries/dato\\.ts$',
           '^lib/entries/payment-label\\.ts$',
           '^lib/entries/edit-link\\.ts$',

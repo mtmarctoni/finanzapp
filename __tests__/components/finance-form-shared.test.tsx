@@ -119,3 +119,34 @@ describe.each(Object.entries(CASES))(
     });
   },
 );
+
+describe('an amount with three decimals', () => {
+  // Postgres answers with a text.
+  const stored = (platform: string) =>
+    ({
+      ...capture(CASES['screen says a bank, memory says shared']),
+      plataforma_pago: platform,
+      cantidad: '12.345',
+    }) as unknown as Entry;
+
+  it.each([
+    ['the half of 24,69', 'Joyntlanda', '24,69'],
+    ['an amount that is not shared', 'BBVA', '12,345'],
+  ])('stays the same when nothing changes: %s', async (_name, on, shown) => {
+    render(<FinanceForm entry={stored(on)} />);
+    expect(amountInput().value).toBe(shown);
+    expect((await save()).cantidad).toBe(12.345);
+  });
+});
+
+it('shows the half of the amount as it is read', () => {
+  render(<FinanceForm entry={capture(Object.values(CASES)[0])} />);
+  const half = () => screen.queryByText(/se guardará tu mitad/)?.textContent;
+
+  fireEvent.change(amountInput(), { target: { value: '1.234,56' } });
+  expect(half()).toMatch(/mitad, 617,28\s€/);
+  fireEvent.change(amountInput(), { target: { value: '1.500' } });
+  expect(half()).toMatch(/mitad, 750,00\s€/);
+  fireEvent.change(amountInput(), { target: { value: '1.34,56' } });
+  expect(half()).toBeUndefined();
+});
