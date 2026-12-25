@@ -313,6 +313,52 @@ describe('"Otra"', () => {
 
     expect(nameField()).toHaveFocus();
   });
+
+  it.each([
+    ['categoría', category],
+    ['pago', payment],
+  ])('closes with Esc before the window does: %s', async (name, inRow) => {
+    await renderSheet();
+    fillAmountAndQue();
+    click(inRow('Otra'));
+    const field = () => screen.getByLabelText(`Añadir ${name}`);
+    fireEvent.change(field(), { target: { value: 'Rega' } });
+
+    press('Escape');
+    expect(onClose).not.toHaveBeenCalled();
+    expect(inRow('Otra')).toHaveFocus();
+    expect(shownAmount()).toBe('7');
+    expect(que()).toHaveValue('Cena');
+
+    pressWithEnter();
+    expect(field()).toHaveValue('');
+    reachWithTab(screen.getByRole('button', { name: 'Usar' }));
+    press('Escape');
+    expect(inRow('Otra')).toHaveFocus();
+    press('Escape');
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes with Esc from Qué too, and leaves the cursor there', async () => {
+    await renderSheet();
+    click(category('Otra'));
+    act(() => que().focus());
+    fireEvent.change(que(), { target: { value: 'Cena' } });
+
+    press('Escape');
+    expect(onClose).not.toHaveBeenCalled();
+    expect(category('Otra')).toBeInTheDocument();
+    expect(que()).toHaveFocus();
+  });
+
+  it('does not hold back Esc in "Escribir con IA"', async () => {
+    await renderSheet();
+    click(category('Otra'));
+    click(screen.getByRole('button', { name: 'Escribir con IA' }));
+
+    press('Escape');
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('The suggestions under Qué', () => {
@@ -900,7 +946,7 @@ describe('The window', () => {
     render(<Page />);
     await openFromPage();
     click(category('Otra'));
-    press('Escape');
+    click(screen.getByRole('button', { name: 'Cerrar' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
     const opener = await openFromPage();
@@ -916,7 +962,7 @@ describe('The window', () => {
     expect(amount()).toHaveFocus();
 
     click(category('Otra'));
-    press('Escape');
+    click(screen.getByRole('button', { name: 'Cerrar' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await openFromPage();
     expect(amount()).toHaveFocus();

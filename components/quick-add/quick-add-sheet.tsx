@@ -604,6 +604,17 @@ export function QuickAddSheet({
     setAdding(null);
   };
 
+  // The cursor goes back to "Otra", the last button of the row.
+  const closeNameField = () => {
+    const row = adding === 'tipo' ? tipoRef : plataformaRef;
+    flushSync(() => setAdding(null));
+    // Not when it is in another field.
+    if (document.activeElement instanceof HTMLInputElement) return;
+    pointedRef.current =
+      row.current?.querySelector<HTMLElement>('button:last-child') ?? null;
+    pointedRef.current?.focus();
+  };
+
   // The form on /new takes over from the AI and the receipt photo. It can be
   // the page behind the window, so the window closes in one step with the page.
   const review = (query: URLSearchParams) => {
@@ -633,9 +644,10 @@ export function QuickAddSheet({
           }}
           onCloseAutoFocus={returnFocus}
           onEscapeKeyDown={(e) => {
-            if (!listOpen) return;
+            if (listOpen) closeSuggestions();
+            else if (adding && mode === 'form') closeNameField();
+            else return;
             e.preventDefault();
-            closeSuggestions();
           }}
           onPointerDownCapture={() => {
             pointedRef.current = null;
