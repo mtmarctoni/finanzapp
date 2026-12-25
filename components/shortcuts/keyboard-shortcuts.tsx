@@ -10,7 +10,7 @@ import { GO_KEYS, GO_WAIT_MS } from '@/config';
 import { useGoTo } from './page-change';
 import { trackInputMode } from './reached-with-keys';
 import { moveRow, pressRowAction, rememberPlace } from './rows';
-import { focusSearch } from './search';
+import { focusSearch, sendSearch } from './search';
 import { openShortcuts } from './shortcut-events';
 import {
   findTarget,
@@ -181,7 +181,9 @@ export function KeyboardShortcuts(): null {
           openShortcuts();
           return true;
         case 'arrowdown':
-          return !event.shiftKey && moveRow(1, leavesSearch(event));
+          if (event.shiftKey) return false;
+          if (!leavesSearch(event)) return moveRow(1);
+          return sendSearch() || moveRow(1, true);
         case 'arrowup':
           return !event.shiftKey && moveRow(-1);
         case 'arrowleft':

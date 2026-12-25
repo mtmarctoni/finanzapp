@@ -23,6 +23,20 @@ export function focusSearch(): boolean {
 }
 
 /**
+ * Searches for text that is only typed so far: the rows on screen are still
+ * those of the search before. False when the rows match the text.
+ */
+export function sendSearch(): boolean {
+  const field = searchField();
+  // Without a form the list filters while one types.
+  if (!field?.form) return false;
+  const sent = new URLSearchParams(window.location.search).get('search') ?? '';
+  if (field.value === sent) return false;
+  field.form.requestSubmit();
+  return true;
+}
+
+/**
  * The search field comes with the page. Until then a field out of sight takes
  * what is typed. Else those letters would act as keys: the "a" of "alquiler"
  * opens the Asistente, and Enter sends it the rest.

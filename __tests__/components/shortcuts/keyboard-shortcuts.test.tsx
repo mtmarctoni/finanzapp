@@ -866,10 +866,13 @@ describe('rows', () => {
   });
 
   describe('from the search field', () => {
+    const onSearch = jest.fn((event: React.SyntheticEvent) =>
+      event.preventDefault(),
+    );
     const search = (
       props: React.InputHTMLAttributes<HTMLInputElement> = {},
     ) => (
-      <form role="search">
+      <form role="search" onSubmit={onSearch}>
         <input
           type="search"
           aria-label="Buscar"
@@ -881,6 +884,11 @@ describe('rows', () => {
     );
     const field = () => screen.getByLabelText<HTMLInputElement>('Buscar');
 
+    beforeEach(() => {
+      onSearch.mockClear();
+      window.history.pushState(null, '', '?search=cena');
+    });
+
     it('goes with ↓ to the first row, not to the remembered one', () => {
       renderPage(
         <>
@@ -890,6 +898,51 @@ describe('rows', () => {
       );
       tap('ArrowDown');
       tap('ArrowDown');
+      field().focus();
+      expect(tap('ArrowDown')).toBe(false);
+      expect(row('A')).toHaveFocus();
+    });
+
+    it('searches with ↓ for text that was only typed, and marks no row', () => {
+      window.history.pushState(null, '', '?search=luz');
+      renderPage(
+        <>
+          {search()}
+          <Rows names={['A']} />
+        </>,
+      );
+      field().focus();
+      expect(tap('ArrowDown')).toBe(false);
+      expect(onSearch).toHaveBeenCalledTimes(1);
+      expect(field()).toHaveFocus();
+    });
+
+    it('does not search again while the rows of that search load', () => {
+      window.history.pushState(null, '', '?search=luz');
+      renderPage(
+        <main aria-busy>
+          {search()}
+          <Rows names={['A']} />
+        </main>,
+      );
+      field().focus();
+      tap('ArrowDown');
+      expect(onSearch).not.toHaveBeenCalled();
+      expect(field()).toHaveFocus();
+    });
+
+    it('goes to the first row in a list that filters while one types', () => {
+      window.history.pushState(null, '', '?');
+      renderPage(
+        <>
+          <input
+            aria-label="Buscar"
+            data-shortcut="search"
+            defaultValue="cena"
+          />
+          <Rows names={['A']} />
+        </>,
+      );
       field().focus();
       expect(tap('ArrowDown')).toBe(false);
       expect(row('A')).toHaveFocus();

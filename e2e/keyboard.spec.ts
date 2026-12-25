@@ -106,6 +106,15 @@ test.describe('Keyboard', () => {
     await expect(
       rows.first().getByRole('button', { name, exact: true }),
     ).toBeFocused();
+
+    // Text without Enter: ↓ searches first, and marks a row of the new list.
+    await page.keyboard.press('b');
+    await page.keyboard.type('aleatorio');
+    await page.keyboard.press('ArrowDown');
+    await expect(rows.first()).toContainText('aleatorio');
+    await expect(page.locator('tbody tr:focus-within')).toHaveCount(0);
+    await page.keyboard.press('ArrowDown');
+    await expect(rows.first().locator(':focus')).toHaveCount(1);
   });
 
   test('leaves the old rows alone while the next page loads', async ({
