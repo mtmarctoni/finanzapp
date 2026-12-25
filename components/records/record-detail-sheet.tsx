@@ -17,6 +17,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { formatDato } from '@/lib/entries/dato';
+import { editHref } from '@/lib/entries/edit-link';
 import { paymentLabel, paymentRemaining } from '@/lib/entries/payment-label';
 import { cn, formatCurrency, shouldSplitTransaction } from '@/lib/utils';
 import type { Entry } from '@/types/finance';
@@ -221,7 +222,9 @@ export function RecordDetailSheet({
               data-shortcut="edit"
               label="Editar"
               aria-label={`Editar entrada ${e.id}`}
-              onClick={() => startLeaving(() => goTo(`/edit/${e.id}`))}
+              onClick={() =>
+                startLeaving(() => goTo(editHref(e.id, window.location.search)))
+              }
             >
               <Pencil />
             </SheetAction>

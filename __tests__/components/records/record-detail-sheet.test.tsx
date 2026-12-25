@@ -156,6 +156,15 @@ describe('RecordDetailSheet', () => {
     expect(takesKeys(copy)).toBe(false);
   });
 
+  it('takes the search along to the edit page, to come back to it', () => {
+    window.history.pushState(null, '', '/records?page=2');
+    renderSheet({});
+
+    fireEvent.click(screen.getByRole('button', { name: 'Editar entrada e1' }));
+    expect(mockGoTo).toHaveBeenLastCalledWith('/edit/e1?volver=%3Fpage%3D2');
+    window.history.pushState(null, '', '/');
+  });
+
   it('asks before a delete, with no button that a second delete key presses', () => {
     const sheet = renderSheet({});
     fireEvent.click(screen.getByRole('button', { name: 'Eliminar' }));
