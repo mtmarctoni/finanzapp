@@ -97,6 +97,20 @@ describe('the window for a movement', () => {
     expect(amount).toHaveValue('1.2345');
     expect(createSafeboxMovement).not.toHaveBeenCalled();
   });
+
+  it('stores nothing when the time was typed over the year', async () => {
+    open('deposit');
+    fireEvent.change(screen.getByLabelText('Cantidad'), {
+      target: { value: '20' },
+    });
+    const date = screen.getByLabelText('Fecha');
+    fireEvent.change(date, { target: { value: '0930-12-24' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar ingreso' }));
+
+    expect(await screen.findByText('El año no es válido')).toBeInTheDocument();
+    expect(date).toHaveFocus();
+    expect(createSafeboxMovement).not.toHaveBeenCalled();
+  });
 });
 
 describe('the cash count', () => {
