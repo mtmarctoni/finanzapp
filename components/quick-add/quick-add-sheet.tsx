@@ -172,6 +172,7 @@ export function QuickAddSheet({
 
   const dateRef = useRef<HTMLInputElement>(null);
   const queRef = useRef<HTMLInputElement>(null);
+  const notaRef = useRef<HTMLInputElement>(null);
   const tipoRef = useRef<HTMLDivElement>(null);
   const plataformaRef = useRef<HTMLDivElement>(null);
   const amountRef = useRef<HTMLDivElement>(null);
@@ -849,7 +850,10 @@ export function QuickAddSheet({
                   )}
                   <button
                     type="button"
-                    onClick={() => setShowNota((s) => !s)}
+                    onClick={() => {
+                      flushSync(() => setShowNota((s) => !s));
+                      notaRef.current?.focus();
+                    }}
                     aria-pressed={showNota}
                     tabIndex={0}
                     aria-label="Añadir nota"
@@ -901,6 +905,7 @@ export function QuickAddSheet({
                 )}
                 {showNota && (
                   <input
+                    ref={notaRef}
                     aria-label="Nota"
                     value={nota}
                     onChange={(e) => setNota(e.target.value)}

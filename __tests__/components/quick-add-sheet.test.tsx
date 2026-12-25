@@ -418,6 +418,26 @@ describe('The suggestions under Qué', () => {
   });
 });
 
+describe('The note', () => {
+  const noteButton = () => screen.getByRole('button', { name: 'Añadir nota' });
+
+  it('has the cursor as soon as it opens, and the button when it closes', async () => {
+    await renderSheet();
+    press('4');
+    reachWithTab(noteButton());
+    pressWithEnter();
+    expect(screen.getByLabelText('Nota')).toHaveFocus();
+    // True: it is typed into the note, not into the amount.
+    expect(press('2')).toBe(true);
+    expect(shownAmount()).toBe('4');
+
+    reachWithTab(noteButton());
+    pressWithEnter();
+    expect(screen.queryByLabelText('Nota')).toBeNull();
+    expect(noteButton()).toHaveFocus();
+  });
+});
+
 describe('A missing field', () => {
   const missingButton = () => screen.getByRole('button', { name: /^Falta/ });
 
