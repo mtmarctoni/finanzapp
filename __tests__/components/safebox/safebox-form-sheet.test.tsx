@@ -170,3 +170,44 @@ describe('the cash count', () => {
     expect(screen.queryByText(UNREADABLE)).not.toBeInTheDocument();
   });
 });
+
+describe('a save that fails', () => {
+  const scrollIntoView = jest.fn();
+
+  beforeEach(() => {
+    scrollIntoView.mockClear();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    jest.mocked(createSafeboxMovement).mockRejectedValueOnce(new Error());
+    jest
+      .mocked(getSafeboxSummary)
+      .mockResolvedValue({ balance: 100 } as SafeboxSummary);
+  });
+
+  it.each([
+    ['deposit', 'Cantidad', /^Guardar ingreso$/, 'Nota (opcional)'],
+    ['count', 'Efectivo contado', /^Guardar ajuste/, 'Motivo del ajuste'],
+  ] as const)(
+    'brings its message into view once (%s)',
+    async (mode, amountLabel, saveName, noteLabel) => {
+      open(mode);
+      const amount = await screen.findByLabelText(amountLabel);
+      fireEvent.change(amount, { target: { value: '90' } });
+      if (mode === 'count') fireEvent.click(screen.getByText('Comparar'));
+      fireEvent.click(screen.getByRole('button', { name: saveName }));
+
+      const message = await screen.findByRole('alert');
+      await waitFor(() =>
+        expect(scrollIntoView.mock.contexts).toEqual([message]),
+      );
+      expect(amount).toHaveFocus();
+
+      await act(async () =>
+        fireEvent.change(screen.getByLabelText(noteLabel), {
+          target: { value: 'Del cajero' },
+        }),
+      );
+      expect(message).toBeInTheDocument();
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    },
+  );
+});
