@@ -321,19 +321,28 @@ export function QuickAddSheet({
   const active = listOpen && highlight < queSuggestions.length ? highlight : -1;
 
   const value = parseAmount(amount);
+  // A name in the field of "Otra" counts, also without "Usar": the choice that
+  // it replaces is not on screen.
+  const typedName = draft.trim();
+  const typedTipo = adding === 'tipo' ? typedName : '';
+  const typedPlataforma = adding === 'plataforma_pago' ? typedName : '';
   const missing: Field | null =
     value <= 0
       ? 'cantidad'
       : !que.trim()
         ? 'que'
-        : !tipo
+        : !typedTipo && !tipo
           ? 'tipo'
-          : !plataforma
+          : !typedPlataforma && !plataforma
             ? 'plataforma_pago'
             : dateMissing
               ? 'fecha'
               : null;
-  const split = shouldSplitTransaction(plataforma, nota, accion);
+  const split = shouldSplitTransaction(
+    typedPlataforma || plataforma,
+    nota,
+    accion,
+  );
 
   const applyQue = useCallback(
     (next: string) => {
@@ -465,9 +474,13 @@ export function QuickAddSheet({
       const isOnScreen = () => recordRef.current === record;
       const name = `${que.trim()} · ${formatCurrency(value)}`;
       const fecha = (when ?? new Date()).toISOString();
-      const choices = options
+      const chosen = options
         ? { tipo, plataforma_pago: plataforma }
         : choose(await listsRef.current);
+      const choices = {
+        tipo: typedTipo || chosen.tipo,
+        plataforma_pago: typedPlataforma || chosen.plataforma_pago,
+      };
       if (!choices.tipo || !choices.plataforma_pago) {
         if (isOnScreen()) {
           flushSync(() => setSaving(false));
@@ -528,6 +541,8 @@ export function QuickAddSheet({
       saving,
       signedOut,
       tipo,
+      typedPlataforma,
+      typedTipo,
       value,
       when,
     ],
@@ -602,6 +617,11 @@ export function QuickAddSheet({
     if (v && adding) pick(adding, v);
     setDraft('');
     setAdding(null);
+  };
+
+  const openNameField = (field: 'tipo' | 'plataforma_pago') => {
+    commitDraft(); // The one of the other row can be open.
+    setAdding(field);
   };
 
   // The cursor goes back to "Otra", the last button of the row.
@@ -1026,10 +1046,7 @@ export function QuickAddSheet({
                   draft={draft}
                   onDraft={setDraft}
                   onCommit={commitDraft}
-                  onAdd={() => {
-                    setDraft('');
-                    setAdding('tipo');
-                  }}
+                  onAdd={() => openNameField('tipo')}
                   options={tipos}
                   value={tipo}
                   onPick={(t) => pick('tipo', t)}
@@ -1046,10 +1063,7 @@ export function QuickAddSheet({
                   draft={draft}
                   onDraft={setDraft}
                   onCommit={commitDraft}
-                  onAdd={() => {
-                    setDraft('');
-                    setAdding('plataforma_pago');
-                  }}
+                  onAdd={() => openNameField('plataforma_pago')}
                   options={plataformas}
                   value={plataforma}
                   onPick={(p) => pick('plataforma_pago', p)}
