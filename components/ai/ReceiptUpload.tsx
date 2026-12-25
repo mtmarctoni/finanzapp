@@ -136,6 +136,7 @@ export function ReceiptUpload({
         <input
           id="receipt-image"
           type="file"
+          tabIndex={0}
           aria-label="Sube una foto de un recibo"
           accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
           capture="environment"
