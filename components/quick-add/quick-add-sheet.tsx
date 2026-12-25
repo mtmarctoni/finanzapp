@@ -1,7 +1,7 @@
 'use client';
 
 import * as DialogPrimitive from '@radix-ui/react-dialog';
-import { format, isToday, isYesterday } from 'date-fns';
+import { format, isThisYear, isToday, isYesterday } from 'date-fns';
 import { es } from 'date-fns/locale';
 import {
   ArrowDownLeft,
@@ -40,7 +40,6 @@ import { reachedWithKeys } from '@/components/shortcuts/reached-with-keys';
 import { SaveHint } from '@/components/shortcuts/save-hint';
 import { rememberOpener, returnFocus } from '@/components/ui/dialog';
 import { notifyEntriesChanged } from '@/hooks/use-entries-changed';
-import { useNow } from '@/hooks/use-now';
 import { toast } from '@/hooks/use-toast';
 import { createEntry } from '@/lib/actions';
 import { cn, formatCurrency, shouldSplitTransaction } from '@/lib/utils';
@@ -55,7 +54,7 @@ import {
 
 type Accion = 'Gasto' | 'Ingreso' | 'Inversión';
 type Mode = 'form' | 'ai' | 'receipt';
-type Field = 'cantidad' | 'que' | 'tipo' | 'plataforma_pago';
+type Field = 'cantidad' | 'que' | 'tipo' | 'plataforma_pago' | 'fecha';
 
 type Hints = {
   tipoAccion: Record<string, string>;
@@ -81,6 +80,7 @@ const FIELD_LABEL: Record<Field, string> = {
   que: 'qué',
   tipo: 'categoría',
   plataforma_pago: 'pago',
+  fecha: 'fecha',
 };
 
 const SAVE_VERB: Record<Accion, string> = {
@@ -123,7 +123,8 @@ function whenLabel(when: Date | null) {
   const time = format(when, 'HH:mm');
   if (isToday(when)) return `Hoy, ${time}`;
   if (isYesterday(when)) return `Ayer, ${time}`;
-  return `${format(when, 'd MMM', { locale: es })}, ${time}`;
+  const day = isThisYear(when) ? 'd MMM' : 'd MMM yyyy';
+  return `${format(when, day, { locale: es })}, ${time}`;
 }
 
 /** For a suggestion or a chip that the keys reach: its row scrolls sideways. */
@@ -142,7 +143,6 @@ export function QuickAddSheet({
   open: boolean;
   onClose: () => void;
 }) {
-  const now = useNow();
   const router = useRouter();
   const { data: session } = useSession();
 
@@ -156,7 +156,10 @@ export function QuickAddSheet({
   const [tipo, setTipo] = useState('');
   const [plataforma, setPlataforma] = useState('');
   const [quien, setQuien] = useState('Yo');
+  const [now, setNow] = useState(() => new Date());
+  /** The last complete date in the field; null is now. */
   const [when, setWhen] = useState<Date | null>(null);
+  const [dateMissing, setDateMissing] = useState(false);
   const [nota, setNota] = useState('');
   const [showNota, setShowNota] = useState(false);
   const [adding, setAdding] = useState<'tipo' | 'plataforma_pago' | null>(null);
@@ -167,6 +170,7 @@ export function QuickAddSheet({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const dateRef = useRef<HTMLInputElement>(null);
   const queRef = useRef<HTMLInputElement>(null);
   const tipoRef = useRef<HTMLDivElement>(null);
   const plataformaRef = useRef<HTMLDivElement>(null);
@@ -188,7 +192,9 @@ export function QuickAddSheet({
     setTipo(mem.recentTipos[0] ?? '');
     setPlataforma(mem.plataforma_pago ?? '');
     setQuien(mem.quien ?? 'Yo');
+    setNow(new Date());
     setWhen(null);
+    setDateMissing(false);
     setNota('');
     setShowNota(false);
     setAdding(null);
@@ -274,7 +280,9 @@ export function QuickAddSheet({
           ? 'tipo'
           : !plataforma
             ? 'plataforma_pago'
-            : null;
+            : dateMissing
+              ? 'fecha'
+              : null;
   const split = shouldSplitTransaction(plataforma, nota, accion);
 
   const applyQue = useCallback(
@@ -290,6 +298,15 @@ export function QuickAddSheet({
     },
     [memory, options],
   );
+
+  // While a date is half typed, the label keeps the last complete one.
+  const readDate = (field: HTMLInputElement) => {
+    const emptied = !field.value && !field.validity.badInput;
+    if (emptied) field.value = toLocalInput(now);
+    if (!field.validity.valid) return;
+    setWhen(emptied ? null : new Date(field.value));
+    setDateMissing(false);
+  };
 
   const chooseAccion = useCallback(
     (next: Accion) => {
@@ -325,9 +342,15 @@ export function QuickAddSheet({
         ? amountRef.current
         : field === 'que'
           ? queRef.current
-          : stopOf(field === 'tipo' ? tipoRef.current : plataformaRef.current);
+          : field === 'fecha'
+            ? dateRef.current
+            : stopOf(
+                field === 'tipo' ? tipoRef.current : plataformaRef.current,
+              );
     pointedRef.current = withKeys ? el : null;
-    el?.focus({ preventScroll: field !== 'que' });
+    // A date field that gets the focus again closes the part being typed.
+    if (el !== document.activeElement)
+      el?.focus({ preventScroll: field !== 'que' });
     el?.scrollIntoView({
       block: 'nearest',
       inline: 'nearest',
@@ -338,8 +361,11 @@ export function QuickAddSheet({
   const save = useCallback(
     async (withKeys: boolean) => {
       if (saving) return;
-      if (missing) {
-        pointAt(missing, withKeys);
+      const halfDate = dateRef.current?.validity.valid === false;
+      const stop = missing ?? (halfDate ? 'fecha' : null);
+      if (stop) {
+        setDateMissing(halfDate);
+        pointAt(stop, withKeys);
         return;
       }
       if (!session?.user.id) {
@@ -467,6 +493,9 @@ export function QuickAddSheet({
   };
 
   const shown = displayAmount(amount);
+  const dateLabel = dateMissing ? 'Fecha incompleta' : whenLabel(when);
+  // Longer than "24 feb, 14:07": it needs the room of the icons beside it.
+  const longDate = dateLabel.length > 13;
   const quienes = options?.quien ?? ['Yo'];
 
   return (
@@ -517,7 +546,10 @@ export function QuickAddSheet({
             ) : (
               <button
                 type="button"
-                onClick={() => setMode('form')}
+                onClick={() => {
+                  setMode('form');
+                  setDateMissing(false);
+                }}
                 aria-label="Volver"
                 className={cn(
                   'grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface-3 text-subtle transition active:scale-95',
@@ -548,16 +580,36 @@ export function QuickAddSheet({
                       PILL_FOCUS_RING,
                     )}
                   >
-                    <CalendarClock className="h-4 w-4 shrink-0 text-subtle" />
-                    <span className="truncate">{whenLabel(when)}</span>
-                    <ChevronDown className="h-3.5 w-3.5 shrink-0 text-faint" />
+                    <CalendarClock
+                      className={cn(
+                        'h-4 w-4 shrink-0 text-subtle',
+                        longDate && 'hidden sm:block',
+                      )}
+                    />
+                    <span
+                      className={cn('truncate', dateMissing && 'text-negative')}
+                    >
+                      {dateLabel}
+                    </span>
+                    {!longDate && (
+                      <ChevronDown className="h-3.5 w-3.5 shrink-0 text-faint" />
+                    )}
                     <input
+                      // No `value`: when React writes to a date that is half
+                      // typed, Firefox empties all of it.
+                      key={now.getTime()}
+                      defaultValue={toLocalInput(when ?? now)}
+                      ref={dateRef}
                       type="datetime-local"
+                      // Four digits make a year: the next key goes to the time.
+                      min="1000-01-01T00:00"
+                      max="9999-12-31T23:59"
                       aria-label="Fecha y hora"
-                      value={toLocalInput(when ?? now)}
-                      onChange={(e) => {
-                        const d = new Date(e.target.value);
-                        setWhen(Number.isNaN(d.getTime()) ? null : d);
+                      onChange={(e) => readDate(e.target)}
+                      onKeyUp={(e) => {
+                        // The browser reports no change when the last part of
+                        // a date is emptied.
+                        if (!e.currentTarget.value) readDate(e.currentTarget);
                       }}
                       className="absolute inset-0 cursor-pointer opacity-0"
                     />
@@ -570,7 +622,9 @@ export function QuickAddSheet({
                   >
                     <UserRound className="h-4 w-4 shrink-0 text-subtle" />
                     <span className="truncate">{quien}</span>
-                    <ChevronDown className="h-3.5 w-3.5 shrink-0 text-faint" />
+                    {!longDate && (
+                      <ChevronDown className="h-3.5 w-3.5 shrink-0 text-faint" />
+                    )}
                     <select
                       aria-label="Quién"
                       value={quien}

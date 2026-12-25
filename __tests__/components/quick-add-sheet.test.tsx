@@ -445,6 +445,155 @@ describe('A missing field', () => {
   });
 });
 
+describe('The date', () => {
+  // Only `Date` is faked.
+  beforeEach(() => {
+    jest.useFakeTimers({
+      now: new Date('2026-12-25T14:07'),
+      doNotFake: [
+        'nextTick',
+        'setImmediate',
+        'setTimeout',
+        'setInterval',
+        'clearTimeout',
+        'clearInterval',
+        'queueMicrotask',
+      ],
+    });
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  const field = () => screen.getByLabelText<HTMLInputElement>('Fecha y hora');
+  const pill = () => field().closest('label');
+  const typeDate = (value: string) => {
+    Reflect.deleteProperty(field(), 'validity');
+    fireEvent.change(field(), { target: { value } });
+  };
+  /** jsdom does not know that a date can be half typed. */
+  const typeHalfADate = () => {
+    Object.defineProperty(field(), 'validity', {
+      configurable: true,
+      value: { badInput: true, valid: false },
+    });
+    fireEvent.change(field(), { target: { value: '' } });
+  };
+  const fillAll = () => {
+    fillAmountAndQue();
+    click(category('Comida'));
+    click(payment('Tarjeta'));
+  };
+  const savedDate = async () => {
+    press('Enter', { metaKey: true });
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    return createMock.mock.calls[0][0].fecha;
+  };
+
+  it('keeps the day while the month is half typed', async () => {
+    await renderSheet();
+    fillAll();
+    typeDate('2026-12-24T14:07');
+    expect(pill()).toHaveTextContent('Ayer, 14:07');
+
+    typeHalfADate();
+    // A new value from React would put back what the person has typed.
+    expect(field()).toHaveValue('');
+    expect(pill()).toHaveTextContent('Ayer, 14:07');
+
+    typeDate('2026-02-24T14:07');
+    expect(pill()).toHaveTextContent('24 feb, 14:07');
+    expect(await savedDate()).toBe(new Date('2026-02-24T14:07').toISOString());
+  });
+
+  it('stops the save while it is half typed, and says so', async () => {
+    await renderSheet();
+    fillAll();
+    typeHalfADate();
+    act(() => que().focus());
+
+    press('Enter');
+    expect(createMock).not.toHaveBeenCalled();
+    expect(field()).toHaveFocus();
+    expect(pill()).toHaveTextContent('Fecha incompleta');
+    expect(screen.getByRole('button', { name: 'Falta: fecha' })).toBeVisible();
+
+    typeDate('2026-02-24T14:07');
+    expect(pill()).toHaveTextContent('24 feb, 14:07');
+    expect(await savedDate()).toBe(new Date('2026-02-24T14:07').toISOString());
+  });
+
+  it('is not complete with a year of three digits', async () => {
+    await renderSheet();
+    fillAll();
+    for (const year of ['0002', '0020', '0202']) {
+      typeDate(`${year}-12-25T14:07`);
+      expect(field()).toHaveValue(`${year}-12-25T14:07`);
+      expect(pill()).toHaveTextContent('Ahora');
+    }
+    press('Enter', { metaKey: true });
+    await waitFor(() => expect(pill()).toHaveTextContent('Fecha incompleta'));
+    expect(createMock).not.toHaveBeenCalled();
+  });
+
+  it('is now again when a person empties the field', async () => {
+    await renderSheet();
+    fillAll();
+    typeDate('2026-02-24T14:07');
+    typeDate('');
+    expect(pill()).toHaveTextContent('Ahora');
+    expect(field()).toHaveValue('2026-12-25T14:07');
+    expect(await savedDate()).toBe(new Date('2026-12-25T14:07').toISOString());
+  });
+
+  it('is now again when the last part is emptied with the keyboard', async () => {
+    await renderSheet();
+    fillAll();
+    typeDate('2026-02-24T14:07');
+    typeHalfADate();
+    // The value was empty before, so the browser reports no change.
+    Reflect.deleteProperty(field(), 'validity');
+    fireEvent.keyUp(field(), { key: 'Backspace' });
+    expect(pill()).toHaveTextContent('Ahora');
+  });
+
+  it('shows the year when it is not this year', async () => {
+    await renderSheet();
+    typeDate('2025-02-24T14:07');
+    expect(pill()).toHaveTextContent('24 feb 2025, 14:07');
+  });
+
+  it('is still there after a look at "Escribir con IA"', async () => {
+    const thereAndBack = () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Escribir con IA' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Volver' }));
+    };
+    await renderSheet();
+    fillAll();
+    typeDate('2026-02-24T14:07');
+    thereAndBack();
+    expect(field()).toHaveValue('2026-02-24T14:07');
+    expect(pill()).toHaveTextContent('24 feb, 14:07');
+
+    typeHalfADate();
+    press('Enter', { metaKey: true });
+    await waitFor(() => expect(pill()).toHaveTextContent('Fecha incompleta'));
+    thereAndBack();
+    expect(pill()).toHaveTextContent('24 feb, 14:07');
+    expect(await savedDate()).toBe(new Date('2026-02-24T14:07').toISOString());
+  });
+
+  it('starts at the time when the window opens, not when the page did', async () => {
+    const { rerender } = render(
+      <QuickAddSheet open={false} onClose={onClose} />,
+    );
+    jest.setSystemTime(new Date('2027-01-02T09:30'));
+    rerender(<QuickAddSheet open onClose={onClose} />);
+    await screen.findByRole('button', { name: 'Comida' });
+    expect(field()).toHaveValue('2027-01-02T09:30');
+  });
+});
+
 describe('The window', () => {
   function Page() {
     const [open, setOpen] = useState(false);
