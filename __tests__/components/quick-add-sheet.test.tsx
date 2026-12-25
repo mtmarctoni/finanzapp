@@ -11,6 +11,7 @@ import { useState } from 'react';
 import { QuickAddSheet } from '@/components/quick-add/quick-add-sheet';
 import { KeyboardShortcuts } from '@/components/shortcuts/keyboard-shortcuts';
 import { useEntriesChanged } from '@/hooks/use-entries-changed';
+import { toast } from '@/hooks/use-toast';
 import { createEntry } from '@/lib/actions';
 
 const mockRouter = { push: jest.fn(), refresh: jest.fn() };
@@ -26,6 +27,7 @@ jest.mock('@/components/quick-add/quick-add-context', () => ({
 }));
 
 const createMock = createEntry as jest.MockedFunction<typeof createEntry>;
+const toastMock = toast as jest.MockedFunction<typeof toast>;
 const onClose = jest.fn();
 const scrollIntoView = jest.fn();
 
@@ -39,6 +41,12 @@ const OPTIONS = {
 
 const sheet = () => screen.getByRole('dialog', { name: 'Nuevo registro' });
 const que = () => screen.getByLabelText('Qué');
+const amount = () => screen.getByLabelText(/^Importe/);
+/** The big number: "Importe 1.234,56 euros" -> "1.234,56". */
+const shownAmount = () =>
+  amount()
+    .getAttribute('aria-label')
+    ?.replace(/^Importe | euros$/g, '');
 const row = (name: string) => screen.getByRole('group', { name });
 const buttons = (name: string) => within(row(name)).getAllByRole('button');
 const category = (name: string) =>
@@ -86,6 +94,33 @@ function pressWithEnter() {
 function fillAmountAndQue() {
   fireEvent.keyDown(sheet(), { key: '7' });
   fireEvent.change(que(), { target: { value: 'Cena' } });
+}
+
+function fillAll() {
+  fillAmountAndQue();
+  click(category('Comida'));
+  click(payment('Tarjeta'));
+}
+
+/** A page with a button that opens the window. */
+function Page() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        Abrir
+      </button>
+      <QuickAddSheet open={open} onClose={() => setOpen(false)} />
+    </>
+  );
+}
+
+async function openFromPage() {
+  const opener = screen.getByRole('button', { name: 'Abrir' });
+  act(() => opener.focus());
+  fireEvent.click(opener);
+  await screen.findByRole('button', { name: 'Comida' });
+  return opener;
 }
 
 beforeEach(() => {
@@ -389,7 +424,7 @@ describe('A missing field', () => {
   it('gets the cursor, and what gets it is scrolled into view', async () => {
     await renderSheet();
     click(missingButton());
-    expect(screen.getByLabelText(/^Importe/)).toHaveFocus();
+    expect(amount()).toHaveFocus();
 
     press('7');
     click(missingButton());
@@ -449,11 +484,6 @@ describe('The amount', () => {
   const type = (keys: string) => {
     for (const key of keys) press(key);
   };
-  const shown = () =>
-    screen
-      .getByLabelText(/^Importe/)
-      .getAttribute('aria-label')
-      ?.replace(/^Importe | euros$/g, '');
 
   it.each([
     ['12,5', '12,5', 12.5],
@@ -469,7 +499,7 @@ describe('The amount', () => {
     async (keys, text, cantidad) => {
       await renderSheet();
       type(keys);
-      expect(shown()).toBe(text);
+      expect(shownAmount()).toBe(text);
 
       fireEvent.change(que(), { target: { value: 'Cena' } });
       click(category('Comida'));
@@ -486,7 +516,7 @@ describe('The amount', () => {
     await renderSheet();
     const seen = Array.from('1.234.5', (key) => {
       press(key);
-      return shown();
+      return shownAmount();
     });
     expect(seen).toEqual([
       '1',
@@ -500,17 +530,17 @@ describe('The amount', () => {
 
     for (const left of ['1.234,', '1.234', '123', '12']) {
       press('Backspace');
-      expect(shown()).toBe(left);
+      expect(shownAmount()).toBe(left);
     }
   });
 
   it('has at most seven digits before the comma', async () => {
     await renderSheet();
     type('12345678');
-    expect(shown()).toBe('1.234.567');
+    expect(shownAmount()).toBe('1.234.567');
     // There is no room for three more digits, so this dot is a comma.
     type('.899');
-    expect(shown()).toBe('1.234.567,89');
+    expect(shownAmount()).toBe('1.234.567,89');
   });
 });
 
@@ -547,11 +577,6 @@ describe('The date', () => {
       value: { badInput: true, valid: false },
     });
     fireEvent.change(field(), { target: { value: '' } });
-  };
-  const fillAll = () => {
-    fillAmountAndQue();
-    click(category('Comida'));
-    click(payment('Tarjeta'));
   };
   const savedDate = async () => {
     press('Enter', { metaKey: true });
@@ -664,25 +689,6 @@ describe('The date', () => {
 });
 
 describe('The window', () => {
-  function Page() {
-    const [open, setOpen] = useState(false);
-    return (
-      <>
-        <button type="button" onClick={() => setOpen(true)}>
-          Abrir
-        </button>
-        <QuickAddSheet open={open} onClose={() => setOpen(false)} />
-      </>
-    );
-  }
-  const openFromPage = async () => {
-    const opener = screen.getByRole('button', { name: 'Abrir' });
-    act(() => opener.focus());
-    fireEvent.click(opener);
-    await screen.findByRole('button', { name: 'Comida' });
-    return opener;
-  };
-
   it('gives the focus back to the button that opened it', async () => {
     render(<Page />);
     const opener = await openFromPage();
@@ -710,7 +716,6 @@ describe('The window', () => {
   it('starts on the amount, also when "Otra" was open the last time', async () => {
     render(<Page />);
     await openFromPage();
-    const amount = () => screen.getByLabelText(/^Importe/);
     expect(amount()).toHaveFocus();
 
     click(category('Otra'));
@@ -727,11 +732,6 @@ describe('A save', () => {
     useEntriesChanged(onEntriesChanged);
     return null;
   }
-  const fillAll = () => {
-    fillAmountAndQue();
-    click(category('Comida'));
-    click(payment('Tarjeta'));
-  };
 
   it('tells the list on the page that a record was added', async () => {
     render(<RecordList />);
@@ -764,5 +764,181 @@ describe('A save', () => {
     fillAll();
     expect(button()).toHaveTextContent(/^Guardar gasto/);
     expect(button().lastElementChild?.tagName).toBe('KBD');
+  });
+});
+
+describe('N while a record is being saved', () => {
+  /** Holds the answer back until the test lets it go. */
+  const holdSave = () => {
+    const { promise, resolve, reject } = Promise.withResolvers<undefined>();
+    createMock.mockReturnValueOnce(promise);
+    return {
+      succeed: async () => {
+        await act(async () => resolve(undefined));
+      },
+      fail: async () => {
+        await act(async () => reject(new Error('offline')));
+      },
+    };
+  };
+  const saveButton = () => screen.getByRole('button', { name: /^Guardar/ });
+
+  it.each([
+    ['the amount', () => press('Enter', { metaKey: true })],
+    [
+      'Qué',
+      () => {
+        act(() => que().focus());
+        press('Enter');
+      },
+    ],
+    [
+      'the save button',
+      () => {
+        reachWithTab(saveButton());
+        pressWithEnter();
+      },
+    ],
+  ])('starts the next one, after a save from %s', async (_, save) => {
+    await renderSheet();
+    fillAll();
+    act(() => amount().focus());
+    const first = holdSave();
+    save();
+    await waitFor(() => expect(createMock).toHaveBeenCalledTimes(1));
+
+    // False: it is not typed into the field.
+    expect(press('n')).toBe(false);
+    expect(amount()).toHaveFocus();
+    expect(shownAmount()).toBe('0');
+    expect(que()).toHaveValue('');
+    expect(category('Comida')).toHaveAttribute('aria-pressed', 'true');
+
+    press('4');
+    await first.succeed();
+    expect(toastMock).toHaveBeenCalledWith({
+      title: 'Gasto guardado',
+      description: expect.stringMatching(/^Cena · 7,00/),
+    });
+    expect(mockRouter.refresh).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(shownAmount()).toBe('4');
+  });
+
+  it('finds the save started right after Cmd+Enter', async () => {
+    await renderSheet();
+    fillAll();
+    act(() => que().focus());
+    holdSave();
+    await act(async () => {
+      press('Enter', { metaKey: true });
+      // No timer in between: a key could come first and change the old record.
+      await Promise.resolve();
+      expect(createMock).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('can save the next one before the first save has ended', async () => {
+    await renderSheet();
+    fillAll();
+    const first = holdSave();
+    press('Enter', { metaKey: true });
+    await waitFor(() => expect(createMock).toHaveBeenCalledTimes(1));
+
+    press('n');
+    press('4');
+    fireEvent.change(que(), { target: { value: 'Pan' } });
+    const second = holdSave();
+    press('Enter', { metaKey: true });
+    await waitFor(() => expect(createMock).toHaveBeenCalledTimes(2));
+    expect(createMock.mock.calls.map(([entry]) => entry)).toEqual([
+      expect.objectContaining({ que: 'Cena', cantidad: 7 }),
+      expect.objectContaining({ que: 'Pan', cantidad: 4 }),
+    ]);
+
+    await first.succeed();
+    expect(onClose).not.toHaveBeenCalled();
+    // Still on its way: it is not saved twice.
+    press('Enter');
+    expect(createMock).toHaveBeenCalledTimes(2);
+    await second.succeed();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('names the record that is missing when its save fails', async () => {
+    await renderSheet();
+    fillAll();
+    const first = holdSave();
+    press('Enter', { metaKey: true });
+    await waitFor(() => expect(createMock).toHaveBeenCalledTimes(1));
+
+    press('n');
+    press('4');
+    await first.fail();
+    expect(toastMock).toHaveBeenCalledWith({
+      variant: 'destructive',
+      duration: Infinity,
+      title: expect.stringMatching(/^No se ha guardado: Cena · 7,00/),
+      description: 'Vuelve a añadirlo.',
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(shownAmount()).toBe('4');
+  });
+
+  it('is the only letter that does something', async () => {
+    await renderSheet();
+    fillAll();
+    const first = holdSave();
+    press('Enter', { metaKey: true });
+    await waitFor(() => expect(createMock).toHaveBeenCalledTimes(1));
+
+    for (const place of [amount(), que()]) {
+      act(() => place.focus());
+      for (const key of ['x', '9', ',', 'Backspace']) {
+        expect(press(key)).toBe(false);
+      }
+    }
+    await first.fail();
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(toastMock).not.toHaveBeenCalled();
+    expect(shownAmount()).toBe('7');
+    expect(que()).toHaveValue('Cena');
+  });
+
+  it('leaves the window alone when it was closed and opened in the meantime', async () => {
+    render(<Page />);
+    await openFromPage();
+    fillAll();
+    act(() => que().focus());
+    const first = holdSave();
+    press('Enter');
+    expect(createMock).toHaveBeenCalledTimes(1);
+    press('Escape');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    await openFromPage();
+    press('4');
+    await first.succeed();
+    expect(shownAmount()).toBe('4');
+  });
+
+  it('does not lose a record in silence when the window was closed', async () => {
+    render(<Page />);
+    await openFromPage();
+    fillAll();
+    act(() => que().focus());
+    const first = holdSave();
+    press('Enter');
+    expect(createMock).toHaveBeenCalledTimes(1);
+    press('Escape');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    await first.fail();
+    expect(toastMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: expect.stringMatching(/^No se ha guardado: Cena/),
+      }),
+    );
   });
 });

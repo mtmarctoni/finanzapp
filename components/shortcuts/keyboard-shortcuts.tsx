@@ -65,8 +65,9 @@ function pressSave(event: KeyboardEvent) {
   // that opened the window: a second press would open it again.
   if (canSave || from?.closest('button')) event.preventDefault();
   if (!canSave) return;
-  // Wait for what the key did in the field: a picked option, a typed tag.
-  setTimeout(() => findTarget('save')?.click(), 0);
+  // After what the key did in the field, a picked option or a typed tag, but
+  // before the next key: that one could still change what is saved.
+  queueMicrotask(() => findTarget('save')?.click());
 }
 
 /**

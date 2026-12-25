@@ -175,15 +175,17 @@ export function QuickAddSheet({
   const tipoRef = useRef<HTMLDivElement>(null);
   const plataformaRef = useRef<HTMLDivElement>(null);
   const amountRef = useRef<HTMLDivElement>(null);
+  /** Counts the records: a save can end when its record is gone from the screen. */
+  const recordRef = useRef(0);
   /** What a key has moved the cursor to: the next Enter presses it. */
   const pointedRef = useRef<HTMLElement | null>(null);
 
-  // Reset to a fresh record every time the sheet opens, with the last-used
-  // choices preselected so the common case is: amount, qué, save.
-  useEffect(() => {
-    if (!open) return;
+  // A fresh record, with the last-used choices preselected so the common case
+  // is: amount, qué, save.
+  const startRecord = useCallback(() => {
     const mem = loadMemory();
-    /* eslint-disable react-hooks/set-state-in-effect -- reset on open */
+    recordRef.current += 1;
+    pointedRef.current = null;
     setMemory(mem);
     setMode('form');
     setAccion((mem.accion as Accion | undefined) ?? 'Gasto');
@@ -200,10 +202,20 @@ export function QuickAddSheet({
     setAdding(null);
     setSuggestOpen(false);
     setHighlight(-1);
+    setSaving(false);
     setError(null);
     setFlash(null);
-    /* eslint-enable react-hooks/set-state-in-effect */
-  }, [open]);
+  }, []);
+
+  // Before the next key can arrive, not a moment later.
+  useLayoutEffect(() => {
+    if (!open) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset on open
+    startRecord();
+    return () => {
+      recordRef.current += 1;
+    };
+  }, [open, startRecord]);
 
   // Options are fetched once per page load, on first open.
   useEffect(() => {
@@ -379,8 +391,13 @@ export function QuickAddSheet({
       }
       setSaving(true);
       setError(null);
+      const record = recordRef.current;
+      const isOnScreen = () => recordRef.current === record;
+      const name = `${que.trim()} · ${formatCurrency(value)}`;
       const fecha = (when ?? new Date()).toISOString();
       const cantidad = split ? value / 2 : value;
+      // Not after the answer: the next record may start before that.
+      rememberSave({ accion, tipo, que, plataforma_pago: plataforma, quien });
       try {
         await createEntry({
           fecha,
@@ -393,22 +410,30 @@ export function QuickAddSheet({
           detalle2: '',
           quien,
         });
-        rememberSave({ accion, tipo, que, plataforma_pago: plataforma, quien });
-        // The new qué/category/platform should be selectable next time.
-        setOptions(null);
-        onClose();
-        toast({
-          title: SAVED_TITLE[accion],
-          description: `${que.trim()} · ${formatCurrency(value)}`,
-        });
+        if (isOnScreen()) {
+          // The new qué/category/platform should be selectable next time.
+          setOptions(null);
+          // At once: a window about to close would swallow the next key.
+          flushSync(onClose);
+        }
+        toast({ title: SAVED_TITLE[accion], description: name });
         router.refresh();
         notifyEntriesChanged();
       } catch {
-        setError(
-          'No se ha podido guardar. Revisa tu conexión e inténtalo otra vez.',
-        );
+        if (isOnScreen()) {
+          setError(
+            'No se ha podido guardar. Revisa tu conexión e inténtalo otra vez.',
+          );
+        } else {
+          toast({
+            variant: 'destructive',
+            duration: Infinity,
+            title: `No se ha guardado: ${name}`,
+            description: 'Vuelve a añadirlo.',
+          });
+        }
       } finally {
-        setSaving(false);
+        if (isOnScreen()) setSaving(false);
       }
     },
     [
@@ -435,6 +460,13 @@ export function QuickAddSheet({
     if (!open || mode !== 'form') return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (saving && /^(.|Backspace)$/.test(e.key)) {
+        e.preventDefault();
+        if (e.key.toLowerCase() !== 'n' || e.repeat) return;
+        flushSync(startRecord);
+        amountRef.current?.focus();
+        return;
+      }
       const t = e.target as HTMLElement | null;
       if (e.key === 'Enter' && e.repeat) {
         e.preventDefault();
@@ -464,7 +496,7 @@ export function QuickAddSheet({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, mode, press, save]);
+  }, [open, mode, press, save, saving, startRecord]);
 
   const closeSuggestions = () => {
     setSuggestOpen(false);
