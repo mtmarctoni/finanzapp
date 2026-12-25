@@ -16,20 +16,21 @@ interface RecordsListProps {
   selectedRecordId: string | null;
   /** Highlight the selected row (desktop, where the detail sits beside it). */
   showSelection: boolean;
+  /** The row has the focus: the detail panel follows the arrow keys. */
   onSelectRecord: (id: string) => void;
+  onOpenRecord: (id: string) => void;
 }
 
 function RecordRow({
   record,
   isSelected,
-  selectOnFocus,
   onSelect,
+  onOpen,
 }: {
   record: RecurringRecord;
   isSelected: boolean;
-  /** The detail panel beside the list follows the arrow keys. */
-  selectOnFocus: boolean;
   onSelect: () => void;
+  onOpen: () => void;
 }) {
   const subtitle = [
     frequencyLabel[record.frequency],
@@ -44,8 +45,8 @@ function RecordRow({
   return (
     <button
       type="button"
-      onClick={onSelect}
-      onFocus={selectOnFocus ? onSelect : undefined}
+      onClick={onOpen}
+      onFocus={onSelect}
       aria-pressed={isSelected}
       aria-label={`Ver ${record.name}`}
       className={cn(
@@ -96,6 +97,7 @@ export function RecordsList({
   selectedRecordId,
   showSelection,
   onSelectRecord,
+  onOpenRecord,
 }: RecordsListProps) {
   if (records.length === 0) {
     return (
@@ -125,8 +127,8 @@ export function RecordsList({
           <RecordRow
             record={record}
             isSelected={showSelection && record.id === selectedRecordId}
-            selectOnFocus={showSelection}
             onSelect={() => onSelectRecord(record.id)}
+            onOpen={() => onOpenRecord(record.id)}
           />
         </li>
       ))}

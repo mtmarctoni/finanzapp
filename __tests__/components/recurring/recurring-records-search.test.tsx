@@ -99,16 +99,14 @@ describe('recurring records search', () => {
 
 describe('recurring records rows', () => {
   async function focusGimnasio() {
-    await act(async () => {
-      render(<RecurringRecords />);
-    });
+    const { rerender } = await act(async () => render(<RecurringRecords />));
     const row = screen.getByRole('button', { name: 'Ver Gimnasio' });
     act(() => row.focus());
-    return row;
+    return { row, rerender };
   }
 
   it('marks each row for the keyboard', async () => {
-    const row = await focusGimnasio();
+    const { row } = await focusGimnasio();
 
     expect(row.closest('li')).toHaveAttribute('data-shortcut-row');
   });
@@ -116,6 +114,14 @@ describe('recurring records rows', () => {
   it('shows the record of the focused row in the panel', async () => {
     mockWide = true;
     await focusGimnasio();
+
+    expect(screen.getByRole('heading', { name: 'Gimnasio' })).toBeVisible();
+  });
+
+  it('still shows it when only then the window gets wide enough for the panel', async () => {
+    const { rerender } = await focusGimnasio();
+    mockWide = true;
+    rerender(<RecurringRecords />);
 
     expect(screen.getByRole('heading', { name: 'Gimnasio' })).toBeVisible();
   });
@@ -132,7 +138,7 @@ describe('recurring records rows', () => {
     ['the window of a narrow screen', false],
   ])('marks Editar and Eliminar in %s', async (_place, wide) => {
     mockWide = wide;
-    const row = await focusGimnasio();
+    const { row } = await focusGimnasio();
     fireEvent.click(row);
 
     expect(screen.getByRole('button', { name: 'Editar' })).toHaveAttribute(
