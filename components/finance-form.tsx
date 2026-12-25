@@ -21,6 +21,7 @@ import { useForm, useWatch, type Resolver } from 'react-hook-form';
 import { z } from 'zod';
 
 import { buildReceiptProvenance } from '@/components/ai/receiptSubmitContext';
+import { bringIntoView } from '@/components/bring-into-view';
 import {
   entryDateFields,
   formTimeZone,
@@ -448,12 +449,15 @@ export function FinanceForm({
   const datoNote =
     datoError ?? (datoReading.kind === 'ok' ? `= ${datoReading.text}` : null);
   const isSubmitting = form.formState.isSubmitting;
-  // The save button loses the cursor when it turns off. Without a cursor the
-  // next letter typed would act on the page.
+  // The message is at the end of the form, often out of sight. And the save
+  // button loses the cursor when it turns off. Without a cursor the next letter
+  // typed would act on the page.
   const saveRef = useRef<HTMLButtonElement>(null);
+  const saveErrorRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
-    if (saveError && !isSubmitting && document.activeElement === document.body)
-      saveRef.current?.focus();
+    if (!saveError || isSubmitting) return;
+    if (document.activeElement === document.body) saveRef.current?.focus();
+    bringIntoView(saveErrorRef.current);
   }, [saveError, isSubmitting]);
   const isReceipt = parsedData?.rcpt === '1';
   const showProvenance =
@@ -889,6 +893,7 @@ export function FinanceForm({
 
         {saveError && (
           <p
+            ref={saveErrorRef}
             role="alert"
             className="flex items-start gap-2 rounded-[14px] border border-negative/30 bg-negative/10 px-4 py-3 text-[13px] font-medium text-negative"
           >

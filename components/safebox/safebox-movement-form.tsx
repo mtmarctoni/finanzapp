@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { type Resolver, useForm } from 'react-hook-form';
 import { z } from 'zod';
 
+import { SaveError } from '@/components/safebox/save-error';
 import { SaveHint } from '@/components/shortcuts/save-hint';
 import { Button } from '@/components/ui/button';
 import {
@@ -181,11 +182,7 @@ export function SafeboxMovementForm({
             )}
           />
 
-          {serverError && (
-            <p role="alert" className="text-[13px] text-negative">
-              {serverError}
-            </p>
-          )}
+          {serverError && <SaveError message={serverError} />}
 
           <div className="flex justify-end gap-2 pt-1">
             <Button

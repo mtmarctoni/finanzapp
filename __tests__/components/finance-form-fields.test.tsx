@@ -84,9 +84,13 @@ function respondWith(body: unknown) {
   })) as never;
 }
 
+const scrollIntoView = jest.fn();
+
 beforeEach(() => {
   createMock.mockReset();
   updateMock.mockReset();
+  scrollIntoView.mockReset();
+  Element.prototype.scrollIntoView = scrollIntoView;
   respondWith(OPTIONS);
 });
 
@@ -505,6 +509,20 @@ describe('FinanceForm save button', () => {
       const amount = screen.getByLabelText('Cantidad');
       await failFrom(amount);
       expect(amount).toHaveFocus();
+    });
+
+    it('brings the message into view, also the second time', async () => {
+      await renderForm(<FinanceForm entry={entry()} />);
+      const amount = screen.getByLabelText('Cantidad');
+      for (let round = 1; round <= 2; round++) {
+        scrollIntoView.mockClear();
+        await failFrom(amount);
+        await waitFor(() =>
+          expect(scrollIntoView.mock.contexts.at(-1)).toBe(
+            screen.getByText(/No se ha podido guardar/),
+          ),
+        );
+      }
     });
   });
 });

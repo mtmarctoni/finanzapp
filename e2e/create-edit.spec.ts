@@ -160,4 +160,31 @@ test.describe('The full form without the mouse', () => {
     await expect(row).toContainText('Tipo E2E');
     await expect(row).toContainText('Plataforma E2E');
   });
+
+  test('shows why a save failed, above the bar of a phone', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.keyboard.type('3');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('ArrowRight'); // Ingreso
+    for (const text of ['Que E2E', 'Tipo E2E', 'Plataforma E2E']) {
+      await page.keyboard.press('Tab');
+      await page.keyboard.type(text);
+    }
+    for (let i = 0; i < 4; i++) await page.keyboard.press('Shift+Tab');
+    const amount = page.getByRole('textbox', { name: 'Cantidad' });
+    await expect(amount).toBeFocused();
+    await page.context().setOffline(true);
+    await page.keyboard.press('ControlOrMeta+Enter');
+
+    const message = page.getByText('No se ha podido guardar.');
+    await expect(message).toBeInViewport({ ratio: 1 });
+    const end = await message.evaluate(
+      (el) => el.getBoundingClientRect().bottom,
+    );
+    const bar = page.getByRole('button', { name: 'Guardar' });
+    expect(end).toBeLessThan((await bar.boundingBox())?.y ?? 0);
+    await expect(amount).toBeFocused();
+  });
 });

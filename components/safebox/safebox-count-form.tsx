@@ -4,6 +4,7 @@ import { CheckCircle2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { Money } from '@/components/dashboard/money';
+import { SaveError } from '@/components/safebox/save-error';
 import { isTouchScreen } from '@/components/shortcuts/first-field';
 import { SaveHint } from '@/components/shortcuts/save-hint';
 import { Button } from '@/components/ui/button';
@@ -239,11 +240,7 @@ export function SafeboxCountForm({
               />
             </div>
 
-            {serverError && (
-              <p role="alert" className="text-[13px] text-negative">
-                {serverError}
-              </p>
-            )}
+            {serverError && <SaveError message={serverError} />}
           </div>
         )}
 
