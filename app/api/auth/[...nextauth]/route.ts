@@ -2,7 +2,6 @@ import { timingSafeEqual } from 'crypto';
 
 import NextAuth, {
   type DefaultSession,
-  type SessionStrategy,
   type AuthOptions,
   type User,
   type Account,
@@ -152,7 +151,7 @@ function getProviders(): Provider[] {
 export const authOptions: AuthOptions = {
   providers: getProviders(),
   session: {
-    strategy: 'jwt' as SessionStrategy,
+    strategy: 'jwt',
   },
   // Avoid leaking auth internals in production logs.
   debug: process.env.NODE_ENV !== 'production',
