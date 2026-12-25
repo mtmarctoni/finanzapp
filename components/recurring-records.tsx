@@ -280,8 +280,9 @@ export default function RecurringRecords() {
               records={filteredRecords}
               selectedRecordId={selectedRecordId}
               showSelection={isWide}
-              onSelectRecord={(id) => {
-                setSelectedRecordId(id);
+              onSelectRecord={setSelectedRecordId}
+              onOpenRecord={(id) => {
+                setSelectedRecordId(id); // In Safari a click gives no focus.
                 if (!isWide) setDetailOpen(true);
               }}
             />
