@@ -1,7 +1,6 @@
 import type { ReviewReason } from '@/lib/captures/origen';
 import { normalizeCategory, STANDARD_CATEGORIES } from '@/lib/categories';
 import { usableComercio } from '@/lib/filing/comercio';
-import { mostUsed } from '@/lib/filing/most-used';
 import {
   buildPairList,
   foldName,
@@ -14,9 +13,13 @@ import {
   listUsedComercios,
   listUsedPairs,
   otherExpensesCategory,
-  type FiledEntry,
-  type UsedComercio,
 } from '@/lib/filing/repo';
+import {
+  groupShops,
+  usualPair,
+  usualPayment,
+  type Shop,
+} from '@/lib/filing/shops';
 import { normalizeMerchantName } from '@/lib/merchants/normalize';
 import type { NormalizedFacts } from '@/lib/receipts/extract';
 
@@ -56,38 +59,6 @@ export interface Filing {
 /** The widest text column on `finance_entries`. */
 const MAX_TEXT = 255;
 
-/** A shop in the ledger, with every way the owner has written it. */
-interface Shop {
-  /** The spelling used most, then latest. */
-  comercio: string;
-  /** Every spelling, to look its entries up. */
-  spellings: string[];
-  veces: number;
-}
-
-/**
- * The shops in the ledger by normalised name. A name of only digits and
- * signs has none: that means "unknown", never "the same shop".
- */
-function groupShops(used: readonly UsedComercio[]): Map<string, Shop> {
-  const shops = new Map<string, Shop>();
-  for (const { comercio: spelling, veces } of used.toSorted(
-    (a, b) => b.veces - a.veces || a.orden - b.orden,
-  )) {
-    const comercio = usableComercio(spelling);
-    const key = normalizeMerchantName(comercio);
-    if (!key) continue;
-    const shop = shops.get(key);
-    if (shop) {
-      shop.spellings.push(spelling);
-      shop.veces += veces;
-    } else {
-      shops.set(key, { comercio, spellings: [spelling], veces });
-    }
-  }
-  return shops;
-}
-
 /** Shops whose every word is in the printed name; longest name first. */
 function shopsInside(printed: string, shops: Map<string, Shop>): Shop[] {
   const words = new Set(printed.split(' '));
@@ -99,12 +70,6 @@ function shopsInside(printed: string, shops: Map<string, Shop>): Shop[] {
     )
     .map(([, shop]) => shop);
 }
-
-/** How the owner files the shop: the pair used most, the latest on a tie. */
-const usualPair = (entries: readonly FiledEntry[]) =>
-  mostUsed(entries, (entry) =>
-    JSON.stringify([foldName(entry.tipo), foldName(entry.que)]),
-  );
 
 /**
  * The model's pick. From the owner's list it is one of their pairs; from the
@@ -211,9 +176,7 @@ export async function fileEntry(input: FilingInput): Promise<Filing> {
     comercio,
     tipo: pair.tipo,
     que: pair.que,
-    plataformaHabitual:
-      mostUsed(anyKind, (entry) => foldName(entry.plataforma_pago))?.item
-        .plataforma_pago ?? '',
+    plataformaHabitual: usualPayment(anyKind),
     review,
   };
 }
