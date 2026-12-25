@@ -147,3 +147,18 @@ describe('/new with a receipt prefill', () => {
     });
   });
 });
+
+it('starts the form again for the next answer of the AI', () => {
+  const show = (query: string) => {
+    (useSearchParams as jest.Mock).mockReturnValue(new URLSearchParams(query));
+    return <NewEntryPage />;
+  };
+  const { rerender } = render(show('ai_text=cena&cantidad=20'));
+  const first = screen.getByTestId('finance-form');
+  rerender(show('ai_text=cena&cantidad=20'));
+  expect(screen.getByTestId('finance-form')).toBe(first);
+
+  rerender(show('ai_text=taxi&cantidad=12'));
+  expect(screen.getByTestId('finance-form')).not.toBe(first);
+  expect(mockCaptured.parsedData).toMatchObject({ cantidad: 12 });
+});

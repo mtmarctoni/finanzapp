@@ -18,7 +18,10 @@ import { createEntry } from '@/lib/actions';
 const mockRouter = { push: jest.fn(), refresh: jest.fn() };
 jest.mock('next/navigation', () => ({ useRouter: () => mockRouter }));
 jest.mock('next-auth/react', () => ({
-  useSession: () => ({ data: { user: { id: 'u-1' } } }),
+  useSession: () => ({
+    status: 'authenticated',
+    data: { user: { id: 'u-1' } },
+  }),
 }));
 jest.mock('@/lib/actions', () => ({ createEntry: jest.fn() }));
 jest.mock('@/hooks/use-toast', () => ({ toast: jest.fn() }));
@@ -958,6 +961,30 @@ describe('A save', () => {
     fillAll();
     expect(button()).toHaveTextContent(/^Guardar gasto/);
     expect(button().lastElementChild?.tagName).toBe('KBD');
+  });
+});
+
+describe('"Escribir con IA"', () => {
+  const sentence = () => screen.getByLabelText('Describe tu entrada');
+
+  async function ask(answer: unknown) {
+    await renderSheet();
+    click(screen.getByRole('button', { name: 'Escribir con IA' }));
+    (global.fetch as jest.Mock).mockResolvedValueOnce({
+      json: async () => answer,
+    });
+    fireEvent.change(sentence(), { target: { value: 'cena 23,50' } });
+    fireEvent.submit(sentence());
+    await act(async () => {});
+  }
+
+  it('closes the window itself: its form can be the page behind it', async () => {
+    await ask({ success: true, parsedData: { que: 'Cena', cantidad: 23.5 } });
+    expect(mockRouter.push).toHaveBeenCalledTimes(1);
+    expect(mockRouter.push).toHaveBeenCalledWith(
+      expect.stringMatching(/^\/new\?que=Cena&cantidad=23\.5&.*&at=\d+$/),
+    );
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -387,4 +387,26 @@ test.describe('Keyboard', () => {
     });
     expect(data).toHaveLength(2);
   });
+
+  test('fills in the form behind the window with the AI', async ({ page }) => {
+    await page.route('**/api/ai/parse-for-form', async (route) => {
+      await route.fulfill({
+        json: { success: true, parsedData: { que: 'Cena', cantidad: 23.5 } },
+      });
+    });
+    await page.goto('/new');
+    const amount = page.getByLabel('Cantidad');
+    await expect(amount).toBeFocused();
+    await page.keyboard.press('Shift+Tab'); // out of the form, where N is a letter
+    const sheet = await openWithN(page);
+    await sheet.getByRole('button', { name: 'Escribir con IA' }).focus();
+    await page.keyboard.press('Space');
+    await expect(page.getByLabel('Describe tu entrada')).toBeFocused();
+    await page.keyboard.type('cena 23,50');
+    await page.keyboard.press('Enter');
+
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(amount).toBeFocused();
+    await expect(amount).toHaveValue('23,5');
+  });
 });

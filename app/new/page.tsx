@@ -159,7 +159,8 @@ function NewEntryContent() {
   return (
     <div className="mx-auto w-full max-w-2xl">
       <PageHeader title={hasAiData ? 'Revisar entrada' : 'Nuevo registro'} />
-      <FinanceForm parsedData={parsedData} />
+      {/* Each answer of the AI starts a new form, with the cursor on the amount. */}
+      <FinanceForm key={searchParams.toString()} parsedData={parsedData} />
     </div>
   );
 }
