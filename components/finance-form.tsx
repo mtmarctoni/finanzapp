@@ -46,6 +46,7 @@ import { Input } from '@/components/ui/input';
 import { refreshPendingCaptures } from '@/hooks/use-pending-captures';
 import { createEntry, updateEntry } from '@/lib/actions';
 import type { Entry, ReceiptReviewReason } from '@/lib/definitions';
+import { euroInput, INVALID_AMOUNT, readEuros } from '@/lib/entries/amount';
 import { formatDato, parseDato } from '@/lib/entries/dato';
 import { logger } from '@/lib/logger';
 import {
@@ -72,9 +73,12 @@ const formSchema = z
     plataforma_pago: z
       .string()
       .min(1, { message: 'La plataforma de pago es requerida' }),
-    cantidad: z.coerce
-      .number()
-      .min(0.01, { message: 'La cantidad debe ser mayor a 0' }),
+    cantidad: z.preprocess(
+      readEuros,
+      z
+        .number(INVALID_AMOUNT)
+        .min(0.01, { message: 'La cantidad debe ser mayor a 0' }),
+    ),
     detalle1: z.string().optional(),
     detalle2: z
       .string()
@@ -203,7 +207,7 @@ export function FinanceForm({
           entry.accion,
         )
           ? entry.cantidad * 2
-          : entry.cantidad,
+          : Number(entry.cantidad), // The API gives a text.
         detalle1: entry.detalle1 ?? '',
         detalle2: entry.detalle2 ?? '',
         quien: entry.quien || 'Yo',
@@ -475,10 +479,10 @@ export function FinanceForm({
             name="cantidad"
             render={({ field }) => {
               // The schema types it as a number, but while typing it holds
-              // the raw string ("12."), and an entry from the API is a string.
+              // the text ("1.234,").
               const raw = field.value as number | string;
-              const shown = raw === 0 ? '' : String(raw).replace('.', ',');
-              const amount = Number(String(field.value).replace(',', '.'));
+              const amount = readEuros(raw);
+              const input = euroInput(raw, field.onChange);
               return (
                 <FormItem className="space-y-0 text-center">
                   <FormLabel className="text-[13px] font-medium text-subtle">
@@ -490,19 +494,13 @@ export function FinanceForm({
                           the number and the euro sign stay centred together. */}
                       <span className="display-num relative inline-block min-w-0 text-[52px] font-semibold md:text-[60px]">
                         <span aria-hidden className="invisible whitespace-pre">
-                          {shown || '0'}
+                          {input.value || '0'}
                         </span>
                         <FormControl>
                           <input
                             {...field}
-                            value={shown}
-                            onChange={(e) =>
-                              field.onChange(sanitizeAmount(e.target.value))
-                            }
-                            type="text"
-                            inputMode="decimal"
+                            {...input}
                             size={1}
-                            autoComplete="off"
                             enterKeyHint="next"
                             placeholder="0"
                             className="absolute inset-0 w-full min-w-0 bg-transparent p-0 text-foreground caret-primary outline-none placeholder:text-faint"
@@ -513,7 +511,7 @@ export function FinanceForm({
                         aria-hidden
                         className={cn(
                           'display-num ml-1.5 text-[30px] font-medium md:text-[34px]',
-                          shown ? 'text-subtle' : 'text-faint',
+                          input.value ? 'text-subtle' : 'text-faint',
                         )}
                       >
                         €
@@ -1014,14 +1012,6 @@ const ACCIONES = [
   { value: 'Ingreso', icon: ArrowDownLeft },
   { value: 'Inversión', icon: TrendingUp },
 ] as const;
-
-/** "12,5" -> "12.5": one decimal separator, at most two decimals. */
-function sanitizeAmount(raw: string) {
-  const cleaned = raw.replace(/,/g, '.').replace(/[^\d.]/g, '');
-  const [int = '', ...rest] = cleaned.split('.');
-  if (rest.length === 0) return int.slice(0, 9);
-  return `${int.slice(0, 9)}.${rest.join('').slice(0, 2)}`;
-}
 
 function pad(n: number | string | undefined) {
   const v = Number(n);

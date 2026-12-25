@@ -33,6 +33,7 @@ import { focusFirstField } from '@/components/shortcuts/first-field';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
+import { readEuros } from '@/lib/entries/amount';
 import { matchesSearch, searchWords } from '@/lib/search-text';
 import { type RecurringRecord } from '@/types/finance';
 
@@ -87,7 +88,7 @@ export default function RecurringRecords() {
   const validateForm = () => {
     if (
       !formData.name ||
-      !formData.amount ||
+      !readEuros(formData.amount) ||
       !formData.accion ||
       !formData.tipo
     ) {
@@ -123,14 +124,14 @@ export default function RecurringRecords() {
       detalle1: record.detalle1 || '',
       detalle2: record.detalle2 || '',
       quien: record.quien || 'Yo',
-      amount: String(record.amount),
+      amount: Number(record.amount), // The API gives a text.
       frequency: record.frequency,
       active: record.active,
       dia: record.dia,
       plataforma_pago: record.plataforma_pago,
       tags: record.tags,
       cuenta_pagos: record.cuenta_pagos,
-      plan_total: record.plan_total === null ? '' : String(record.plan_total),
+      plan_total: record.plan_total === null ? '' : Number(record.plan_total),
     });
   };
 

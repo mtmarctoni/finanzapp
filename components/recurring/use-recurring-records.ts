@@ -6,6 +6,7 @@ import {
   type RecurringFormData,
 } from '@/components/recurring/types';
 import { useToast } from '@/hooks/use-toast';
+import { readEuros } from '@/lib/entries/amount';
 import { type RecurringRecord } from '@/types/finance';
 
 interface UseRecurringRecordsResult {
@@ -25,14 +26,14 @@ const buildPayload = (record: RecurringFormData) => ({
   detalle1: record.detalle1,
   detalle2: record.detalle2,
   quien: record.quien,
-  amount: parseFloat(record.amount),
+  amount: readEuros(record.amount),
   frequency: record.frequency,
   active: record.active,
   dia: record.dia,
   plataforma_pago: record.plataforma_pago,
   tags: record.tags,
   cuenta_pagos: record.cuenta_pagos,
-  plan_total: record.plan_total,
+  plan_total: readEuros(record.plan_total),
 });
 
 export function useRecurringRecords(): UseRecurringRecordsResult {

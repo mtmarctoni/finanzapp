@@ -1,13 +1,14 @@
 'use client';
 
 import { CheckCircle2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { Money } from '@/components/dashboard/money';
 import { isTouchScreen } from '@/components/shortcuts/first-field';
 import { SaveHint } from '@/components/shortcuts/save-hint';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { euroInput, INVALID_AMOUNT, readEuros } from '@/lib/entries/amount';
 import {
   SafeboxRequestError,
   createSafeboxMovement,
@@ -22,25 +23,6 @@ import { cn, formatCurrency } from '@/lib/utils';
  * a note so the history keeps explaining the expected balance.
  */
 
-/** "12,5" -> "12.5", one decimal separator, at most 2 decimals. */
-function sanitizeAmount(raw: string) {
-  const cleaned = raw.replace(/,/g, '.').replace(/[^\d.]/g, '');
-  const [int = '', ...rest] = cleaned.split('.');
-  if (rest.length === 0) return int.slice(0, 9);
-  return `${int.slice(0, 9)}.${rest.join('').slice(0, 2)}`;
-}
-
-function parseCounted(raw: string): number | null {
-  if (raw === '') return null;
-  const value = Number(raw);
-  return Number.isFinite(value) ? value : null;
-}
-
-/** The window opens before the field exists, so the field takes the cursor itself. */
-function focusWhenShown(field: HTMLInputElement | null) {
-  if (!isTouchScreen()) field?.focus();
-}
-
 export function SafeboxCountForm({
   onDone,
 }: {
@@ -50,7 +32,9 @@ export function SafeboxCountForm({
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
 
+  const countedRef = useRef<HTMLInputElement>(null);
   const [countedRaw, setCountedRaw] = useState('');
+  const [unreadable, setUnreadable] = useState(false);
   const [compared, setCompared] = useState(false);
   const [note, setNote] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -72,7 +56,12 @@ export function SafeboxCountForm({
     };
   }, []);
 
-  const counted = parseCounted(countedRaw);
+  // The window opens before the field exists, so it takes the cursor itself.
+  useEffect(() => {
+    if (!isLoading && !isTouchScreen()) countedRef.current?.focus();
+  }, [isLoading]);
+
+  const counted = countedRaw === '' ? null : readEuros(countedRaw);
   const varianceCents =
     expected !== null && counted !== null
       ? Math.round(counted * 100) - Math.round(expected * 100)
@@ -80,13 +69,19 @@ export function SafeboxCountForm({
   const variance = varianceCents !== null ? varianceCents / 100 : null;
 
   const handleCountedChange = (raw: string) => {
-    setCountedRaw(sanitizeAmount(raw));
+    setCountedRaw(raw);
+    setUnreadable(false);
     setCompared(false);
     setServerError(null);
   };
 
   const handleCompare = () => {
     if (counted === null || expected === null) return;
+    if (Number.isNaN(counted)) {
+      setUnreadable(true);
+      countedRef.current?.focus();
+      return;
+    }
     setNote(
       `Recuento físico: esperados ${formatCurrency(expected)}, contados ${formatCurrency(counted)}.`,
     );
@@ -166,16 +161,22 @@ export function SafeboxCountForm({
             Efectivo contado
           </label>
           <Input
-            ref={focusWhenShown}
+            {...euroInput(countedRaw, handleCountedChange)}
+            ref={countedRef}
             id="safebox-counted"
-            value={countedRaw.replace('.', ',')}
-            onChange={(event) => handleCountedChange(event.target.value)}
-            type="text"
-            inputMode="decimal"
             placeholder="0,00"
-            autoComplete="off"
+            aria-invalid={unreadable}
+            aria-describedby="safebox-counted-error"
             className="num mt-1.5"
           />
+          {unreadable && (
+            <p
+              id="safebox-counted-error"
+              className="mt-1.5 text-[13px] font-medium text-negative"
+            >
+              {INVALID_AMOUNT}
+            </p>
+          )}
         </div>
 
         {!compared && (

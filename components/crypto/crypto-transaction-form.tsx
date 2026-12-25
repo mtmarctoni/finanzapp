@@ -41,6 +41,13 @@ import {
   impliedTotalEur,
   unitPriceFromTotal,
 } from '@/lib/crypto/price-input';
+import {
+  euroInput,
+  INVALID_AMOUNT,
+  numberInput,
+  readEuros,
+  readNumber,
+} from '@/lib/entries/amount';
 import type { CryptoTransaction, CryptoTransactionType } from '@/types/finance';
 
 const TRANSACTION_TYPES = [
@@ -56,27 +63,48 @@ const TRANSACTION_TYPES = [
 
 // Helper for optional number fields that properly handles empty strings
 const optionalNumber = z
-  .union([z.literal('').transform(() => null), z.coerce.number()])
-  .nullable()
+  .preprocess(
+    (value) => (value === '' ? null : value),
+    z.preprocess(readNumber, z.number(INVALID_AMOUNT)).nullable(),
+  )
   .optional();
 
-const formSchema = z.object({
+const hasPrice = (type: string) =>
+  ['deposit', 'withdrawal', 'genesis'].includes(type);
+
+const fieldsSchema = z.object({
   transactionDate: z.string().min(1, 'La fecha es requerida'),
   transactionType: z.enum(TRANSACTION_TYPES),
   cryptoSymbol: z.string().min(1, 'El símbolo de la cripto es requerido'),
-  amount: z.coerce.number().positive('La cantidad debe ser mayor a 0'),
+  amount: z.preprocess(
+    readNumber,
+    z.number(INVALID_AMOUNT).positive('La cantidad debe ser mayor a 0'),
+  ),
   priceAtTransaction: optionalNumber,
+  /** Only gives the price. It is not stored. */
+  total: z.preprocess(readEuros, z.number(INVALID_AMOUNT)).optional(),
   toCryptoSymbol: z.string().optional().nullable(),
   toAmount: optionalNumber,
   fromWallet: z.string().optional().nullable(),
   toWallet: z.string().optional().nullable(),
-  fee: z
-    .union([z.literal('').transform(() => 0), z.coerce.number().min(0)])
-    .optional(),
+  fee: z.preprocess(readNumber, z.number(INVALID_AMOUNT).min(0)).optional(),
   feeCrypto: z.string().optional().nullable(),
   notes: z.string().optional().nullable(),
   externalTxId: z.string().optional().nullable(),
 });
+
+// A number that this type does not show cannot stop the save: it counts as empty.
+const formSchema = z.preprocess(
+  (values: { transactionType: string }) => ({
+    ...values,
+    ...(!hasPrice(values.transactionType) && {
+      priceAtTransaction: null,
+      total: undefined,
+    }),
+    ...(values.transactionType !== 'exchange' && { toAmount: null }),
+  }),
+  fieldsSchema,
+);
 
 type CryptoFormValues = z.infer<typeof formSchema>;
 
@@ -184,12 +212,12 @@ export function CryptoTransactionForm({
     'withdrawal',
     'genesis',
   ].includes(transactionType);
-  const showPriceField = ['deposit', 'withdrawal', 'genesis'].includes(
-    transactionType,
-  );
+  const showPriceField = hasPrice(transactionType);
+  // Both hold the text while a person types.
+  const amount = readNumber(amountValue);
+  const price = readNumber(priceValue ?? '');
 
   const [marketPriceEur, setMarketPriceEur] = useState<number | null>(null);
-  const [totalDraft, setTotalDraft] = useState('');
   const [isTotalFocused, setIsTotalFocused] = useState(false);
 
   useEffect(() => {
@@ -209,13 +237,8 @@ export function CryptoTransactionForm({
     };
   }, [cryptoSymbol, showPriceField]);
 
-  function handleTotalChange(raw: string) {
-    setTotalDraft(raw);
-    const parsed = parseFloat(raw);
-    if (!Number.isFinite(parsed) || parsed <= 0) return;
-    const amt = Number(amountValue);
-    if (!Number.isFinite(amt) || amt <= 0) return;
-    const unit = unitPriceFromTotal(parsed, amt);
+  function setPriceFromTotal(typed: string) {
+    const unit = unitPriceFromTotal(readEuros(typed), amount);
     if (unit !== null) {
       form.setValue('priceAtTransaction', Math.round(unit * 1e8) / 1e8, {
         shouldValidate: true,
@@ -227,19 +250,14 @@ export function CryptoTransactionForm({
     () =>
       evaluatePriceSanity({
         symbol: cryptoSymbol,
-        unitPrice: priceValue,
+        unitPrice: price,
         marketPriceEur,
         transactionDate: dateValue,
       }),
-    [cryptoSymbol, priceValue, marketPriceEur, dateValue],
+    [cryptoSymbol, price, marketPriceEur, dateValue],
   );
 
-  const impliedTotal = impliedTotalEur(Number(priceValue), Number(amountValue));
-  const shownTotal = isTotalFocused
-    ? totalDraft
-    : impliedTotal !== null
-      ? String(Number(impliedTotal.toFixed(2)))
-      : '';
+  const impliedTotal = impliedTotalEur(price, amount);
 
   function formatEur(value: number, maximumFractionDigits = 2): string {
     return value.toLocaleString('es-ES', {
@@ -248,7 +266,7 @@ export function CryptoTransactionForm({
     });
   }
 
-  async function onSubmit(values: CryptoFormValues) {
+  async function onSubmit({ total: _total, ...values }: CryptoFormValues) {
     if (!session?.user.id) {
       alert('Debes iniciar sesión');
       return;
@@ -369,7 +387,10 @@ export function CryptoTransactionForm({
                   Cantidad
                 </FormLabel>
                 <FormControl>
-                  <Input type="number" step="0.00000001" {...field} />
+                  <Input
+                    {...field}
+                    {...numberInput(field.value, field.onChange)}
+                  />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -390,17 +411,8 @@ export function CryptoTransactionForm({
                       </FormLabel>
                       <FormControl>
                         <Input
-                          type="number"
-                          step="0.01"
                           {...field}
-                          value={field.value ?? ''}
-                          onChange={(e) =>
-                            field.onChange(
-                              e.target.value
-                                ? parseFloat(e.target.value)
-                                : null,
-                            )
-                          }
+                          {...numberInput(field.value ?? '', field.onChange)}
                         />
                       </FormControl>
                       <FormDescription className="px-1 text-[12px] text-faint">
@@ -416,30 +428,49 @@ export function CryptoTransactionForm({
                   )}
                 />
 
-                <FormItem>
-                  <FormLabel className="px-1 text-[13px] text-subtle">
-                    Total (EUR)
-                  </FormLabel>
-                  <FormControl>
-                    <Input
-                      type="number"
-                      step="0.01"
-                      value={shownTotal}
-                      onChange={(e) => handleTotalChange(e.target.value)}
-                      onFocus={() => setIsTotalFocused(true)}
-                      onBlur={() => setIsTotalFocused(false)}
-                      placeholder={
-                        Number(amountValue) > 0
-                          ? 'Total pagado'
-                          : 'Primero la cantidad'
-                      }
-                      disabled={!Number(amountValue)}
-                    />
-                  </FormControl>
-                  <FormDescription className="px-1 text-[12px] text-faint">
-                    Lo que pagaste en total; calcula el precio por unidad.
-                  </FormDescription>
-                </FormItem>
+                <FormField
+                  control={form.control}
+                  name="total"
+                  render={({ field }) => {
+                    const typed = field.value ?? '';
+                    // A text that cannot be read stays, with its message.
+                    const shown =
+                      isTotalFocused || Number.isNaN(readEuros(typed))
+                        ? typed
+                        : Number((impliedTotal ?? 0).toFixed(2));
+                    return (
+                      <FormItem>
+                        <FormLabel className="px-1 text-[13px] text-subtle">
+                          Total (EUR)
+                        </FormLabel>
+                        <FormControl>
+                          <Input
+                            {...field}
+                            {...euroInput(shown, (value) => {
+                              field.onChange(value);
+                              setPriceFromTotal(value);
+                            })}
+                            onFocus={() => setIsTotalFocused(true)}
+                            onBlur={() => {
+                              field.onBlur();
+                              setIsTotalFocused(false);
+                            }}
+                            placeholder={
+                              amount > 0
+                                ? 'Total pagado'
+                                : 'Primero la cantidad'
+                            }
+                            disabled={!amount}
+                          />
+                        </FormControl>
+                        <FormDescription className="px-1 text-[12px] text-faint">
+                          Lo que pagaste en total; calcula el precio por unidad.
+                        </FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    );
+                  }}
+                />
               </div>
 
               {marketPriceEur !== null && priceSanity.level !== 'ok' && (
@@ -496,15 +527,8 @@ export function CryptoTransactionForm({
                     </FormLabel>
                     <FormControl>
                       <Input
-                        type="number"
-                        step="0.00000001"
                         {...field}
-                        value={field.value ?? ''}
-                        onChange={(e) =>
-                          field.onChange(
-                            e.target.value ? parseFloat(e.target.value) : null,
-                          )
-                        }
+                        {...numberInput(field.value ?? '', field.onChange)}
                       />
                     </FormControl>
                     <FormMessage />
@@ -574,7 +598,10 @@ export function CryptoTransactionForm({
                   Comisión
                 </FormLabel>
                 <FormControl>
-                  <Input type="number" step="0.00000001" {...field} />
+                  <Input
+                    {...field}
+                    {...numberInput(field.value ?? '', field.onChange)}
+                  />
                 </FormControl>
                 <FormMessage />
               </FormItem>

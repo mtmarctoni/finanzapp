@@ -16,6 +16,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { euroInput, INVALID_AMOUNT, readEuros } from '@/lib/entries/amount';
 import { cn } from '@/lib/utils';
 import { type RecurringRecord } from '@/types/finance';
 
@@ -58,6 +59,50 @@ function Field({
   );
 }
 
+/** An amount in euros, which says so when a save could not read it. */
+function EuroField({
+  id,
+  value,
+  onChange,
+  unreadable,
+  placeholder,
+  ref,
+}: {
+  id: string;
+  value: number | string;
+  onChange: (value: string) => void;
+  unreadable: boolean;
+  placeholder: string;
+  ref: React.Ref<HTMLInputElement>;
+}) {
+  return (
+    <>
+      <div className="relative">
+        <Input
+          {...euroInput(value, onChange)}
+          ref={ref}
+          id={id}
+          placeholder={placeholder}
+          aria-invalid={unreadable}
+          aria-describedby={`${id}-error`}
+          className="num pr-8"
+        />
+        <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-[15px] text-faint">
+          €
+        </span>
+      </div>
+      {unreadable && (
+        <p
+          id={`${id}-error`}
+          className="px-1 text-[13px] font-medium text-negative"
+        >
+          {INVALID_AMOUNT}
+        </p>
+      )}
+    </>
+  );
+}
+
 /** On/off switch, named by the `<label htmlFor={id}>` around it. */
 function Switch({
   id,
@@ -97,6 +142,8 @@ export function RecordForm({
   const nameRef = useRef<HTMLInputElement>(null);
   const amountRef = useRef<HTMLInputElement>(null);
   const categoryRef = useRef<HTMLButtonElement>(null);
+  const planTotalRef = useRef<HTMLInputElement>(null);
+  const [tried, setTried] = useState(false);
   // Categories come from the shared `categories` table, the same source the
   // /records form uses, so a category is never missing from one screen but
   // present on the other.
@@ -123,10 +170,14 @@ export function RecordForm({
     void fetchOptions();
   }, []);
 
+  const amount = readEuros(formData.amount);
+  const planTotal = formData.cuenta_pagos ? readEuros(formData.plan_total) : 0;
+
   const focusMissingField = () => {
     if (!formData.name) nameRef.current?.focus();
-    else if (!formData.amount) amountRef.current?.focus();
+    else if (!amount) amountRef.current?.focus();
     else if (!formData.tipo) categoryRef.current?.focus();
+    else if (Number.isNaN(planTotal)) planTotalRef.current?.focus();
   };
 
   const typeStop = formData.accion || transactionOptions[0];
@@ -136,7 +187,8 @@ export function RecordForm({
       className="space-y-5"
       onSubmit={(event) => {
         event.preventDefault();
-        onSubmit();
+        setTried(true);
+        if (!Number.isNaN(amount + planTotal)) onSubmit();
         focusMissingField();
       }}
     >
@@ -187,23 +239,14 @@ export function RecordForm({
         </Field>
 
         <Field label="Importe" htmlFor={`${id}-amount`}>
-          <div className="relative">
-            <Input
-              ref={amountRef}
-              id={`${id}-amount`}
-              type="number"
-              inputMode="decimal"
-              value={formData.amount}
-              onChange={(e) =>
-                onChange({ ...formData, amount: e.target.value })
-              }
-              placeholder="0,00"
-              className="num pr-8"
-            />
-            <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-[15px] text-faint">
-              €
-            </span>
-          </div>
+          <EuroField
+            ref={amountRef}
+            id={`${id}-amount`}
+            value={formData.amount}
+            onChange={(value) => onChange({ ...formData, amount: value })}
+            unreadable={tried && Number.isNaN(amount)}
+            placeholder="0,00"
+          />
         </Field>
 
         <Field label="Categoría">
@@ -341,24 +384,14 @@ export function RecordForm({
 
         {formData.cuenta_pagos && (
           <Field label="Total del plan" htmlFor={`${id}-plan-total`}>
-            <div className="relative">
-              <Input
-                id={`${id}-plan-total`}
-                type="number"
-                inputMode="decimal"
-                min="0"
-                step="0.01"
-                value={formData.plan_total}
-                onChange={(e) =>
-                  onChange({ ...formData, plan_total: e.target.value })
-                }
-                placeholder="Opcional"
-                className="num pr-8"
-              />
-              <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-[15px] text-faint">
-                €
-              </span>
-            </div>
+            <EuroField
+              ref={planTotalRef}
+              id={`${id}-plan-total`}
+              value={formData.plan_total}
+              onChange={(value) => onChange({ ...formData, plan_total: value })}
+              unreadable={tried && Number.isNaN(planTotal)}
+              placeholder="Opcional"
+            />
           </Field>
         )}
       </div>

@@ -2,6 +2,8 @@
  * Crypto price sanity checks.
  */
 
+import { readNumber } from '@/lib/entries/amount';
+
 const PRICE_DEVIATION_WARN_THRESHOLD = 0.25;
 const STABLECOIN_DEVIATION_THRESHOLD = 0.15;
 const RECENT_TX_WINDOW_DAYS = 30;
@@ -83,11 +85,7 @@ export interface PriceSanityResult {
 }
 
 function toNumber(value: number | string | null | undefined): number {
-  if (typeof value === 'number') return value;
-  if (typeof value === 'string' && value.trim() !== '') {
-    return Number(value);
-  }
-  return NaN;
+  return value === null || value === undefined ? NaN : readNumber(value);
 }
 
 /**

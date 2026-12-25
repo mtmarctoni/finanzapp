@@ -15,15 +15,16 @@ export type RecurringFormData = {
   detalle1: string;
   detalle2: string;
   quien: string;
-  amount: string;
+  /** Euros: a stored number, or the text as typed. */
+  amount: number | string;
   frequency: RecurringRecord['frequency'];
   active: boolean;
   dia: number;
   plataforma_pago: string;
   tags: string[];
   cuenta_pagos: boolean;
-  /** Euros as typed; blank when the plan has no known end. */
-  plan_total: string;
+  /** Euros too; blank when the plan has no known end. */
+  plan_total: number | string;
 };
 
 export const INITIAL_RECURRING_FORM: RecurringFormData = {
