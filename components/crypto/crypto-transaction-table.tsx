@@ -20,7 +20,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useSession } from 'next-auth/react';
-import { useCallback, useState, useTransition } from 'react';
+import { useCallback, useState } from 'react';
 
 import {
   openCryptoForm,
@@ -31,6 +31,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { ITEMS_PER_PAGE } from '@/config';
+import { useBusyRecords } from '@/hooks/use-busy-records';
 import { useListRows } from '@/hooks/use-list-rows';
 import {
   getCryptoTransactions,
@@ -149,7 +150,7 @@ export default function CryptoTransactionTable({
     sortOrder?: string;
   };
 }) {
-  const [isPending, startTransition] = useTransition();
+  const { isBusy, whileBusy } = useBusyRecords();
   const goTo = useGoTo();
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
@@ -216,6 +217,7 @@ export default function CryptoTransactionTable({
   const {
     rows: transactions,
     setRows: setTransactions,
+    loaded,
     areOld,
     reload,
   } = useListRows<CryptoTransactionsResponse>(
@@ -265,7 +267,7 @@ export default function CryptoTransactionTable({
       return;
     setActiveTransaction(null);
 
-    startTransition(async () => {
+    await whileBusy([id], async () => {
       const success = await deleteCryptoTransaction(id);
       if (success) {
         setTransactions((prev) => ({
@@ -273,6 +275,8 @@ export default function CryptoTransactionTable({
           data: prev.data.filter((t) => t.id !== id),
           total: Math.max(0, prev.total - 1),
         }));
+        // An older answer, still on its way, has the deleted row.
+        reload();
       } else {
         alert('Error al eliminar la transacción');
       }
@@ -285,7 +289,7 @@ export default function CryptoTransactionTable({
     )
       return;
 
-    startTransition(async () => {
+    await whileBusy(selectedIds, async () => {
       const deletedIds: string[] = [];
       for (const id of selectedIds) {
         const success = await deleteCryptoTransaction(id);
@@ -299,6 +303,7 @@ export default function CryptoTransactionTable({
         total: Math.max(0, prev.total - deletedIds.length),
       }));
       setSelectedIds((prev) => prev.filter((id) => !deletedIds.includes(id)));
+      reload();
 
       const failedCount = selectedIds.length - deletedIds.length;
       if (failedCount > 0) {
@@ -317,11 +322,11 @@ export default function CryptoTransactionTable({
       return;
     }
 
-    startTransition(async () => {
+    void whileBusy([id], async () => {
       try {
         await duplicateCryptoTransaction(id);
         reload();
-        setActiveTransaction(null);
+        setActiveTransaction((open) => (open?.id === id ? null : open));
       } catch (error) {
         console.error('Error duplicating transaction:', error);
         alert('Error al duplicar la transacción');
@@ -334,7 +339,11 @@ export default function CryptoTransactionTable({
     openCryptoForm(transaction);
   };
 
-  const totalPages = transactions.totalPages;
+  // Also the page asked for: it can lose its last row, and the way back stays.
+  const totalPages = Math.max(
+    transactions.totalPages,
+    loaded ? currentPage : 1,
+  );
 
   const createPageUrl = (page: number) => {
     const params = new URLSearchParams(searchParams);
@@ -392,7 +401,7 @@ export default function CryptoTransactionTable({
           <button
             type="button"
             onClick={handleDeleteMany}
-            disabled={isPending}
+            disabled={selectedIds.some(isBusy)}
             aria-label="Eliminar transacciones seleccionadas"
             className="hidden h-9 items-center gap-1.5 rounded-full bg-negative/10 px-3 text-[13px] font-semibold text-negative md:inline-flex"
           >
@@ -585,7 +594,7 @@ export default function CryptoTransactionTable({
                             size="icon"
                             className="h-9 w-9"
                             onClick={() => handleDuplicate(transaction.id)}
-                            disabled={isPending}
+                            disabled={isBusy(transaction.id)}
                             data-shortcut="duplicate"
                             aria-label="Duplicar"
                             title="Duplicar"
@@ -599,7 +608,7 @@ export default function CryptoTransactionTable({
                             onClick={async () =>
                               await handleDelete(transaction)
                             }
-                            disabled={isPending}
+                            disabled={isBusy(transaction.id)}
                             data-shortcut="delete"
                             aria-label="Eliminar"
                           >
@@ -622,9 +631,10 @@ export default function CryptoTransactionTable({
           className="flex items-center justify-between px-1"
         >
           <span className="text-[13px] text-faint">
-            {(currentPage - 1) * itemsPerPage + 1}–
-            {Math.min(currentPage * itemsPerPage, transactions.total)} de{' '}
-            {transactions.total}
+            {empty
+              ? 0
+              : `${(currentPage - 1) * itemsPerPage + 1}–${Math.min(currentPage * itemsPerPage, transactions.total)}`}{' '}
+            de {transactions.total}
           </span>
           <span className="flex items-center gap-1">
             <PageLink
@@ -658,7 +668,7 @@ export default function CryptoTransactionTable({
           {activeTransaction && (
             <TransactionSheet
               transaction={activeTransaction}
-              pending={isPending}
+              pending={isBusy(activeTransaction.id)}
               onEdit={() => handleEdit(activeTransaction)}
               onDuplicate={() => handleDuplicate(activeTransaction.id)}
               onDelete={async () => await handleDelete(activeTransaction)}

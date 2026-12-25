@@ -184,6 +184,44 @@ describe('CryptoTransactionTable', () => {
       ).toBeEnabled();
     });
 
+    it('turns off only the buttons of that movement', async () => {
+      mockGet.mockResolvedValue(page(['one', 'two']));
+      render(<CryptoTransactionTable />);
+      const [one, two] = (
+        await screen.findAllByRole('checkbox', { name: /transacción/ })
+      ).map((box) => within(box.closest('tr') as HTMLElement));
+
+      fireEvent.click(one.getByRole('button', { name: 'Duplicar' }));
+      for (const name of ['Duplicar', 'Eliminar']) {
+        expect(one.getByRole('button', { name })).toBeDisabled();
+        expect(two.getByRole('button', { name })).toBeEnabled();
+      }
+    });
+
+    it('does not show a movement again that was deleted meanwhile', async () => {
+      mockGet.mockResolvedValue(page(['one', 'two']));
+      mockDelete.mockResolvedValue(true);
+      render(<CryptoTransactionTable />);
+      await screen.findByRole('checkbox', { name: /one/ });
+      fireEvent.click(screen.getAllByRole('button', { name: 'Duplicar' })[0]);
+
+      let answer: (value: unknown) => void = () => undefined;
+      mockGet.mockReturnValueOnce(
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+      );
+      await act(async () => store());
+      mockGet.mockResolvedValue(page(['copy', 'one']));
+      await act(async () =>
+        fireEvent.click(screen.getAllByRole('button', { name: 'Eliminar' })[1]),
+      );
+      await act(async () => answer(page(['copy', 'one', 'two'])));
+
+      expect(rowCheckbox('copy')).toBeInTheDocument();
+      expect(rowCheckbox('two')).not.toBeInTheDocument();
+    });
+
     it('keeps the rows when they cannot load again', async () => {
       mockGet.mockResolvedValue(page(['one']));
       render(<CryptoTransactionTable />);
@@ -229,8 +267,12 @@ describe('CryptoTransactionTable', () => {
   });
 
   it('keeps rows whose delete failed and reports them', async () => {
-    mockGet.mockResolvedValue(page(['ok', 'broken']));
-    mockDelete.mockImplementation(async (id: string) => id === 'ok');
+    let stored = ['ok', 'broken'];
+    mockGet.mockImplementation(async () => page(stored));
+    mockDelete.mockImplementation(async (id: string) => {
+      if (id === 'ok') stored = ['broken'];
+      return id === 'ok';
+    });
 
     render(<CryptoTransactionTable />);
 
@@ -253,6 +295,29 @@ describe('CryptoTransactionTable', () => {
     expect(window.alert).toHaveBeenCalledWith(
       'No se pudo eliminar 1 transacción',
     );
+  });
+
+  it('keeps the way back when the last page loses its last row', async () => {
+    mockGet.mockResolvedValue({
+      ...page(['last'], 2),
+      total: 101,
+      totalPages: 2,
+    });
+    mockDelete.mockResolvedValue(true);
+    render(<CryptoTransactionTable searchParams={{ page: '2' }} />);
+    await screen.findByRole('checkbox', { name: /last/ });
+
+    mockGet.mockResolvedValue({ ...page([], 2), total: 100 });
+    await act(async () =>
+      fireEvent.click(screen.getByRole('button', { name: 'Eliminar' })),
+    );
+
+    expect(mockGet).toHaveBeenCalledTimes(2);
+    const pages = screen.getByRole('navigation', { name: 'Paginación' });
+    expect(
+      within(pages).getByRole('link', { name: 'Página anterior' }),
+    ).toHaveAttribute('href', '/investment/crypto?page=1');
+    expect(pages).toHaveTextContent(/^0 de 100.*2 \/ 2/);
   });
 
   it('reports a failed single delete', async () => {
