@@ -16,7 +16,8 @@ const ToastViewport = React.forwardRef<
   <ToastPrimitives.Viewport
     ref={ref}
     className={cn(
-      'fixed top-0 z-[100] flex max-h-screen w-full flex-col-reverse gap-2 p-3 pt-[calc(env(safe-area-inset-top)+12px)] sm:bottom-0 sm:right-0 sm:top-auto sm:flex-col md:max-w-[400px]',
+      // An older message keeps its place, so that its button does not move.
+      'fixed top-0 z-[100] flex max-h-screen w-full flex-col gap-2 p-3 pt-[calc(env(safe-area-inset-top)+12px)] sm:bottom-0 sm:right-0 sm:top-auto sm:flex-col-reverse md:max-w-[400px]',
       className,
     )}
     {...props}
