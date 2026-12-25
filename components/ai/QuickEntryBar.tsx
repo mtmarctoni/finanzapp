@@ -218,6 +218,7 @@ export function QuickEntryBar({
             <button
               key={example}
               type="button"
+              tabIndex={0}
               onClick={() => setText(example)}
               className="h-9 shrink-0 rounded-full bg-surface-3 px-3.5 text-[13px] font-medium text-subtle"
             >

@@ -670,6 +670,7 @@ export function QuickAddSheet({
           <div className="flex h-12 shrink-0 items-center gap-2 px-4">
             {mode === 'form' ? (
               <DialogPrimitive.Close
+                tabIndex={0}
                 aria-label="Cerrar"
                 className={cn(
                   'grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface-3 text-subtle transition active:scale-95',
@@ -681,6 +682,7 @@ export function QuickAddSheet({
             ) : (
               <button
                 type="button"
+                tabIndex={0}
                 onClick={() => {
                   setMode('form');
                   setDateMissing(false);
@@ -776,6 +778,7 @@ export function QuickAddSheet({
                 </div>
                 <button
                   type="button"
+                  tabIndex={0}
                   onClick={() => setMode('ai')}
                   aria-label="Escribir con IA"
                   className={cn(
@@ -787,6 +790,7 @@ export function QuickAddSheet({
                 </button>
                 <button
                   type="button"
+                  tabIndex={0}
                   onClick={() => setMode('receipt')}
                   aria-label="Foto de recibo"
                   className={cn(
@@ -1257,6 +1261,7 @@ function ChipRow({
           />
           <button
             type="button"
+            tabIndex={0}
             onClick={onCommit}
             className={cn(
               'h-11 rounded-[14px] bg-foreground px-4 text-sm font-semibold text-background',

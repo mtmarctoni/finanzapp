@@ -402,9 +402,11 @@ test.describe('Keyboard', () => {
     const amount = page.getByLabel('Cantidad');
     await expect(amount).toBeFocused();
     await page.keyboard.press('Shift+Tab'); // out of the form, where N is a letter
-    const sheet = await openWithN(page);
-    await sheet.getByRole('button', { name: 'Escribir con IA' }).focus();
-    await page.keyboard.press('Space');
+    await openWithN(page);
+    await page.keyboard.press('Shift+Tab'); // Gasto
+    await page.keyboard.press('Shift+Tab'); // Foto de recibo
+    await page.keyboard.press('Shift+Tab'); // Escribir con IA
+    await page.keyboard.press('Enter');
     const sentence = page.getByLabel('Describe tu entrada');
     await expect(sentence).toBeFocused();
     await page.keyboard.type('cena');

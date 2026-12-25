@@ -198,6 +198,26 @@ describe('Tab stops', () => {
     }
   });
 
+  it('has a tabindex on each button: Safari skips one without it', async () => {
+    const without = () =>
+      [...document.querySelectorAll('button:not([tabindex])')].map(
+        (button) => button.getAttribute('aria-label') ?? button.textContent,
+      );
+    await renderSheet();
+    click(category('Otra'));
+    expect(without()).toEqual([]);
+
+    click(screen.getByRole('button', { name: 'Escribir con IA' }));
+    expect(without()).toEqual([]);
+
+    click(screen.getByRole('button', { name: 'Volver' }));
+    click(screen.getByRole('button', { name: 'Foto de recibo' }));
+    expect(screen.getByLabelText('Sube una foto de un recibo')).toHaveAttribute(
+      'tabindex',
+      '0',
+    );
+  });
+
   it('has none on a box that scrolls, which Firefox would add', async () => {
     await renderSheet();
     act(() => que().focus());
