@@ -534,6 +534,22 @@ describe('FinanceTable', () => {
     );
   });
 
+  it('sends no delete when nobody is signed in', async () => {
+    jest.useFakeTimers();
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    mockSession = { status: 'unauthenticated', data: null };
+    render(<FinanceTable />);
+    fireEvent.click(await screen.findByLabelText('Eliminar entrada 1'));
+    await passUndoWindow();
+
+    expect(deleteEntries).not.toHaveBeenCalled();
+    expect(mockToast).toHaveBeenLastCalledWith({
+      title: 'Error al eliminar la entrada',
+      variant: 'destructive',
+    });
+    expect(screen.getByText('Salario')).toBeInTheDocument();
+  });
+
   it('stays on the page asked for when a copy is stored late', async () => {
     let store: () => void = () => undefined;
     (duplicateEntry as jest.Mock).mockReturnValue(
@@ -600,7 +616,11 @@ describe('FinanceTable', () => {
       render(<FinanceTable />);
       fireEvent.click(await screen.findByLabelText('Duplicar entrada 1'));
       fireEvent.click(button(que));
-      expect(screen.getByRole('dialog', { name: que })).toBeInTheDocument();
+      const inWindow = within(screen.getByRole('dialog', { name: que }));
+      const copy = inWindow.getByRole<HTMLButtonElement>('button', {
+        name: /^Duplicar/,
+      });
+      expect(copy.disabled).toBe(windowsLeft === 0);
 
       await act(async () => store());
       expect(screen.queryAllByRole('dialog')).toHaveLength(windowsLeft);

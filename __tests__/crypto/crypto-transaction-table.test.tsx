@@ -217,6 +217,61 @@ describe('CryptoTransactionTable', () => {
       }
     });
 
+    it('turns on only the buttons of the movement that is stored', async () => {
+      const stores: (() => void)[] = [];
+      mockDuplicate.mockImplementation(
+        async () =>
+          await new Promise<void>((resolve) => {
+            stores.push(resolve);
+          }),
+      );
+      mockGet.mockResolvedValue(page(['one', 'two']));
+      render(<CryptoTransactionTable />);
+      const copies = await screen.findAllByRole('button', { name: 'Duplicar' });
+      for (const copy of copies) fireEvent.click(copy);
+      for (const copy of copies) expect(copy).toBeDisabled();
+
+      await act(async () => stores[0]());
+      expect(copies[0]).toBeEnabled();
+      expect(copies[1]).toBeDisabled();
+    });
+
+    it('holds back the delete of the selected movements', async () => {
+      mockGet.mockResolvedValue(page(['one', 'two']));
+      render(<CryptoTransactionTable />);
+      fireEvent.click(await screen.findByRole('checkbox', { name: /one/ }));
+      const deleteSelected = screen.getByRole('button', {
+        name: 'Eliminar transacciones seleccionadas',
+      });
+      expect(deleteSelected).toBeEnabled();
+
+      fireEvent.click(screen.getAllByRole('button', { name: 'Duplicar' })[0]);
+      expect(deleteSelected).toBeDisabled();
+      await act(async () => store());
+      expect(deleteSelected).toBeEnabled();
+    });
+
+    it.each([
+      ['closes its own window', 0],
+      ['leaves the window of another movement open', 1],
+    ])('%s once it is stored', async (_name, opened) => {
+      mockGet.mockResolvedValue(page(['one', 'two']));
+      render(<CryptoTransactionTable />);
+      const phoneRows = await screen.findAllByRole('listitem');
+      fireEvent.click(screen.getAllByRole('button', { name: 'Duplicar' })[0]);
+      fireEvent.click(within(phoneRows[opened]).getByRole('button'));
+      const inWindow = within(screen.getByRole('dialog'));
+      for (const name of ['Duplicar', 'Eliminar']) {
+        const button = inWindow.getByRole<HTMLButtonElement>('button', {
+          name,
+        });
+        expect(button.disabled).toBe(opened === 0);
+      }
+
+      await act(async () => store());
+      expect(screen.queryAllByRole('dialog')).toHaveLength(opened);
+    });
+
     it('does not show a movement again that was deleted meanwhile', async () => {
       mockGet.mockResolvedValue(page(['one', 'two']));
       mockDelete.mockResolvedValue(true);
@@ -309,6 +364,7 @@ describe('CryptoTransactionTable', () => {
     });
 
     expect(mockDelete).toHaveBeenCalledTimes(2);
+    expect(mockGet).toHaveBeenCalledTimes(2);
     expect(rowCheckbox('ok')).not.toBeInTheDocument();
     expect(rowCheckbox('broken')).toBeInTheDocument();
     expect(window.alert).toHaveBeenCalledWith(
