@@ -1,11 +1,18 @@
 /** @jest-environment node */
 
+import { z } from 'zod';
+
 import * as unknown from '@/app/api/v1/agent/[[...path]]/route';
 import * as entries from '@/app/api/v1/agent/entries/route';
 import * as guide from '@/app/api/v1/agent/guide/route';
+import * as openapi from '@/app/api/v1/agent/openapi.json/route';
 import { loadGuide } from '@/lib/agent/lists';
 import { saveForAgent, type SaveOutcome } from '@/lib/agent/save';
-import type { AgentEntry, Guide } from '@/lib/agent/schema';
+import {
+  errorAnswerSchema,
+  type AgentEntry,
+  type Guide,
+} from '@/lib/agent/schema';
 import { verifyApiKey } from '@/lib/api-keys';
 import { logger } from '@/lib/logger';
 
@@ -24,7 +31,7 @@ const saveMock = jest.mocked(saveForAgent);
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 const METHODS: Method[] = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
-const ROUTES = { guide, entries, unknown };
+const ROUTES = { guide, entries, openapi, unknown };
 const KEY = { 'x-api-key': 'fa_agent_1' };
 
 const GUIDE: Guide = {
@@ -97,14 +104,53 @@ const ERROR = {
     'Error inesperado en FinanzApp. No se ha guardado nada; inténtalo de nuevo.',
 };
 
+type JsonSchema = Parameters<typeof z.fromJSONSchema>[0];
+
+/** For each operation and HTTP status, the answer that the description names. */
+let described: Record<string, Record<string, JsonSchema>>;
+
+beforeAll(async () => {
+  const response = openapi.GET(
+    new Request('http://localhost/api/v1/agent/openapi.json'),
+  );
+  const { paths } = await response.json();
+  const answers = (operation: {
+    responses: Record<
+      string,
+      { content: { 'application/json': { schema: JsonSchema } } }
+    >;
+  }) =>
+    Object.fromEntries(
+      Object.entries(operation.responses).map(([status, { content }]) => [
+        status,
+        content['application/json'].schema,
+      ]),
+    );
+  described = {
+    getGuide: answers(paths['/api/v1/agent/guide'].get),
+    saveEntry: answers(paths['/api/v1/agent/entries'].post),
+  };
+});
+
 async function read(response: Response) {
   expect(response.headers.get('content-type')).toContain('application/json');
   expect(response.headers.get('cache-control')).toBe('no-store');
   return { response, body: await response.json() };
 }
 
+/** Reads an answer, and checks it against the description of its status. */
+async function readAs(operation: string, response: Response) {
+  const answer = await read(response);
+  const schema = described[operation][response.status];
+  expect(schema).toBeDefined();
+  // Every object there is strict: a field it does not name fails here.
+  expect(z.fromJSONSchema(schema).parse(answer.body)).toEqual(answer.body);
+  return answer;
+}
+
 const getGuide = async (headers: Record<string, string> = KEY) =>
-  await read(
+  await readAs(
+    'getGuide',
     await guide.GET(
       new Request('http://localhost/api/v1/agent/guide', { headers }),
     ),
@@ -114,7 +160,8 @@ const save = async (
   headers: Record<string, string> = {},
   body: string = JSON.stringify(BODY),
 ) =>
-  await read(
+  await readAs(
+    'saveEntry',
     await entries.POST(
       new Request('http://localhost/api/v1/agent/entries', {
         method: 'POST',
@@ -311,6 +358,7 @@ describe('what does not exist', () => {
       const { response, body } = await read(await ROUTES.unknown[method]());
       expect(response.status).toBe(404);
       expect(body).toEqual(NOT_FOUND);
+      expect(errorAnswerSchema.parse(body)).toEqual(body);
     },
   );
 
@@ -323,6 +371,10 @@ describe('what does not exist', () => {
     ['entries', 'PUT'],
     ['entries', 'PATCH'],
     ['entries', 'DELETE'],
+    ['openapi', 'POST'],
+    ['openapi', 'PUT'],
+    ['openapi', 'PATCH'],
+    ['openapi', 'DELETE'],
   ] as const)('%s has no %s and says so in JSON', async (address, method) => {
     const handlers = ROUTES[address] as unknown as Record<
       Method,

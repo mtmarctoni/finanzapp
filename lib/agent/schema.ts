@@ -243,3 +243,9 @@ export const rateLimitedAnswerSchema = z.strictObject({
     description: 'Seconds to wait before the next request.',
   }),
 });
+
+/** No key, the wrong key, no such address, or FinanzApp failed. */
+export const errorAnswerSchema = z.strictObject({
+  status: z.enum(['unauthorized', 'wrong_key', 'not_found', 'error']),
+  message: z.string().meta({ description: 'One sentence for the person.' }),
+});
