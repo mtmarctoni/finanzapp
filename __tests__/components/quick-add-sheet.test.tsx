@@ -306,6 +306,39 @@ describe('"Otra"', () => {
   });
 
   it.each([
+    ['categoría', category, 'tipo'],
+    ['pago', payment, 'plataforma_pago'],
+  ])('saves a typed name without "Usar" too: %s', async (name, inRow, key) => {
+    await renderSheet();
+    fillAll();
+    click(inRow('Otra'));
+    fireEvent.change(screen.getByLabelText(`Añadir ${name}`), {
+      target: { value: 'Regalos ' },
+    });
+
+    click(screen.getByRole('button', { name: /^Guardar gasto/ }));
+    await waitFor(() =>
+      expect(createMock).toHaveBeenCalledWith(
+        expect.objectContaining({ [key]: 'Regalos' }),
+      ),
+    );
+  });
+
+  it('counts as a category as soon as a name is typed', async () => {
+    await renderSheet();
+    fillAmountAndQue();
+    click(payment('Tarjeta'));
+    click(category('Otra'));
+    const button = () => screen.getByRole('button', { name: /^(Falta|Guard)/ });
+    expect(button()).toHaveTextContent('Falta: categoría');
+    fireEvent.change(nameField(), { target: { value: 'Regalos' } });
+    expect(button()).toHaveTextContent(/^Guardar gasto/);
+
+    press('Escape');
+    expect(button()).toHaveTextContent('Falta: categoría');
+  });
+
+  it.each([
     ['Enter', () => press('Enter')],
     ['Usar', () => click(screen.getByRole('button', { name: 'Usar' }))],
   ])('puts the cursor on the new category after %s', async (_, close) => {
@@ -326,12 +359,17 @@ describe('"Otra"', () => {
     expect(category('Ocio')).toHaveFocus();
   });
 
-  it('leaves the cursor in the field of the other row', async () => {
+  it('keeps the name when the field of the other row opens', async () => {
     await renderSheet();
     click(payment('Otra'));
+    fireEvent.change(screen.getByLabelText('Añadir pago'), {
+      target: { value: 'Bizum' },
+    });
     click(category('Otra'));
 
     expect(nameField()).toHaveFocus();
+    expect(nameField()).toHaveValue('');
+    expect(payment('Bizum')).toHaveAttribute('aria-pressed', 'true');
   });
 
   it.each([
