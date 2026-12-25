@@ -559,6 +559,18 @@ describe('FinanceTable', () => {
       fireEvent.click(screen.getByLabelText(name));
       expect(mockGoTo.mock.calls).toEqual([[href]]);
     });
+
+    it('takes the search along to the edit page, to come back to it', async () => {
+      window.history.pushState(null, '', '/records?search=caf%C3%A9&page=2');
+      (getFinanceEntries as jest.Mock).mockResolvedValue(pageOne);
+      render(<FinanceTable />);
+
+      fireEvent.click(await screen.findByLabelText('Editar entrada 1'));
+      expect(mockGoTo.mock.calls).toEqual([
+        [`/edit/1?volver=${encodeURIComponent('?search=caf%C3%A9&page=2')}`],
+      ]);
+      window.history.pushState(null, '', '/');
+    });
   });
 
   it('opens the detail sheet from the keyboard-reachable description', async () => {

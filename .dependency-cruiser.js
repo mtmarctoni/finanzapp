@@ -133,11 +133,12 @@ module.exports = {
           '^lib/analytics-charts\\.ts$',
           '^lib/categories\\.ts$',
           '^lib/crypto/price-input\\.ts$',
-          // Pure entry-field helpers (tags, dato, payment labels): no db or
-          // server import.
+          // Pure entry helpers (tags, dato, payment labels, the address of the
+          // edit page): no db or server import.
           '^lib/entries/tags\\.ts$',
           '^lib/entries/dato\\.ts$',
           '^lib/entries/payment-label\\.ts$',
+          '^lib/entries/edit-link\\.ts$',
           // Pure search helpers (word split, accent fold, tag parameters).
           '^lib/search-text\\.ts$',
           // Typedefs re-exported from types/.

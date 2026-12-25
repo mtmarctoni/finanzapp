@@ -61,6 +61,7 @@ import { useListRows } from '@/hooks/use-list-rows';
 import { usePendingDelete } from '@/hooks/use-pending-delete';
 import { useToast } from '@/hooks/use-toast';
 import { deleteEntries, duplicateEntry, getFinanceEntries } from '@/lib/data';
+import { editHref } from '@/lib/entries/edit-link';
 import { parseTagMatch, parseTagParams } from '@/lib/search-text';
 import { cn, formatCurrency, shouldSplitTransaction } from '@/lib/utils';
 import { type PaginatedEntriesResponse } from '@/types/api';
@@ -539,7 +540,9 @@ export default function FinanceTable({
                       busy={isPending}
                       onToggle={() => toggleOne(entry.id)}
                       onOpen={() => setDetail(entry)}
-                      onEdit={() => goTo(`/edit/${entry.id}`)}
+                      onEdit={() =>
+                        goTo(editHref(entry.id, window.location.search))
+                      }
                       onDuplicate={() => handleDuplicate(entry.id)}
                       onDelete={() => handleDelete(entry.id)}
                     />

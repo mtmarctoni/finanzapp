@@ -198,6 +198,31 @@ test.describe('Keyboard', () => {
     ).toHaveCount(0);
   });
 
+  test('goes back to the same page of a search after a correction', async ({
+    page,
+  }) => {
+    const list = '/records?search=Alquiler&itemsPerPage=5&page=2';
+    await page.goto(list);
+    const rows = page.locator('tbody').getByRole('row');
+    const second = rows.nth(1).locator(':focus');
+    await expect(rows).toHaveCount(5);
+    await expect(async () => {
+      await page.keyboard.press('ArrowDown'); // pressed again until the page listens
+      await expect(second).toHaveCount(1, { timeout: 1000 });
+    }).toPass();
+    await page.keyboard.press('e');
+    await page.waitForURL(/\/edit\//);
+    await expect(
+      page.getByRole('button', { name: 'Actualizar' }),
+    ).toBeEnabled();
+    await page.keyboard.press('ControlOrMeta+Enter');
+
+    await page.waitForURL(list);
+    await expect(rows).toHaveCount(5);
+    await page.keyboard.press('ArrowDown');
+    await expect(second).toHaveCount(1);
+  });
+
   test('deletes a row and brings it back', async ({ page }) => {
     await page.goto('/records');
     const rows = page.locator('tbody').getByRole('row');
