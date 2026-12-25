@@ -55,7 +55,7 @@
   "dependencies": {
     "@ai-sdk/groq": "^3.0.86",
     "@ai-sdk/openai-compatible": "^2.0.96",
-    "@ai-sdk/react": "^3.0.354",
+    "@ai-sdk/react": "^3.0.355",
     "@hookform/resolvers": "^5.9.2",
     "@neondatabase/serverless": "0.9.5",
     "@openrouter/ai-sdk-provider": "^2.10.0",
@@ -70,7 +70,7 @@
     "@upstash/ratelimit": "^2.2.4",
     "@upstash/redis": "^1.41.1",
     "@vercel/postgres": "^0.10.0",
-    "ai": "^6.0.351",
+    "ai": "^6.0.352",
     "chart.js": "^4.6.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
