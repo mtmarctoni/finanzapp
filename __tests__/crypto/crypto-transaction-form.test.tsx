@@ -158,6 +158,26 @@ describe('CryptoTransactionForm', () => {
       expect(await save()).toMatchObject({ priceAtTransaction: null, fee: 0 });
     });
 
+    it('are not saved without a Cantidad', async () => {
+      await edit();
+      type(AMOUNT, '');
+      await save();
+      expect(update).not.toHaveBeenCalled();
+      expect(field(AMOUNT)).toHaveFocus();
+      expect(field(AMOUNT)).toHaveAccessibleDescription(
+        'La cantidad debe ser mayor a 0',
+      );
+    });
+
+    it.each(['deposit', 'withdrawal', 'genesis'] as const)(
+      'keep the price of a %s',
+      async (transactionType) => {
+        await edit({ transactionType });
+        type(PRICE, '12,5');
+        expect(await save()).toMatchObject({ priceAtTransaction: 12.5 });
+      },
+    );
+
     it.each([AMOUNT, PRICE, FEE, TOTAL])(
       'are not saved when %s cannot be read',
       async (label) => {
