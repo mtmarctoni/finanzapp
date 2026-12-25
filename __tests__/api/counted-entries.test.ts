@@ -63,9 +63,9 @@ describe('statistics leave out only pending captures at 0 €', () => {
     }
   });
 
-  it('lets every origen but a pending capture through', () => {
+  it('lets every origen but a pending one through', () => {
     expect(COUNTED_ENTRY_SQL).toBe(
-      "(cantidad <> 0 OR COALESCE(origen, '') NOT LIKE 'captura\\_revisar%')",
+      "(cantidad <> 0 OR COALESCE(origen, '') NOT LIKE '%\\_revisar%')",
     );
   });
 });

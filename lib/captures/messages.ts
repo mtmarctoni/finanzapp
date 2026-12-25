@@ -35,7 +35,7 @@ function dayLabel(dia: string, today: string): string {
   return `el ${d} ${MONTHS[m - 1]}`;
 }
 
-interface Summary {
+export interface EntrySummary {
   accion: string;
   que: string;
   /** Comercio. The text names the shop, or Qué for an entry without one. */
@@ -46,18 +46,22 @@ interface Summary {
   importe?: string;
   /** The full amount when only the owner's half of a shared payment was kept. */
   mitadDe?: number;
+  /** Saved before its amount was known. */
+  sinImporte?: boolean;
 }
 
-function describe(entry: Summary, today: string): string {
-  const amount =
-    entry.importe ??
-    (entry.mitadDe === undefined
-      ? euros(entry.cantidad)
-      : `${euros(entry.cantidad)} (${halfNote(entry.mitadDe)})`);
+/** "43,20 € en Mercadona, ayer"; "sin importe en Mercadona"; "ingreso sin importe de Zalando". */
+export function describeEntry(entry: EntrySummary, today: string): string {
+  const amount = entry.sinImporte
+    ? 'sin importe'
+    : (entry.importe ??
+      (entry.mitadDe === undefined
+        ? euros(entry.cantidad)
+        : `${euros(entry.cantidad)} (${halfNote(entry.mitadDe)})`));
   const shop = shopName(entry);
   const what =
     entry.accion === 'Ingreso'
-      ? `ingreso de ${amount} de ${shop}`
+      ? `ingreso ${entry.sinImporte ? amount : `de ${amount}`} de ${shop}`
       : `${amount} en ${shop}`;
   const when = dayLabel(entry.dia, today);
   return when === 'hoy' ? what : `${what}, ${when}`;
@@ -83,18 +87,34 @@ const REVIEW_TEXT: Record<
       : 'puede ser de la cuenta compartida, guardado entero',
   comercio_nuevo: 'comercio nuevo',
   categoria: 'comprueba la categoría',
+  falta_importe: 'falta el importe',
+  pago: 'comprueba la forma de pago',
+  agente_dudoso: 'el agente no estaba seguro',
 };
+
+/** "comercio nuevo, comprueba la categoría" */
+export function reasonWords(
+  reasons: readonly ReviewReason[],
+  ctx: ReasonContext,
+): string {
+  return reasons
+    .map((reason) => {
+      const text = REVIEW_TEXT[reason];
+      return typeof text === 'string' ? text : text(ctx);
+    })
+    .join(', ');
+}
 
 /** Nothing to check in particular; the owner still confirms it. */
 export function savedMessage(
-  entry: Summary & { plataforma_pago: string },
+  entry: EntrySummary & { plataforma_pago: string },
   today: string,
 ) {
-  return `Guardado: ${describe(entry, today)} (${entry.que}, ${entry.plataforma_pago}). Confírmalo en Registros > Capturas.`;
+  return `Guardado: ${describeEntry(entry, today)} (${entry.que}, ${entry.plataforma_pago}). Confírmalo en Registros > Capturas.`;
 }
 
 export function reviewMessage(
-  entry: Summary,
+  entry: EntrySummary,
   reasons: readonly ReviewReason[],
   today: string,
 ) {
@@ -102,17 +122,11 @@ export function reviewMessage(
     sinEuros: entry.cantidad === 0,
     mitad: entry.mitadDe !== undefined,
   };
-  const why = reasons
-    .map((r) => {
-      const text = REVIEW_TEXT[r];
-      return typeof text === 'string' ? text : text(ctx);
-    })
-    .join(', ');
-  return `Guardado para revisar (${why}): ${describe(entry, today)}. Revísalo en Registros > Capturas.`;
+  return `Guardado para revisar (${reasonWords(reasons, ctx)}): ${describeEntry(entry, today)}. Revísalo en Registros > Capturas.`;
 }
 
-export function duplicateMessage(entry: Summary, today: string) {
-  return `Esta captura ya estaba guardada: ${describe(entry, today)}. No se ha añadido nada.`;
+export function duplicateMessage(entry: EntrySummary, today: string) {
+  return `Esta captura ya estaba guardada: ${describeEntry(entry, today)}. No se ha añadido nada.`;
 }
 
 const UNREADABLE_TEXT: Record<UnreadableReason, string> = {

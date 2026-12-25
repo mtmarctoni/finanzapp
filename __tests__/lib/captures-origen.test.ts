@@ -1,5 +1,7 @@
 import {
+  agentOrigen,
   captureOrigen,
+  isFromAgent,
   parseOrigen,
   PENDING_ORIGEN_PATTERN,
   REVIEW_REASONS,
@@ -34,7 +36,51 @@ describe('captureOrigen', () => {
   });
 });
 
+describe('agentOrigen', () => {
+  it('is finished with nothing to check, and waits otherwise', () => {
+    expect(agentOrigen([])).toBe('agente');
+    expect(agentOrigen(['falta_importe', 'pago', 'agente_dudoso'])).toBe(
+      'agente_revisar:ipg',
+    );
+  });
+
+  it('stores a reason that is given twice only once', () => {
+    expect(agentOrigen(['pago', 'pago'])).toBe('agente_revisar:p');
+  });
+
+  it('fits the VARCHAR(32) column with every reason at once', () => {
+    expect(agentOrigen(ALL).length).toBeLessThanOrEqual(32);
+  });
+});
+
+describe('isFromAgent', () => {
+  it.each([
+    ['agente', true],
+    ['agente_revisar:n', true],
+    ['captura', false],
+    ['captura_revisar', false],
+    ['manual', false],
+    ['agentex', false],
+    [null, false],
+    [undefined, false],
+  ])('isFromAgent(%p) is %p', (origen, expected) => {
+    expect(isFromAgent(origen)).toBe(expected);
+  });
+});
+
 describe('parseOrigen', () => {
+  it('reads both kinds the same way', () => {
+    expect(parseOrigen('agente')).toEqual({ kind: 'reviewed' });
+    expect(parseOrigen('agente_revisar:n')).toEqual({
+      kind: 'pending',
+      reasons: ['comercio_nuevo'],
+    });
+    expect(parseOrigen(agentOrigen(ALL))).toEqual({
+      kind: 'pending',
+      reasons: ALL,
+    });
+  });
+
   it('reads back every reason it wrote, in order', () => {
     expect(parseOrigen(captureOrigen(ALL))).toEqual({
       kind: 'pending',
@@ -60,12 +106,17 @@ describe('parseOrigen', () => {
     });
   });
 
-  it.each(['manual', 'receipt', '', null, 'captura_revisarx'])(
-    'treats %p as not a capture',
-    (origen) => {
-      expect(parseOrigen(origen)).toEqual({ kind: 'other' });
-    },
-  );
+  it.each([
+    'manual',
+    'receipt',
+    '',
+    null,
+    'captura_revisarx',
+    'agente_revisarx',
+    'otro_revisar',
+  ])('treats %p as neither a capture nor from an agent', (origen) => {
+    expect(parseOrigen(origen)).toEqual({ kind: 'other' });
+  });
 });
 
 describe('PENDING_ORIGEN_PATTERN', () => {
@@ -88,6 +139,13 @@ describe('PENDING_ORIGEN_PATTERN', () => {
     expect(like(captureOrigen(['fecha']), PENDING_ORIGEN_PATTERN)).toBe(true);
     expect(like('captura', PENDING_ORIGEN_PATTERN)).toBe(false);
     expect(like('capturaXrevisar', PENDING_ORIGEN_PATTERN)).toBe(false);
+  });
+
+  it('matches both kinds that wait, and no finished one', () => {
+    expect(like('agente_revisar:n', PENDING_ORIGEN_PATTERN)).toBe(true);
+    expect(like('captura_revisar', PENDING_ORIGEN_PATTERN)).toBe(true);
+    expect(like('agente', PENDING_ORIGEN_PATTERN)).toBe(false);
+    expect(like('manual', PENDING_ORIGEN_PATTERN)).toBe(false);
   });
 });
 
@@ -113,6 +171,14 @@ describe('reviewLabel', () => {
   it('names a new shop and a doubtful category', () => {
     expect(reviewLabel('comercio_nuevo', plain)).toBe('Comercio nuevo');
     expect(reviewLabel('categoria', plain)).toBe('Comprueba la categoría');
+  });
+
+  it('names what is in doubt in an entry from an agent', () => {
+    expect(reviewLabel('falta_importe', plain)).toBe('Falta el importe');
+    expect(reviewLabel('pago', plain)).toBe('Comprueba la forma de pago');
+    expect(reviewLabel('agente_dudoso', plain)).toBe(
+      'El agente no estaba seguro',
+    );
   });
 
   it('has a label for every reason', () => {

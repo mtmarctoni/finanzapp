@@ -552,13 +552,14 @@ export async function deleteEntriesByIds(
 }
 
 /**
- * Mark a screenshot capture waiting for the owner (`captura_revisar...`) as
- * confirmed (`captura`), which also clears its stored review reasons. From
- * then on it counts as evidence of how the owner files that shop.
+ * Mark an entry waiting for the owner as confirmed: `captura_revisar...`
+ * becomes `captura` and `agente_revisar...` becomes `agente`, which also
+ * clears its stored review reasons. From then on it counts as evidence of how
+ * the owner files that shop.
  *
  * Returns whether it was confirmed. It is not when there is nothing to
- * promote: not a capture of this user, one already confirmed, or one saved
- * with a zero amount (a foreign payment with no euros on screen), which stays
+ * promote: not an entry of this user, one already confirmed, or one saved
+ * with a zero amount (its euros were not known), which stays
  * pending until the owner enters the euros. One statement, so the check and
  * the change cannot interleave.
  */
@@ -569,7 +570,7 @@ export async function promoteCapture(
   return await withClient(async (client) => {
     const result = await client.query(
       `UPDATE finance_entries
-          SET origen = 'captura',
+          SET origen = split_part(origen, '_revisar', 1),
               updated_at = NOW()
         WHERE id = $1
           AND user_id = $2
