@@ -22,7 +22,7 @@ interface ActionType {
 }
 
 /** A message without an end, such as the one with "Deshacer". */
-const waitsForAnswer = ({ open, duration }: ToastProps) =>
+export const waitsForAnswer = ({ open, duration }: ToastProps) =>
   open === true && duration === Infinity;
 
 let count = 0;

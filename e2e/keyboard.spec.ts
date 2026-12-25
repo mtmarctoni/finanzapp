@@ -228,6 +228,11 @@ test.describe('Keyboard', () => {
     const rows = page.locator('tbody').getByRole('row');
     await expect(rows.first()).toBeVisible();
     const before = await rows.count();
+    const edit = await rows
+      .first()
+      .getByRole('button', { name: /^Editar entrada/ })
+      .getAttribute('aria-label');
+    const deleted = page.getByLabel(edit ?? '', { exact: true });
     await expect(async () => {
       await page.keyboard.press('b'); // pressed again until the page listens
       await expect(
@@ -241,8 +246,17 @@ test.describe('Keyboard', () => {
       page.getByText('Registro eliminado', { exact: true }).first(),
     ).toBeVisible();
     await expect(rows).toHaveCount(before - 1);
+    await expect(deleted).toHaveCount(0);
+
+    // Neither Esc nor the next message takes "Deshacer" away.
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('d');
+    await expect(
+      page.getByText('Registro duplicado', { exact: true }).first(),
+    ).toBeVisible();
 
     await page.keyboard.press('ControlOrMeta+z');
-    await expect(rows).toHaveCount(before);
+    await expect(deleted).toHaveCount(1);
   });
 });
