@@ -152,6 +152,11 @@ describe('Cmd+Enter', () => {
     expect(press(note(), CMD_ENTER)).toBe(true);
   });
 
+  it('does not let Firefox press the button that has the focus', () => {
+    renderPage(<button type="button">Ingresar</button>);
+    expect(press(screen.getByRole('button'), CMD_ENTER)).toBe(false);
+  });
+
   it('waits for what the key did in the field', () => {
     function TagForm() {
       const [tag, setTag] = useState('');

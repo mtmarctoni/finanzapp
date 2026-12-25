@@ -60,8 +60,11 @@ function pressSave(event: KeyboardEvent) {
   const from = event.target instanceof Element ? event.target : null;
   if (from?.closest('a[href], [data-shortcuts="off"]')) return;
 
-  if (!findTarget('save')) return;
-  event.preventDefault();
+  const canSave = findTarget('save') !== null;
+  // Firefox presses the button that has the focus. After a save that is the one
+  // that opened the window: a second press would open it again.
+  if (canSave || from?.closest('button')) event.preventDefault();
+  if (!canSave) return;
   // Wait for what the key did in the field: a picked option, a typed tag.
   setTimeout(() => findTarget('save')?.click(), 0);
 }
