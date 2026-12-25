@@ -202,3 +202,44 @@ export const guideSchema = z.strictObject({
 });
 
 export type Guide = z.infer<typeof guideSchema>;
+
+/** The entry is saved, finished or waiting for the owner. */
+export const savedAnswerSchema = z.strictObject({
+  status: z.enum(['saved', 'needs_review']).meta({
+    description:
+      'saved: finished. needs_review: saved too, and it waits in the app for the owner.',
+  }),
+  message: z.string().meta({ description: 'One sentence for the person.' }),
+  entry: agentEntrySchema,
+  similar: agentEntrySchema.optional().meta({
+    description:
+      'An entry of the same day that may be the same purchase. It is another entry, and it stays.',
+  }),
+});
+
+/** The same request was already saved. Nothing was added. */
+export const duplicateAnswerSchema = z.strictObject({
+  status: z.literal('duplicate'),
+  message: z.string().meta({ description: 'One sentence for the person.' }),
+  entry: agentEntrySchema.meta({ description: 'The entry that is there.' }),
+});
+
+/** A mistake the agent can correct. Nothing was saved. */
+export const invalidAnswerSchema = z.strictObject({
+  status: z.literal('invalid'),
+  message: z.string().meta({ description: 'What is wrong, and what to send.' }),
+  field: z.string().optional().meta({ description: 'The field to correct.' }),
+  allowed: z
+    .array(z.string())
+    .optional()
+    .meta({ description: 'The values that this field takes.' }),
+});
+
+/** Too many requests in a minute, or too many saves in a day. */
+export const rateLimitedAnswerSchema = z.strictObject({
+  status: z.literal('rate_limited'),
+  message: z.string().meta({ description: 'One sentence for the person.' }),
+  retryAfter: z.number().meta({
+    description: 'Seconds to wait before the next request.',
+  }),
+});
