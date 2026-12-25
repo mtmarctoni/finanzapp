@@ -98,6 +98,13 @@ describe('TagInput', () => {
     expect(chips()).toEqual(['Viaje']);
   });
 
+  it('reaches the X of a chip with Tab in Safari', () => {
+    render(<Harness initial={['Casa']} />);
+    expect(
+      screen.getByRole('button', { name: 'Quitar etiqueta Casa' }),
+    ).toHaveAttribute('tabindex', '0');
+  });
+
   describe('the cursor', () => {
     afterEach(() => {
       Reflect.deleteProperty(window, 'matchMedia');

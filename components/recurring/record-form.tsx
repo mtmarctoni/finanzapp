@@ -119,6 +119,7 @@ function Switch({
         id={id}
         type="checkbox"
         role="switch"
+        tabIndex={0} // Safari skips a switch without it.
         checked={checked}
         aria-checked={checked}
         onChange={(e) => onChange(e.target.checked)}
