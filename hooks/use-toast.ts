@@ -5,7 +5,6 @@ import * as React from 'react';
 
 import type { ToastActionElement, ToastProps } from '@/components/ui/toast';
 
-const TOAST_LIMIT = 1;
 const TOAST_REMOVE_DELAY = 1000000;
 
 type ToasterToast = ToastProps & {
@@ -21,6 +20,10 @@ interface ActionType {
   DISMISS_TOAST: 'DISMISS_TOAST';
   REMOVE_TOAST: 'REMOVE_TOAST';
 }
+
+/** A message without an end, such as the one with "Deshacer". */
+const waitsForAnswer = ({ open, duration }: ToastProps) =>
+  open === true && duration === Infinity;
 
 let count = 0;
 
@@ -74,7 +77,7 @@ const reducer = (state: State, action: Action): State => {
     case 'ADD_TOAST':
       return {
         ...state,
-        toasts: [action.toast, ...state.toasts].slice(0, TOAST_LIMIT),
+        toasts: [action.toast, ...state.toasts.filter(waitsForAnswer)],
       };
 
     case 'UPDATE_TOAST':

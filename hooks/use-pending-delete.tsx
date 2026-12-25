@@ -87,8 +87,8 @@ const getSnapshot = () => pending;
 
 /**
  * Holds one batch of ids that are deleted on screen but not yet on the server.
- * The server delete runs when the undo window ends or when a new batch starts
- * (the app shows one toast at a time). Leaving the page does not cancel it.
+ * The server delete runs when the undo window ends or when a new batch starts.
+ * Leaving the page does not cancel it.
  */
 export function usePendingDelete(options: PendingDeleteOptions): {
   /** Ids hidden on screen and not yet deleted on the server. */
