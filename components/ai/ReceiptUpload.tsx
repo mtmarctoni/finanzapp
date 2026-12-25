@@ -49,7 +49,7 @@ export function ReceiptUpload({
   const [message, setMessage] = useState('');
   const viewRef = useRef<HTMLDivElement>(null);
 
-  if (status !== 'authenticated') return null;
+  if (status === 'unauthenticated') return null;
 
   async function handleAnalyze() {
     if (!file) return;

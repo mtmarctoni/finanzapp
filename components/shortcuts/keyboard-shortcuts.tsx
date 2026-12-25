@@ -138,14 +138,15 @@ function focusPage() {
 
 /** The one key listener of the app. It presses buttons already on screen. */
 export function KeyboardShortcuts(): null {
-  const { data: session } = useSession();
-  const signedIn = Boolean(session);
+  // The page is on screen before the app knows who is signed in: that can take
+  // more than a second. The first key must not wait for it.
+  const signedOut = useSession().status === 'unauthenticated';
   const { open: openQuickAdd } = useQuickAdd();
   const goTo = useGoTo();
   const goUntil = useRef(0);
 
   useEffect(() => {
-    if (!signedIn) return;
+    if (signedOut) return;
 
     const startGo = () => {
       goUntil.current = Date.now() + GO_WAIT_MS;
@@ -207,6 +208,7 @@ export function KeyboardShortcuts(): null {
     const onKeyDown = (event: KeyboardEvent) => {
       // Some browser extensions send key events that have no key.
       if (!event.key || MODIFIERS.has(event.key)) return;
+      if (window.location.pathname.startsWith('/auth')) return;
       if (isHeldEnter(event) || isOnOldRecord(event)) {
         event.preventDefault();
         return;
@@ -232,7 +234,7 @@ export function KeyboardShortcuts(): null {
       stopTracking();
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [signedIn, openQuickAdd, goTo]);
+  }, [signedOut, openQuickAdd, goTo]);
 
   return null;
 }

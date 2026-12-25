@@ -69,6 +69,29 @@ test.describe('Keyboard', () => {
     await expect(row).toContainText('Tipo Teclado E2E');
   });
 
+  test('listens before it knows who is signed in', async ({ page }) => {
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    await page.route('**/api/auth/session', async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto('/dashboard');
+    const sheet = page.getByRole('dialog', { name: 'Nuevo registro' });
+    await expect(async () => {
+      await page.keyboard.press('n'); // pressed again until the page listens
+      await expect(sheet).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 10_000 });
+    await page.keyboard.type('7,5');
+
+    const answered = page.waitForResponse('**/api/auth/session');
+    answer();
+    await answered;
+    await expect(sheet.getByLabel(/^Importe.*7,5/)).toBeVisible();
+  });
+
   test('corrects a category and saves with the keyboard', async ({ page }) => {
     await page.goto('/records');
     const edit = page.getByRole('button', { name: /Editar entrada/ }).first();

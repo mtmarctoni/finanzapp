@@ -51,7 +51,7 @@ export function QuickEntryBar({
     return () => clearTimeout(timer);
   }, [status]);
 
-  if (!mounted || sessionStatus !== 'authenticated') return null;
+  if (!mounted || sessionStatus === 'unauthenticated') return null;
 
   const handleSubmit = async (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();

@@ -23,8 +23,9 @@ jest.mock('ai', () => ({
   DefaultChatTransport: jest.fn(),
 }));
 
+let mockSession = 'authenticated';
 jest.mock('next-auth/react', () => ({
-  useSession: () => ({ status: 'authenticated', data: null }),
+  useSession: () => ({ status: mockSession, data: null }),
 }));
 
 jest.mock('@/components/ai/PaidFallbackDialog', () => ({
@@ -73,12 +74,27 @@ describe('ChatWidget', () => {
     mockStatus = 'ready';
     mockError = undefined;
     mockMessages = [];
+    mockSession = 'authenticated';
     mockSendMessage.mockClear();
   });
 
   afterEach(() => {
     jest.useRealTimers();
     Reflect.deleteProperty(window, 'matchMedia');
+  });
+
+  it('opens while the app still asks who is signed in', () => {
+    mockSession = 'loading';
+    render(<ChatWidget />);
+    act(() => openChat());
+    expect(field()).toHaveFocus();
+  });
+
+  it('stays away when nobody is signed in', () => {
+    mockSession = 'unauthenticated';
+    render(<ChatWidget />);
+    act(() => openChat());
+    expect(panel()).toBeNull();
   });
 
   it('gives the message input an accessible name', () => {

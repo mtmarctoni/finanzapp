@@ -9,12 +9,12 @@ import {
 } from '@/lib/crypto-data';
 import type { CryptoTransaction } from '@/types/finance';
 
-jest.mock('next-auth/react', () => ({
-  useSession: jest.fn(() => ({
-    data: { user: { id: 'test-user' } },
-    status: 'authenticated',
-  })),
-}));
+const SIGNED_IN = {
+  data: { user: { id: 'test-user' } },
+  status: 'authenticated',
+};
+let mockSession: object = SIGNED_IN;
+jest.mock('next-auth/react', () => ({ useSession: () => mockSession }));
 
 const mockGoTo = jest.fn();
 jest.mock('@/components/shortcuts/page-change', () => ({
@@ -92,6 +92,7 @@ function expectActionMarks(container: HTMLElement) {
 describe('CryptoTransactionTable', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockSession = SIGNED_IN;
     jest.spyOn(window, 'confirm').mockReturnValue(true);
     jest.spyOn(window, 'alert').mockImplementation(() => undefined);
     jest.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -169,6 +170,20 @@ describe('CryptoTransactionTable', () => {
           store = resolve;
         }),
       );
+    });
+
+    it.each([
+      ['copies while the app still asks who is signed in', 'loading', 1],
+      ['asks to sign in when nobody is signed in', 'unauthenticated', 0],
+    ])('%s', async (_name, status, copies) => {
+      mockSession = { status };
+      mockGet.mockResolvedValue(page(['one']));
+      render(<CryptoTransactionTable />);
+      await screen.findByRole('checkbox', { name: /one/ });
+
+      fireEvent.click(copyButton());
+      expect(mockDuplicate).toHaveBeenCalledTimes(copies);
+      expect(window.alert).toHaveBeenCalledTimes(1 - copies);
     });
 
     it('stores one copy when it is pressed twice', async () => {

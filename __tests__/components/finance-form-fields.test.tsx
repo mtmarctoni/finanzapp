@@ -14,9 +14,9 @@ import type { Entry } from '@/lib/definitions';
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: jest.fn(), refresh: jest.fn(), back: jest.fn() }),
 }));
-jest.mock('next-auth/react', () => ({
-  useSession: () => ({ data: { user: { id: 'u-1' } } }),
-}));
+const SIGNED_IN = { status: 'authenticated', data: { user: { id: 'u-1' } } };
+let mockSession: object = SIGNED_IN;
+jest.mock('next-auth/react', () => ({ useSession: () => mockSession }));
 jest.mock('@/lib/actions', () => ({
   createEntry: jest.fn(),
   updateEntry: jest.fn(),
@@ -334,6 +334,30 @@ describe('FinanceForm date', () => {
 
     choose('Fecha', '2026-12-24');
     expect((await create()).fecha).toMatch(/^2026-12-2/);
+  });
+});
+
+describe('FinanceForm sign-in', () => {
+  afterEach(() => {
+    mockSession = SIGNED_IN;
+  });
+
+  it('saves before the app knows who is signed in', async () => {
+    mockSession = { status: 'loading' };
+    await renderForm(<FinanceForm />);
+    fillNewEntry();
+    expect(await create()).toMatchObject({ que: 'Gasolina' });
+  });
+
+  it('asks a person who is not signed in to sign in again', async () => {
+    mockSession = { status: 'unauthenticated', data: null };
+    await renderForm(<FinanceForm />);
+    fillNewEntry();
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    expect(
+      await screen.findByText(/^Tu sesión ha caducado/),
+    ).toBeInTheDocument();
+    expect(createMock).not.toHaveBeenCalled();
   });
 });
 

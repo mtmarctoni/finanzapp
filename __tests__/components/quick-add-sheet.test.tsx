@@ -17,12 +17,8 @@ import { createEntry } from '@/lib/actions';
 
 const mockRouter = { push: jest.fn(), refresh: jest.fn() };
 jest.mock('next/navigation', () => ({ useRouter: () => mockRouter }));
-jest.mock('next-auth/react', () => ({
-  useSession: () => ({
-    status: 'authenticated',
-    data: { user: { id: 'u-1' } },
-  }),
-}));
+const mockSession = jest.fn();
+jest.mock('next-auth/react', () => ({ useSession: () => mockSession() }));
 jest.mock('@/lib/actions', () => ({ createEntry: jest.fn() }));
 jest.mock('@/hooks/use-toast', () => ({ toast: jest.fn() }));
 const mockOpenQuickAdd = jest.fn();
@@ -129,6 +125,10 @@ async function openFromPage() {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockSession.mockReturnValue({
+    status: 'authenticated',
+    data: { user: { id: 'u-1' } },
+  });
   localStorage.clear();
   Element.prototype.scrollIntoView = scrollIntoView;
   global.fetch = jest.fn(async () => ({
@@ -1028,6 +1028,38 @@ describe('A save', () => {
     expect(button()).toHaveTextContent(/^Guardar gasto/);
     expect(button().lastElementChild?.tagName).toBe('KBD');
   });
+});
+
+describe('Before the app knows who is signed in', () => {
+  beforeEach(() => mockSession.mockReturnValue({ status: 'loading' }));
+
+  it('saves: the server knows it', async () => {
+    await renderSheet();
+    fillAll();
+    press('Enter', { metaKey: true });
+    await waitFor(() => expect(createMock).toHaveBeenCalledTimes(1));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('is ready for a sentence and for a photo', async () => {
+    await renderSheet();
+    click(screen.getByRole('button', { name: 'Escribir con IA' }));
+    expect(screen.getByLabelText('Describe tu entrada')).toHaveFocus();
+    click(screen.getByRole('button', { name: 'Volver' }));
+    click(screen.getByRole('button', { name: 'Foto de recibo' }));
+    expect(
+      screen.getByLabelText('Sube una foto de un recibo'),
+    ).toBeInTheDocument();
+  });
+});
+
+it('asks a person who is not signed in to sign in again', async () => {
+  mockSession.mockReturnValue({ status: 'unauthenticated', data: null });
+  await renderSheet();
+  fillAll();
+  click(screen.getByRole('button', { name: /^Guardar gasto/ }));
+  expect(screen.getByText(/Tu sesión ha caducado/)).toBeInTheDocument();
+  expect(createMock).not.toHaveBeenCalled();
 });
 
 describe('"Escribir con IA"', () => {

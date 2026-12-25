@@ -46,7 +46,7 @@ beforeEach(() => {
 
 describe('ReceiptUpload', () => {
   it('stays hidden for an anonymous visitor', () => {
-    (useSession as jest.Mock).mockReturnValue({ status: 'loading' });
+    (useSession as jest.Mock).mockReturnValue({ status: 'unauthenticated' });
     render(<ReceiptUpload onParsed={onParsed} />);
     expect(screen.queryByLabelText(/recibo/i)).not.toBeInTheDocument();
   });
