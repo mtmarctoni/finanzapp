@@ -8,6 +8,7 @@ import {
 } from '@testing-library/react';
 import { useState } from 'react';
 
+import { rememberSave } from '@/components/quick-add/memory';
 import { QuickAddSheet } from '@/components/quick-add/quick-add-sheet';
 import { KeyboardShortcuts } from '@/components/shortcuts/keyboard-shortcuts';
 import { useEntriesChanged } from '@/hooks/use-entries-changed';
@@ -435,6 +436,179 @@ describe('The note', () => {
     pressWithEnter();
     expect(screen.queryByLabelText('Nota')).toBeNull();
     expect(noteButton()).toHaveFocus();
+  });
+});
+
+describe('The lists of choices', () => {
+  const LISTS = {
+    ...OPTIONS,
+    plataforma_pago: ['Tarjeta', 'Efectivo'],
+    hints: {
+      tipoAccion: { Comida: 'Gasto', Transporte: 'Gasto' },
+      byQue: { gasolina: { tipo: 'Transporte', plataforma_pago: 'Efectivo' } },
+    },
+  };
+  /** Holds the next lists back until the test lets them go. */
+  const holdLists = () => {
+    const { promise, resolve } = Promise.withResolvers<unknown>();
+    (global.fetch as jest.Mock).mockReturnValueOnce(promise);
+    return {
+      arrive: async (lists = LISTS) => {
+        await act(async () => resolve({ ok: true, json: async () => lists }));
+      },
+      fail: async () => {
+        await act(async () => resolve({ ok: false }));
+      },
+    };
+  };
+  const renderWithoutLists = () => {
+    const lists = holdLists();
+    render(
+      <>
+        <QuickAddSheet open onClose={onClose} />
+        <KeyboardShortcuts />
+      </>,
+    );
+    return lists;
+  };
+  const typeAmountAndQue = (name: string) => {
+    press('7');
+    fireEvent.change(que(), { target: { value: name } });
+  };
+  /** The last record on this device: Comida, paid with Tarjeta. */
+  const saveBefore = () => {
+    rememberSave({
+      accion: 'Gasto',
+      que: 'Cena',
+      tipo: 'Comida',
+      plataforma_pago: 'Tarjeta',
+      quien: 'Yo',
+    });
+  };
+  const chosen = (name: string) =>
+    within(row(name)).queryByRole('button', { pressed: true })?.textContent;
+  const saved = () =>
+    createMock.mock.calls.map(([entry]) => [
+      entry.que,
+      entry.tipo,
+      entry.plataforma_pago,
+    ]);
+
+  it('give a known Qué its choices when they arrive after it was typed', async () => {
+    saveBefore();
+    const lists = renderWithoutLists();
+    typeAmountAndQue('Gasolina');
+    await lists.arrive();
+    expect(chosen('Categoría')).toBe('Transporte');
+    expect(chosen('Pago')).toBe('Efectivo');
+  });
+
+  it('leave alone what was picked by hand', async () => {
+    saveBefore();
+    const lists = renderWithoutLists();
+    typeAmountAndQue('Gasolina');
+    click(category('Otra'));
+    fireEvent.change(screen.getByLabelText('Añadir categoría'), {
+      target: { value: 'Ocio' },
+    });
+    press('Enter');
+    await lists.arrive();
+    expect(chosen('Categoría')).toBe('Ocio');
+    expect(chosen('Pago')).toBe('Efectivo');
+  });
+
+  it('stay in use after a save until the new ones are there', async () => {
+    const first = holdLists();
+    render(<Page />);
+    act(() => screen.getByRole('button', { name: 'Abrir' }).click());
+    await first.arrive();
+    fillAll();
+    press('Enter');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    const second = holdLists();
+    await openFromPage();
+    typeAmountAndQue('Gasolina');
+    expect(chosen('Categoría')).toBe('Transporte');
+    await second.arrive({ ...LISTS, tipo: [...LISTS.tipo, 'Mascotas'] });
+    expect(category('Mascotas')).toBeInTheDocument();
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('do not bring back a category that does not fit the new type', async () => {
+    const first = holdLists();
+    render(<Page />);
+    act(() => screen.getByRole('button', { name: 'Abrir' }).click());
+    await first.arrive();
+    fillAll();
+    press('Enter');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    const second = holdLists();
+    await openFromPage();
+    typeAmountAndQue('Gasolina');
+    click(screen.getByRole('radio', { name: 'Ingreso' }));
+    await second.arrive();
+    expect(chosen('Categoría')).toBeUndefined();
+  });
+
+  it('hold up a save until they are there', async () => {
+    saveBefore();
+    const lists = renderWithoutLists();
+    typeAmountAndQue('Gasolina');
+    press('Enter', { metaKey: true });
+    await act(async () => {});
+    expect(createMock).not.toHaveBeenCalled();
+
+    await lists.arrive();
+    expect(saved()).toEqual([['Gasolina', 'Transporte', 'Efectivo']]);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('do not stop a save when they cannot be loaded', async () => {
+    saveBefore();
+    const lists = renderWithoutLists();
+    typeAmountAndQue('Gasolina');
+    press('Enter', { metaKey: true });
+    await lists.fail();
+    expect(saved()).toEqual([['Gasolina', 'Comida', 'Tarjeta']]);
+  });
+
+  it('can bring what is still missing, also when nothing was saved before', async () => {
+    const lists = renderWithoutLists();
+    typeAmountAndQue('Gasolina');
+    press('Enter', { metaKey: true });
+    await lists.arrive();
+    expect(saved()).toEqual([['Gasolina', 'Transporte', 'Efectivo']]);
+  });
+
+  it('show what is still missing when they do not know the Qué', async () => {
+    const lists = renderWithoutLists();
+    typeAmountAndQue('Pan');
+    press('Enter', { metaKey: true });
+    await lists.arrive();
+    expect(createMock).not.toHaveBeenCalled();
+    expect(category('Comida')).toHaveFocus();
+    expect(screen.getByRole('button', { name: /^Falta/ })).toBeEnabled();
+  });
+
+  it('bring the choices of a record that is gone from the screen too', async () => {
+    const lists = renderWithoutLists();
+    for (const name of ['Gasolina', 'Pan']) {
+      typeAmountAndQue(name);
+      press('Enter', { metaKey: true });
+      await act(async () => {});
+      press('n');
+    }
+    press('4');
+    await lists.arrive();
+    expect(saved()).toEqual([['Gasolina', 'Transporte', 'Efectivo']]);
+    expect(toastMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: expect.stringMatching(/^No se ha guardado: Pan · 7,00/),
+      }),
+    );
+    expect(shownAmount()).toBe('4');
   });
 });
 

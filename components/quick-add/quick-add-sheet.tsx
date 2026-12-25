@@ -95,6 +95,15 @@ const SAVED_TITLE: Record<Accion, string> = {
   Inversión: 'Inversión guardada',
 };
 
+const NO_OPTIONS: Options = {
+  hints: null,
+  tipo: [],
+  que: [],
+  plataforma_pago: [],
+  quien: ['Yo'],
+};
+const NOTHING_PICKED = { tipo: false, plataforma_pago: false };
+
 const MAX_INT_DIGITS = 7;
 
 const FOCUS_RING =
@@ -116,6 +125,44 @@ function displayAmount(raw: string) {
   const [i, d] = raw.split(/[.,]/) as [string, string?];
   const int = (i || '0').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
   return { int, dec: d === undefined ? '' : `,${d}` };
+}
+
+/** The lists of choices, or null when they cannot be loaded. */
+async function fetchOptions(): Promise<Options | null> {
+  try {
+    const response = await fetch('/api/options');
+    if (!response.ok) return null;
+    const data: Partial<Options> = await response.json();
+    return {
+      hints: data.hints ?? null,
+      tipo: data.tipo ?? [],
+      que: data.que ?? [],
+      plataforma_pago: data.plataforma_pago ?? [],
+      quien: data.quien?.length ? data.quien : ['Yo'],
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** This device's last save of a qué wins; otherwise fall back to history. */
+function lastSaveOf(
+  que: string,
+  memory: QuickAddMemory | null,
+  options: Options | null,
+) {
+  const key = que.trim().toLowerCase();
+  return memory?.byQue[key] ?? options?.hints?.byQue[key];
+}
+
+/** For a record that is gone from the screen. */
+function tellNotSaved(name: string) {
+  toast({
+    variant: 'destructive',
+    duration: Infinity,
+    title: `No se ha guardado: ${name}`,
+    description: 'Vuelve a añadirlo.',
+  });
 }
 
 function whenLabel(when: Date | null) {
@@ -155,6 +202,8 @@ export function QuickAddSheet({
   const [que, setQue] = useState('');
   const [tipo, setTipo] = useState('');
   const [plataforma, setPlataforma] = useState('');
+  /** What was picked by hand in this record. */
+  const [picked, setPicked] = useState(NOTHING_PICKED);
   const [quien, setQuien] = useState('Yo');
   const [now, setNow] = useState(() => new Date());
   /** The last complete date in the field; null is now. */
@@ -178,6 +227,8 @@ export function QuickAddSheet({
   const amountRef = useRef<HTMLDivElement>(null);
   /** Counts the records: a save can end when its record is gone from the screen. */
   const recordRef = useRef(0);
+  /** The newest request for the lists. Null: the next open asks for them. */
+  const listsRef = useRef<Promise<Options | null> | null>(null);
   /** What a key has moved the cursor to: the next Enter presses it. */
   const pointedRef = useRef<HTMLElement | null>(null);
 
@@ -194,6 +245,7 @@ export function QuickAddSheet({
     setQue('');
     setTipo(mem.recentTipos[0] ?? '');
     setPlataforma(mem.plataforma_pago ?? '');
+    setPicked(NOTHING_PICKED);
     setQuien(mem.quien ?? 'Yo');
     setNow(new Date());
     setWhen(null);
@@ -218,36 +270,20 @@ export function QuickAddSheet({
     };
   }, [open, startRecord]);
 
-  // Options are fetched once per page load, on first open.
+  // The old lists stay in use until the new ones are there.
+  const loadLists = useCallback(() => {
+    const request = fetchOptions();
+    listsRef.current = request;
+    void request.then((lists) => {
+      if (listsRef.current !== request) return;
+      setOptions((old) => lists ?? old ?? NO_OPTIONS);
+    });
+  }, []);
+
+  // Once per page load, on first open, and again after a save.
   useEffect(() => {
-    if (!open || options) return;
-    let cancelled = false;
-    fetch('/api/options')
-      .then(async (r) => (r.ok ? await r.json() : null))
-      .then((data: Partial<Options> | null) => {
-        if (cancelled) return;
-        setOptions({
-          hints: data?.hints ?? null,
-          tipo: data?.tipo ?? [],
-          que: data?.que ?? [],
-          plataforma_pago: data?.plataforma_pago ?? [],
-          quien: data?.quien?.length ? data.quien : ['Yo'],
-        });
-      })
-      .catch(() => {
-        if (!cancelled)
-          setOptions({
-            hints: null,
-            tipo: [],
-            que: [],
-            plataforma_pago: [],
-            quien: ['Yo'],
-          });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [open, options]);
+    if (open && !listsRef.current) loadLists();
+  }, [open, loadLists]);
 
   const tipoAccion = options?.hints?.tipoAccion;
 
@@ -301,16 +337,44 @@ export function QuickAddSheet({
   const applyQue = useCallback(
     (next: string) => {
       setQue(next);
-      // This device's last save wins; otherwise fall back to history.
-      const key = next.trim().toLowerCase();
-      const hit = memory?.byQue[key] ?? options?.hints?.byQue[key];
-      if (hit) {
-        setTipo(hit.tipo);
-        setPlataforma(hit.plataforma_pago);
+      const known = lastSaveOf(next, memory, options);
+      if (known) {
+        setTipo(known.tipo);
+        setPlataforma(known.plataforma_pago);
       }
     },
     [memory, options],
   );
+
+  const pick = useCallback(
+    (field: 'tipo' | 'plataforma_pago', next: string) => {
+      (field === 'tipo' ? setTipo : setPlataforma)(next);
+      setPicked((before) => ({ ...before, [field]: true }));
+    },
+    [],
+  );
+
+  /** The choices once these lists are there. A pick by hand stays. */
+  const choose = useCallback(
+    (lists: Options | null) => {
+      const known = lastSaveOf(que, memory, lists);
+      return {
+        tipo: known && !picked.tipo ? known.tipo : tipo,
+        plataforma_pago:
+          known && !picked.plataforma_pago ? known.plataforma_pago : plataforma,
+      };
+    },
+    [memory, picked, plataforma, que, tipo],
+  );
+
+  // The lists can arrive after the qué was typed.
+  const [usedOptions, setUsedOptions] = useState(options);
+  if (options !== usedOptions) {
+    setUsedOptions(options);
+    const choices = choose(options);
+    setTipo(choices.tipo);
+    setPlataforma(choices.plataforma_pago);
+  }
 
   // While a date is half typed, the label keeps the last complete one.
   const readDate = (field: HTMLInputElement) => {
@@ -326,9 +390,10 @@ export function QuickAddSheet({
       setAccion(next);
       // A category that belongs to another action is almost certainly wrong
       // now; clearing it makes the save button ask for one again.
-      if (tipo && tipoAccion?.[tipo] && tipoAccion[tipo] !== next) setTipo('');
+      if (tipo && tipoAccion?.[tipo] && tipoAccion[tipo] !== next)
+        pick('tipo', '');
     },
-    [tipo, tipoAccion],
+    [pick, tipo, tipoAccion],
   );
 
   const press = useCallback((key: string) => {
@@ -380,7 +445,10 @@ export function QuickAddSheet({
     async (withKeys: boolean) => {
       if (saving) return;
       const halfDate = dateRef.current?.validity.valid === false;
-      const stop = missing ?? (halfDate ? 'fecha' : null);
+      // The first lists can still bring the category and the payment.
+      const canCome =
+        !options && (missing === 'tipo' || missing === 'plataforma_pago');
+      const stop = (canCome ? null : missing) ?? (halfDate ? 'fecha' : null);
       if (stop) {
         setDateMissing(halfDate);
         pointAt(stop, withKeys);
@@ -396,27 +464,40 @@ export function QuickAddSheet({
       const isOnScreen = () => recordRef.current === record;
       const name = `${que.trim()} · ${formatCurrency(value)}`;
       const fecha = (when ?? new Date()).toISOString();
-      const cantidad = split ? value / 2 : value;
+      const choices = options
+        ? { tipo, plataforma_pago: plataforma }
+        : choose(await listsRef.current);
+      if (!choices.tipo || !choices.plataforma_pago) {
+        if (isOnScreen()) {
+          flushSync(() => setSaving(false));
+          pointAt(choices.tipo ? 'plataforma_pago' : 'tipo', withKeys);
+        } else tellNotSaved(name);
+        return;
+      }
+      const isSplit = shouldSplitTransaction(
+        choices.plataforma_pago,
+        nota,
+        accion,
+      );
       // Not after the answer: the next record may start before that.
-      rememberSave({ accion, tipo, que, plataforma_pago: plataforma, quien });
+      rememberSave({ accion, que, quien, ...choices });
       try {
         await createEntry({
           fecha,
           accion,
-          tipo,
           que: que.trim(),
-          plataforma_pago: plataforma,
-          cantidad,
+          cantidad: isSplit ? value / 2 : value,
           detalle1: nota.trim(),
           detalle2: '',
           quien,
+          ...choices,
         });
+        // The new qué/category/platform should be selectable next time.
+        listsRef.current = null;
         if (isOnScreen()) {
-          // The new qué/category/platform should be selectable next time.
-          setOptions(null);
           // At once: a window about to close would swallow the next key.
           flushSync(onClose);
-        }
+        } else loadLists();
         toast({ title: SAVED_TITLE[accion], description: name });
         router.refresh();
         notifyEntriesChanged();
@@ -425,23 +506,19 @@ export function QuickAddSheet({
           setError(
             'No se ha podido guardar. Revisa tu conexión e inténtalo otra vez.',
           );
-        } else {
-          toast({
-            variant: 'destructive',
-            duration: Infinity,
-            title: `No se ha guardado: ${name}`,
-            description: 'Vuelve a añadirlo.',
-          });
-        }
+        } else tellNotSaved(name);
       } finally {
         if (isOnScreen()) setSaving(false);
       }
     },
     [
       accion,
+      choose,
+      loadLists,
       missing,
       nota,
       onClose,
+      options,
       plataforma,
       pointAt,
       que,
@@ -449,7 +526,6 @@ export function QuickAddSheet({
       router,
       saving,
       session,
-      split,
       tipo,
       value,
       when,
@@ -522,10 +598,7 @@ export function QuickAddSheet({
 
   const commitDraft = () => {
     const v = draft.trim();
-    if (v) {
-      if (adding === 'tipo') setTipo(v);
-      if (adding === 'plataforma_pago') setPlataforma(v);
-    }
+    if (v && adding) pick(adding, v);
     setDraft('');
     setAdding(null);
   };
@@ -931,7 +1004,7 @@ export function QuickAddSheet({
                   }}
                   options={tipos}
                   value={tipo}
-                  onPick={setTipo}
+                  onPick={(t) => pick('tipo', t)}
                   renderIcon={(t) => <CategoryTile name={t} size="sm" />}
                 />
 
@@ -951,7 +1024,7 @@ export function QuickAddSheet({
                   }}
                   options={plataformas}
                   value={plataforma}
-                  onPick={setPlataforma}
+                  onPick={(p) => pick('plataforma_pago', p)}
                   renderIcon={(p) => {
                     const Icon = paymentIcon(p);
                     return (
