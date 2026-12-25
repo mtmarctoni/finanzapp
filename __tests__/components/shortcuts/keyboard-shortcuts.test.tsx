@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useSession } from 'next-auth/react';
 import { use, useState } from 'react';
+import { flushSync } from 'react-dom';
 
 import { OPEN_CHAT_EVENT } from '@/components/ai/chat-events';
 import { KeyboardShortcuts } from '@/components/shortcuts/keyboard-shortcuts';
@@ -172,6 +173,39 @@ describe('Cmd+Enter', () => {
     press(note(), CMD_ENTER);
     expect(save).toHaveBeenCalledTimes(1);
     expect(save).toHaveBeenCalledWith('gasolina');
+  });
+
+  it('saves also when the key has just closed the list it was pressed in', () => {
+    // jsdom has none. What has left the page is not visible.
+    Element.prototype.checkVisibility = function checkVisibility() {
+      return this.isConnected;
+    };
+    function OpenList() {
+      const [open, setOpen] = useState(true);
+      if (!open) return null;
+      return (
+        <div role="dialog">
+          <input
+            aria-label="Buscar"
+            // In a browser React is done before the key gets to the window.
+            onKeyDown={() => flushSync(() => setOpen(false))}
+          />
+        </div>
+      );
+    }
+    try {
+      renderPage(
+        <form>
+          <OpenList />
+          <SaveButton />
+        </form>,
+      );
+      press(screen.getByLabelText('Buscar'), CMD_ENTER);
+      expect(screen.queryByLabelText('Buscar')).toBeNull();
+      expect(save).toHaveBeenCalledTimes(1);
+    } finally {
+      Reflect.deleteProperty(Element.prototype, 'checkVisibility');
+    }
   });
 
   it('leaves a focused link and the Asistente alone', () => {
@@ -673,6 +707,72 @@ describe('rows', () => {
     row('A').focus();
     expect(tap('Backspace')).toBe(true);
     expect(onDelete).not.toHaveBeenCalled();
+  });
+
+  describe('Enter and Space on a button', () => {
+    const button = <button type="button">Eliminar</button>;
+    const old = {
+      page: (
+        <main aria-busy>
+          <ul>
+            <li data-shortcut-row>{button}</li>
+          </ul>
+        </main>
+      ),
+      list: (
+        <ul aria-busy>
+          <li data-shortcut-row>{button}</li>
+        </ul>
+      ),
+      row: (
+        <ul>
+          <li data-shortcut-row aria-busy>
+            {button}
+          </li>
+        </ul>
+      ),
+      window: (
+        <div role="dialog" data-state="open" aria-busy>
+          {button}
+        </div>
+      ),
+    };
+
+    it.each(Object.entries(old))(
+      'do nothing in a %s that is about to change',
+      (_name, place) => {
+        renderPage(place);
+        row('Eliminar').focus();
+        // False: the browser does not press the button.
+        expect(tap('Enter')).toBe(false);
+        expect(tap(' ')).toBe(false);
+      },
+    );
+
+    it('press it in a row that stays', () => {
+      renderPage(
+        <ul>
+          <li data-shortcut-row>{button}</li>
+        </ul>,
+      );
+      row('Eliminar').focus();
+      expect(tap('Enter')).toBe(true);
+      expect(tap(' ')).toBe(true);
+    });
+
+    it('still search and turn the page above and below old rows', () => {
+      renderPage(
+        <main aria-busy>
+          <input aria-label="Buscar" />
+          <button type="button">Siguiente</button>
+        </main>,
+      );
+      for (const el of [screen.getByLabelText('Buscar'), row('Siguiente')]) {
+        el.focus();
+        expect(tap('Enter')).toBe(true);
+        expect(tap(' ')).toBe(true);
+      }
+    });
   });
 
   it('deletes once for a key that is held down', () => {
