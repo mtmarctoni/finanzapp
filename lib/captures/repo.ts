@@ -1,4 +1,8 @@
-import { ORIGEN_CAPTURA, PENDING_ORIGEN_PATTERN } from '@/lib/captures/origen';
+import {
+  ORIGEN_AGENTE,
+  ORIGEN_CAPTURA,
+  PENDING_ORIGEN_PATTERN,
+} from '@/lib/captures/origen';
 import { withClient, withPool, type Queryable } from '@/lib/db';
 
 /**
@@ -44,11 +48,10 @@ export async function listPaymentPlatforms(userId: string): Promise<string[]> {
 }
 
 /**
- * Every capture still waiting for review, then the most recent reviewed or
- * confident ones. The reviewed half is an equality on `origen` and can use
- * the `(user_id, origen, fecha DESC)` index fully. The pending half is a
- * `LIKE` prefix match, which a btree index only serves under the C collation
- * or with `text_pattern_ops`; otherwise the index narrows it to the user and
+ * Every capture and every entry from an agent still waiting for review, then
+ * the most recent ones that do not wait. The `(user_id, origen, fecha DESC)`
+ * index finds the rows of the second list. The pattern of the first one
+ * starts with `%`, so there the index only narrows it to the user and
  * `origen` is filtered row by row, which is fine at one person's volume.
  */
 export async function listCaptures(
@@ -69,10 +72,10 @@ export async function listCaptures(
       pool.query(
         `SELECT ${columns}
            FROM finance_entries
-          WHERE user_id = $1 AND origen = $2
+          WHERE user_id = $1 AND origen = ANY($2::text[])
           ORDER BY fecha DESC, created_at DESC
           LIMIT $3`,
-        [userId, ORIGEN_CAPTURA, recentLimit],
+        [userId, [ORIGEN_CAPTURA, ORIGEN_AGENTE], recentLimit],
       ),
     ]);
     return {

@@ -1,8 +1,10 @@
 import {
   dailyLimitMessage,
+  describeEntry,
   duplicateMessage,
   invalidImageMessage,
   rateLimitedMessage,
+  reasonWords,
   reviewMessage,
   savedMessage,
   unreadableMessage,
@@ -17,6 +19,54 @@ const ENTRY = {
   cantidad: 43.2,
   dia: TODAY,
 };
+
+describe('describeEntry', () => {
+  it('names the amount, the shop and the day', () => {
+    expect(describeEntry({ ...ENTRY, dia: '2026-12-05' }, TODAY)).toBe(
+      '43,20 € en Mercadona, ayer',
+    );
+  });
+
+  it('describes an entry without an amount', () => {
+    expect(
+      describeEntry({ ...ENTRY, cantidad: 0, sinImporte: true }, TODAY),
+    ).toBe('sin importe en Mercadona');
+    expect(
+      describeEntry(
+        {
+          ...ENTRY,
+          accion: 'Ingreso',
+          detalle2: 'Zalando',
+          cantidad: 0,
+          sinImporte: true,
+        },
+        TODAY,
+      ),
+    ).toBe('ingreso sin importe de Zalando');
+  });
+});
+
+describe('reasonWords', () => {
+  const plain = { sinEuros: false, mitad: false };
+
+  it('joins the reasons in one line', () => {
+    expect(reasonWords(['comercio_nuevo', 'categoria'], plain)).toBe(
+      'comercio nuevo, comprueba la categoría',
+    );
+  });
+
+  it('words what is in doubt in an entry from an agent', () => {
+    expect(reasonWords(['falta_importe', 'pago', 'agente_dudoso'], plain)).toBe(
+      'falta el importe, comprueba la forma de pago, el agente no estaba seguro',
+    );
+  });
+
+  it('words the shared account by whether the half was stored', () => {
+    expect(reasonWords(['compartido'], { ...plain, mitad: true })).toBe(
+      'cuenta compartida, guardada la mitad',
+    );
+  });
+});
 
 describe('capture messages', () => {
   it('says what was saved, without the date when it is today', () => {
