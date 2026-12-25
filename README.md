@@ -35,6 +35,11 @@ fuerte, Cripto, Perfil). Sign-in is restricted to the names in
   free vision model and files the entry the same way; every one waits at
   `/records/captures` until the owner confirms it. See
   [docs/screenshot-capture.md](docs/screenshot-capture.md).
+- **Entries through a personal agent**: the owner says "15 euros on gas at
+  Repsol" to an agent such as Muse, which saves it with
+  `POST /api/v1/agent/entries`. The app fills in the rest the same way. An entry
+  with something to check waits at `/records/captures`. See
+  [docs/agent-api.md](docs/agent-api.md).
 - **Recurring records** (`/recurring`): bills, salary and other repeating
   entries.
 - **Analytics** (`/analytics`): summary cards, trends, spending breakdown,
@@ -181,6 +186,8 @@ services, see above).
 - [docs/public-entry-api.md](docs/public-entry-api.md): the public entry API.
 - [docs/screenshot-capture.md](docs/screenshot-capture.md): saving bank
   screenshots from the iPhone share sheet.
+- [docs/agent-api.md](docs/agent-api.md): saving entries through a personal
+  agent.
 - [AGENTS.md](AGENTS.md): commit convention, release versioning and the PR
   workflow.
 - [initial-context.md](initial-context.md): short project context for an agent

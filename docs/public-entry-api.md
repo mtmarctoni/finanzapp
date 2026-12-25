@@ -8,6 +8,9 @@ To save an entry from a screenshot instead of from JSON, use
 `POST /api/v1/captures` with the same API key; see
 [screenshot-capture.md](screenshot-capture.md).
 
+A personal agent, such as Muse, has its own address and its own kind of key; see
+[agent-api.md](agent-api.md).
+
 ## Endpoint
 
 - Method: `POST`
@@ -35,7 +38,13 @@ or
 Authorization: Bearer <your_api_key>
 ```
 
-Create and manage keys from the user page in the app.
+Create and manage keys from the user page in the app. The start of a key says
+what it opens:
+
+| Key         | How it is made                | What it opens                            |
+| ----------- | ----------------------------- | ---------------------------------------- |
+| `fa_agent_` | With "Para un agente" on      | Only `/api/v1/agent`                     |
+| `fa_`       | Without it, as all older keys | `/api/v1/entries` and `/api/v1/captures` |
 
 ## Content Type
 
@@ -226,6 +235,23 @@ Body:
 {
   "error": "Unauthorized",
   "message": "Invalid or missing API key. Provide it via X-API-Key header or Authorization: Bearer <key>."
+}
+```
+
+### A key for an agent
+
+Status:
+
+```http
+403 Forbidden
+```
+
+Body:
+
+```json
+{
+  "error": "Forbidden",
+  "message": "This key is for agents and opens only /api/v1/agent. Use a key made without \"Para un agente\"."
 }
 ```
 

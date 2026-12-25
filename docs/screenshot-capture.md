@@ -7,6 +7,10 @@ with a free vision model, files the entry the way the owner files that shop,
 and the Shortcut shows the reply as a notification. Every capture then waits in
 Registros > Capturas until the owner confirms it.
 
+Registros > Capturas also holds what a personal agent saved
+([agent-api.md](agent-api.md)). Those entries share the state and the reasons
+described here, but they wait only when there is something to check.
+
 iOS does not let a web app appear in the share sheet, so the Shortcut is the
 way in. It is built once by hand; the steps are below and on `/user` under
 "Capturas desde el iPhone".
@@ -38,7 +42,8 @@ way in. It is built once by hand; the steps are below and on `/user` under
   through the edit form with an amount above zero, turns it into `captura`,
   which clears the reasons. A capture saved at 0 € stays pending until it is
   saved with its euros. Captures saved before December 2026 keep the state they
-  had: those without a doubt were stored as `captura` straight away.
+  had: those without a doubt were stored as `captura` straight away. An entry
+  from an agent uses `agente` in the same way; see the table of states below.
 - **It fails closed.** Anything the reader does not positively recognise (a
   currency, a direction, a document label, a sign) becomes a review reason;
   it is never mapped to the common case.
@@ -60,25 +65,41 @@ Nothing is saved when:
 
 Otherwise the capture is saved and waits for the owner. It is a bare
 `captura_revisar` when nothing below applies, and `captura_revisar:<codes>`
-with every reason that does:
+with every reason that does. An entry from an agent uses the same column:
 
-| Reason           | Code | Shown on the row       | When                                                                                      |
-| ---------------- | ---- | ---------------------- | ----------------------------------------------------------------------------------------- |
-| `confianza`      | `c`  | Lectura poco segura    | The model's confidence is below 0.7 (0 when it gave none)                                 |
-| `duplicado`      | `d`  | Posible duplicado      | Same shop, whole amount and direction within a day of an existing entry; see "Duplicates" |
-| `moneda`         | `m`  | see below              | Any recognised foreign currency, or a euro read with two different amounts                |
-| `sin_moneda`     | `u`  | Moneda no indicada     | No currency read, or one not recognised                                                   |
-| `fecha`          | `f`  | Fecha dudosa           | Date missing or in the future (today is used), or older than 60 days (kept)               |
-| `lista`          | `l`  | Elegido de una lista   | A list of movements with one highlighted                                                  |
-| `documento`      | `k`  | Tipo de captura dudoso | The document label is not one of the known ones                                           |
-| `direccion`      | `r`  | Gasto o ingreso dudoso | The direction is not recognised, or the printed sign contradicts it                       |
-| `importe_alto`   | `a`  | Importe alto           | The euro amount is above 1000 €                                                           |
-| `compartido`     | `s`  | see below              | The shared-account rule applies, or the read and the shop's history disagree              |
-| `comercio_nuevo` | `n`  | Comercio nuevo         | No entry in the ledger is from this shop                                                  |
-| `categoria`      | `t`  | Comprueba la categoría | See "Shop, category and platform"                                                         |
+| `origen`                  | What it is                                                                |
+| ------------------------- | ------------------------------------------------------------------------- |
+| `captura_revisar`         | A capture that waits, with nothing in particular to check                 |
+| `captura_revisar:<codes>` | A capture that waits, with something to check                             |
+| `captura`                 | A capture that the owner confirmed                                        |
+| `agente_revisar:<codes>`  | An entry from an agent that waits, with something to check                |
+| `agente`                  | An entry from an agent with nothing to check, or that the owner confirmed |
+
+These are the reasons. "When" is about a capture, except in the last three rows.
+An entry from an agent also uses `d`, `f`, `a`, `s`, `n` and `t`, and
+[agent-api.md](agent-api.md) says when:
+
+| Reason           | Code | Shown on the row           | When                                                                                      |
+| ---------------- | ---- | -------------------------- | ----------------------------------------------------------------------------------------- |
+| `confianza`      | `c`  | Lectura poco segura        | The model's confidence is below 0.7 (0 when it gave none)                                 |
+| `duplicado`      | `d`  | Posible duplicado          | Same shop, whole amount and direction within a day of an existing entry; see "Duplicates" |
+| `moneda`         | `m`  | see below                  | Any recognised foreign currency, or a euro read with two different amounts                |
+| `sin_moneda`     | `u`  | Moneda no indicada         | No currency read, or one not recognised                                                   |
+| `fecha`          | `f`  | Fecha dudosa               | Date missing or in the future (today is used), or older than 60 days (kept)               |
+| `lista`          | `l`  | Elegido de una lista       | A list of movements with one highlighted                                                  |
+| `documento`      | `k`  | Tipo de captura dudoso     | The document label is not one of the known ones                                           |
+| `direccion`      | `r`  | Gasto o ingreso dudoso     | The direction is not recognised, or the printed sign contradicts it                       |
+| `importe_alto`   | `a`  | Importe alto               | The euro amount is above 1000 €                                                           |
+| `compartido`     | `s`  | see below                  | The shared-account rule applies, or the read and the shop's history disagree              |
+| `comercio_nuevo` | `n`  | Comercio nuevo             | No entry in the ledger is from this shop                                                  |
+| `categoria`      | `t`  | Comprueba la categoría     | See "Shop, category and platform"                                                         |
+| `falta_importe`  | `i`  | Falta el importe           | Agent only: no amount was sent                                                            |
+| `pago`           | `p`  | Comprueba la forma de pago | Agent only: no payment method was sent, and the shop is not known                         |
+| `agente_dudoso`  | `g`  | El agente no estaba seguro | Agent only: the agent was not sure that it understood                                     |
 
 On the row, the shop is the title, and "Comida · Supermercado · Revolut" is
-below it. A capture with no reason shows nothing more than that.
+below it. Every row also says "Desde una captura" or "Desde un agente". A
+capture with no reason shows nothing more than that.
 
 Two reasons are worded by the entry they are on, on the row and in the
 notification:
@@ -108,8 +129,8 @@ Details:
     original: 1.500,00 JPY", or "18,90 (moneda no indicada)"). The review
     list heads that row with the original amount and keeps Confirmar disabled
     until a euro amount above 0 is entered through Editar.
-- **Statistics.** A pending capture at 0 € is a placeholder, not a 0 €
-  purchase. One shared condition (`COUNTED_ENTRY_SQL` in
+- **Statistics.** A pending entry at 0 €, from a capture or an agent, is a
+  placeholder, not a 0 € purchase. One shared condition (`COUNTED_ENTRY_SQL` in
   `lib/captures/origen.ts`) leaves exactly those rows out of every count,
   average, minimum and list of transactions in analytics, `/api/stats`, the
   dashboard summary and the assistant's tools. Every other row, including
@@ -151,11 +172,12 @@ Details:
   compared: the amount on screen, and twice the stored amount of an entry on
   the shared account. So the same payment is found whichever platform each copy
   is stored under, including entries typed by hand. Pending captures count
-  here: two screenshots of one payment find each other.
+  here: two screenshots of one payment find each other. So do a screenshot and
+  the same payment told to an agent.
 - **Concurrent captures.** The duplicate check and the insert run in one
   transaction holding a per-user advisory lock, so two different screenshots
   of one payment sent together are checked one after the other and the
-  second is flagged.
+  second is flagged. A save from an agent holds the same lock.
 - **Date and time.** A time on screen is stored as that Madrid wall-clock
   time, unless that instant falls on the previous UTC day (Madrid's first
   hour after midnight, two in summer). Then, as without a time, the entry is
@@ -325,7 +347,8 @@ Left as they are for now.
 `POST /api/v1/captures`
 
 - Auth: `X-API-Key: <key>` or `Authorization: Bearer <key>`, the same keys as
-  [the public entry API](public-entry-api.md), created on `/user`.
+  [the public entry API](public-entry-api.md), created on `/user`. A key for an
+  agent does not work here.
 - Body: `multipart/form-data` with the image in the field `image`. JPEG, PNG,
   WebP or HEIC, 4 MB at most (checked by content, not by the declared type).
   A body whose `Content-Length` is already above that, plus room for the
@@ -351,6 +374,7 @@ Every response is JSON with `status` and a Spanish `message` ready to show:
 | 422  | `unreadable`    | Nothing usable read                   | `reason`                          |
 | 503  | `unavailable`   | The free vision model failed          |                                   |
 | 401  | `unauthorized`  | Missing or invalid key                |                                   |
+| 403  | `wrong_key`     | A key for an agent                    |                                   |
 | 429  | `rate_limited`  | Over the limit                        | `retryAfter` (seconds)            |
 | 400  | `invalid_image` | Not multipart, or no `image` field    |                                   |
 | 413  | `invalid_image` | Larger than 4 MB                      |                                   |
@@ -458,8 +482,10 @@ copy. With the movement on screen, two taps on the back take the screenshot
 and send it.
 
 **Reviewing.** Open the installed app, then Registros > Capturas (the
-Registros tab shows the number waiting). Every capture waits there. Confirm,
-edit (the normal edit form, which returns to the list) or delete each one.
+Registros tab shows the number waiting). Every capture waits there, under "Por
+revisar", together with the entries from an agent that have something to check.
+The number counts both. Confirm, edit (the normal edit form, which returns to the
+list) or delete each one.
 
 ## Checking the reader on real pictures
 
