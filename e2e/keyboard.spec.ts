@@ -72,8 +72,7 @@ test.describe('Keyboard', () => {
 
     await page.keyboard.type('Tipo E2E');
     await expect(page.getByRole('option', { name: /Tipo E2E/ })).toBeVisible();
-    await page.keyboard.press('Enter');
-    await page.keyboard.press('ControlOrMeta+Enter');
+    await page.keyboard.press('ControlOrMeta+Enter'); // picks it, and saves
 
     await page.waitForURL('/records');
     await expect(
@@ -138,6 +137,12 @@ test.describe('Keyboard', () => {
     await page.keyboard.press('Delete'); // the rows are still the old ones
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Delete');
+    await rows
+      .first()
+      .getByRole('button', { name: /Eliminar entrada/ })
+      .focus();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Space');
     await expect(rows.first()).toHaveText(old);
     letRowsIn();
 

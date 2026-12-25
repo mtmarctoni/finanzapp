@@ -12,7 +12,14 @@ import { trackInputMode } from './reached-with-keys';
 import { moveRow, pressRowAction, rememberPlace } from './rows';
 import { focusSearch } from './search';
 import { openShortcuts } from './shortcut-events';
-import { findTarget, isTyping, openWindow, pressButton } from './targets';
+import {
+  findTarget,
+  isTyping,
+  openWindow,
+  pressButton,
+  ROW,
+  takesKeys,
+} from './targets';
 
 /** Pressed alone, these are not keys of their own. */
 const MODIFIERS = new Set([
@@ -67,6 +74,19 @@ function isHeldEnter(event: KeyboardEvent) {
   const makesLines =
     event.target instanceof HTMLTextAreaElement && !isSaveKey(event);
   return event.key === 'Enter' && event.repeat && !makesLines;
+}
+
+/**
+ * The browser itself presses a button with Enter and Space, also in a row that
+ * is about to change. A list that the key has just closed is not such a place.
+ */
+function isOnOldRecord(event: KeyboardEvent) {
+  if (event.key !== 'Enter' && event.key !== ' ') return false;
+  const record =
+    event.target instanceof Element
+      ? event.target.closest(`${ROW}, [role="dialog"]`)
+      : null;
+  return record?.isConnected === true && !takesKeys(record);
 }
 
 function pressUndo(event: KeyboardEvent): boolean {
@@ -181,7 +201,7 @@ export function KeyboardShortcuts(): null {
     const onKeyDown = (event: KeyboardEvent) => {
       // Some browser extensions send key events that have no key.
       if (!event.key || MODIFIERS.has(event.key)) return;
-      if (isHeldEnter(event)) {
+      if (isHeldEnter(event) || isOnOldRecord(event)) {
         event.preventDefault();
         return;
       }
