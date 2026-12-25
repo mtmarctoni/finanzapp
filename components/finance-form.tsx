@@ -265,33 +265,9 @@ export function FinanceForm({
     defaultValues: getDefaultValues(),
   });
 
-  // Before the effect below: its `reset` forgets the fields until they render.
   useEffect(() => {
     if (!isTouchScreen()) form.setFocus('cantidad', { shouldSelect: true });
   }, [form]);
-
-  // Update form when parsedData changes (in case it arrives after mount)
-  useEffect(() => {
-    if (parsedData && !entry) {
-      const now = new Date();
-      form.reset({
-        fecha: parsedData.fecha ?? localFields(now, timeZone).fecha,
-        hora: parsedData.hora ?? localFields(now, timeZone).hora,
-        minuto: parsedData.minuto ?? localFields(now, timeZone).minuto,
-        tipo: parsedData.tipo ?? '',
-        accion: parsedData.accion ?? '',
-        que: parsedData.que ?? '',
-        plataforma_pago: parsedData.plataforma_pago ?? '',
-        // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- cantidad can be NaN (parseFloat of query params); || falls back to 0
-        cantidad: parsedData.cantidad || 0,
-        detalle1: parsedData.detalle1 ?? '',
-        detalle2: parsedData.detalle2 ?? '',
-        quien: parsedData.quien ?? 'Yo',
-        tags: [],
-        ...NO_DATO,
-      });
-    }
-  }, [parsedData, entry, form, timeZone]);
 
   // A Qué saved before with a unit offers the dato, unit prefilled. Only a
   // dato that a hint opened and no one has typed into follows the Qué; once
