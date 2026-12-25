@@ -78,6 +78,8 @@ export function QuickEntryBar({
       });
 
       const data = await response.json();
+      // The person has left, and may be typing a record by hand.
+      if (!sentenceRef.current) return;
 
       if (data.success && data.parsedData) {
         const queryParams = new URLSearchParams();
@@ -143,6 +145,7 @@ export function QuickEntryBar({
       });
 
       const data = await response.json();
+      if (!sentenceRef.current) return;
 
       if (data.success && data.parsedData) {
         const queryParams = new URLSearchParams();

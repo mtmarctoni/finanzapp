@@ -89,6 +89,23 @@ describe('ReceiptUpload', () => {
     });
   });
 
+  it('hands over nothing once the person has left', async () => {
+    const fetchMock = mockFetch({
+      success: true,
+      parsedData: { cantidad: 12 },
+    });
+    const { unmount } = render(<ReceiptUpload onParsed={onParsed} />);
+    pick();
+    fireEvent.click(screen.getByRole('button', { name: /analizar/i }));
+    unmount();
+
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(onParsed).not.toHaveBeenCalled();
+  });
+
   it('marks a low-confidence read for review', async () => {
     mockFetch({
       success: true,
