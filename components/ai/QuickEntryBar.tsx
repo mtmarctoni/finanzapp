@@ -2,8 +2,9 @@
 
 import { Sparkles, Loader2, AlertCircle, Wand2 } from 'lucide-react';
 import { useSession } from 'next-auth/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
+import { isTouchScreen } from '@/components/shortcuts/first-field';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
@@ -38,9 +39,17 @@ export function QuickEntryBar({
   const [fallbackError, setFallbackError] = useState<FallbackError | null>(
     null,
   );
+  const sentenceRef = useRef<HTMLInputElement>(null);
 
   // eslint-disable-next-line react-hooks/set-state-in-effect -- canonical hydration-detect pattern
   useEffect(() => setMounted(true), []);
+
+  // The message goes away by itself, or with the next try.
+  useEffect(() => {
+    if (status !== 'error') return;
+    const timer = setTimeout(() => setStatus('idle'), 4000);
+    return () => clearTimeout(timer);
+  }, [status]);
 
   if (!mounted || sessionStatus !== 'authenticated') return null;
 
@@ -50,6 +59,9 @@ export function QuickEntryBar({
     const trimmed = text.trim();
     if (!trimmed) return;
 
+    // Closes the on-screen keyboard of a phone, so that the answer is visible.
+    if (isTouchScreen()) sentenceRef.current?.blur();
+    else sentenceRef.current?.focus();
     setStatus('loading');
     setMessage('');
     setFallbackError(null);
@@ -105,13 +117,11 @@ export function QuickEntryBar({
       } else {
         setStatus('error');
         setMessage(data.error ?? 'Error al procesar.');
-        setTimeout(() => setStatus('idle'), 4000);
       }
     } catch (error) {
       console.error('Parse error:', error);
       setStatus('error');
       setMessage('Error de conexión.');
-      setTimeout(() => setStatus('idle'), 4000);
     }
   };
 
@@ -160,13 +170,11 @@ export function QuickEntryBar({
       } else {
         setStatus('error');
         setMessage(data.error ?? 'Error al procesar con modelo de pago.');
-        setTimeout(() => setStatus('idle'), 4000);
       }
     } catch (error) {
       console.error('Paid fallback error:', error);
       setStatus('error');
       setMessage('Error de conexión.');
-      setTimeout(() => setStatus('idle'), 4000);
     }
   };
 
@@ -191,16 +199,18 @@ export function QuickEntryBar({
         <div className="relative">
           <Sparkles className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle" />
           <Input
+            ref={sentenceRef}
             type="text"
             aria-label="Describe tu entrada"
             placeholder="50 € cena ayer con tarjeta"
             value={text}
             onChange={(e) => setText(e.target.value)}
-            disabled={status === 'loading'}
+            // Not `disabled`: the browser would take the cursor away.
+            readOnly={status === 'loading'}
             // oxlint-disable-next-line jsx-a11y/no-autofocus -- the bar opens to type an entry
             autoFocus
             enterKeyHint="go"
-            className="h-12 rounded-[14px] pl-10 text-base"
+            className="h-12 rounded-[14px] pl-10 text-base read-only:cursor-not-allowed read-only:opacity-50"
           />
         </div>
         <div className="rail -mx-4 px-4">
