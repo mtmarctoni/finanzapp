@@ -1,8 +1,34 @@
 import { randomBytes } from 'node:crypto';
 
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 
 import { signInAsTestUser } from './utils/auth';
+
+/** Opens "Nuevo registro" on the page and waits for its categories. */
+async function openWithN(page: Page) {
+  const sheet = page.getByRole('dialog', { name: 'Nuevo registro' });
+  await expect(async () => {
+    await page.keyboard.press('n'); // pressed again until the page listens
+    await expect(sheet).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  // The categories have loaded: "Otra" is not alone in its row.
+  await expect(
+    sheet.getByRole('group', { name: 'Categoría' }).getByRole('button').nth(1),
+  ).toBeVisible();
+  return sheet;
+}
+
+/** From the amount to the first payment: only the date is left to choose. */
+async function fillIn(page: Page, amount: string, que: string) {
+  await page.keyboard.type(amount);
+  await page.keyboard.press('Tab');
+  await page.keyboard.type(que);
+  await page.keyboard.press('Tab'); // Añadir nota
+  await page.keyboard.press('Tab'); // Categoría
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab'); // Pago
+  await page.keyboard.press('Enter');
+}
 
 /**
  * The app without the mouse. Safari skips plain buttons with Tab, so the
@@ -16,19 +42,8 @@ test.describe('Keyboard', () => {
 
   test('adds a record without the mouse', async ({ page }) => {
     const que = `Teclado E2E ${randomBytes(4).toString('hex')}`;
-    const sheet = page.getByRole('dialog', { name: 'Nuevo registro' });
     await page.goto('/records');
-    await expect(async () => {
-      await page.keyboard.press('n'); // pressed again until the page listens
-      await expect(sheet).toBeVisible({ timeout: 1000 });
-    }).toPass();
-    // The categories have loaded: "Otra" is not alone in its row.
-    await expect(
-      sheet
-        .getByRole('group', { name: 'Categoría' })
-        .getByRole('button')
-        .nth(1),
-    ).toBeVisible();
+    const sheet = await openWithN(page);
 
     await page.keyboard.type('12,5');
     await page.keyboard.press('Tab');
@@ -298,5 +313,37 @@ test.describe('Keyboard', () => {
 
     await page.keyboard.press('ControlOrMeta+z');
     await expect(deleted).toHaveCount(1);
+  });
+
+  test('stores the date that was typed', async ({ page, browserName }) => {
+    const que = `Fecha E2E ${randomBytes(4).toString('hex')}`;
+    await page.goto('/records');
+    const sheet = await openWithN(page);
+    const date = sheet.getByLabel('Fecha y hora');
+    await fillIn(page, '5', que);
+    await date.focus();
+    await page.keyboard.press('Backspace'); // its first part is empty now
+    await page.keyboard.press('ControlOrMeta+Enter');
+    await expect(sheet.getByText('Fecha incompleta')).toBeVisible();
+    await expect(date).toBeFocused();
+
+    // Day and month are the same: some browsers want the month first.
+    for (const part of ['02', '02', '2025', '09', '30']) {
+      await page.keyboard.type(part);
+      // Safari does not go to the next part by itself.
+      if (browserName === 'webkit') await page.keyboard.press('ArrowRight');
+    }
+    // 21 in the afternoon, where the browser also asks for AM or PM.
+    await expect(sheet.getByText(/^2 feb 2025, (09|21):30$/)).toBeVisible();
+    const typed = await date.inputValue();
+    await page.keyboard.press('ControlOrMeta+Enter');
+
+    await expect(sheet).toBeHidden();
+    const found = await page.request.get(
+      `/api/entries?search=${encodeURIComponent(que)}`,
+    );
+    const { data } = await found.json();
+    expect(data).toHaveLength(1);
+    expect(new Date(data[0].fecha)).toEqual(new Date(typed));
   });
 });
