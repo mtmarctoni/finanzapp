@@ -15,10 +15,14 @@ jest.mock('next/navigation', () => ({
 jest.mock('@/lib/captures/repo', () => ({ listCaptures: jest.fn() }));
 
 /** `mock` prefix: jest only lets a hoisted factory use such variables. */
-const mockRows: { pending: CaptureRow[] } = { pending: [] };
+const mockRows: { pending: CaptureRow[]; recent: CaptureRow[] } = {
+  pending: [],
+  recent: [],
+};
 jest.mock('@/components/captures/capture-list', () => ({
-  CaptureList: ({ pending }: { pending: CaptureRow[] }) => {
+  CaptureList: ({ pending, recent }: typeof mockRows) => {
     mockRows.pending = pending;
+    mockRows.recent = recent;
     return null;
   },
 }));
@@ -47,6 +51,15 @@ async function rowOf(entry: Partial<CaptureEntry>): Promise<CaptureRow> {
   });
   renderToStaticMarkup(await CapturesPage());
   return mockRows.pending[0];
+}
+
+async function recentRowOf(entry: Partial<CaptureEntry>): Promise<CaptureRow> {
+  (listCaptures as jest.Mock).mockResolvedValue({
+    pending: [],
+    recent: [{ ...ENTRY, ...entry }],
+  });
+  renderToStaticMarkup(await CapturesPage());
+  return mockRows.recent[0];
 }
 
 beforeEach(() => {
@@ -108,5 +121,72 @@ describe('Registros > Capturas: the rows', () => {
       notas: [],
       reasons: ['Falta el importe en euros', 'Comercio nuevo'],
     });
+  });
+
+  it('says that a capture is one', async () => {
+    expect(await rowOf({})).toMatchObject({ desde: 'Desde una captura' });
+  });
+
+  it('says that an agent saved it, and shows its note', async () => {
+    expect(
+      await rowOf({
+        origen: 'agente_revisar:in',
+        cantidad: 0,
+        detalle1: '1.200 JPY',
+      }),
+    ).toMatchObject({
+      desde: 'Desde un agente',
+      reasons: ['Falta el importe', 'Comercio nuevo'],
+      notas: ['1.200 JPY'],
+      original: null,
+    });
+  });
+
+  it('shows no note for an agent entry without one', async () => {
+    for (const detalle1 of [null, '', '  ']) {
+      expect(
+        (await rowOf({ origen: 'agente_revisar:n', detalle1 })).notas,
+      ).toEqual([]);
+    }
+  });
+
+  it('shows a note like one of the app whole, and not as the amount', async () => {
+    expect(
+      await rowOf({
+        origen: 'agente_revisar:i',
+        cantidad: 0,
+        detalle1: 'Importe original: 1.200,00 JPY',
+      }),
+    ).toMatchObject({
+      original: null,
+      notas: ['Importe original: 1.200,00 JPY'],
+    });
+  });
+
+  it('knows the half of an agent entry by its payment method', async () => {
+    const row = await rowOf({
+      origen: 'agente_revisar:s',
+      plataforma_pago: 'Joyntlanda',
+      cantidad: 20,
+      detalle1: null,
+    });
+    expect(row.reasons).toEqual(['Cuenta compartida: guardada la mitad']);
+  });
+
+  it('says where a finished row came from too', async () => {
+    expect(await recentRowOf({ origen: 'agente' })).toMatchObject({
+      desde: 'Desde un agente',
+      reasons: [],
+    });
+    expect(await recentRowOf({ origen: 'captura' })).toMatchObject({
+      desde: 'Desde una captura',
+    });
+  });
+
+  it('names both sources on top', async () => {
+    (listCaptures as jest.Mock).mockResolvedValue({ pending: [], recent: [] });
+    expect(renderToStaticMarkup(await CapturesPage())).toContain(
+      'Movimientos guardados desde capturas de tu banco o por un agente. Los de «Por revisar» esperan hasta que los confirmes o los edites.',
+    );
   });
 });
