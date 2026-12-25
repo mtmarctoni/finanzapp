@@ -8,6 +8,8 @@ import {
 
 import { createClient } from '@vercel/postgres';
 
+import { AGENT_KEY_PREFIX } from './api-key-kind';
+
 const PREFIX = 'fa_';
 const KEY_RANDOM_BYTES = 32; // 256 bits of entropy
 
@@ -79,11 +81,14 @@ function safeHexEqual(a: string, b: string): boolean {
 
 /**
  * Generate a cryptographically secure API key.
- * Format: fa_<64 random hex chars>
+ * Format: fa_<64 random hex chars>, or fa_agent_<...> for an agent's key
  * Returns the plaintext key (shown once) and its hash.
  */
-export function generateApiKey(): { plaintext: string; hash: string } {
-  const plaintext = `${PREFIX}${randomBytes(KEY_RANDOM_BYTES).toString('hex')}`;
+export function generateApiKey(prefix = PREFIX): {
+  plaintext: string;
+  hash: string;
+} {
+  const plaintext = `${prefix}${randomBytes(KEY_RANDOM_BYTES).toString('hex')}`;
   const hash = hashApiKey(plaintext);
   return { plaintext, hash };
 }
@@ -101,7 +106,23 @@ export async function createApiKey(
   userId: string,
   name: string,
 ): Promise<ApiKeyWithPlaintext> {
-  const { plaintext, hash } = generateApiKey();
+  return await insertApiKey(userId, name, PREFIX);
+}
+
+/** As `createApiKey`, for a key that opens only `/api/v1/agent`. */
+export async function createAgentApiKey(
+  userId: string,
+  name: string,
+): Promise<ApiKeyWithPlaintext> {
+  return await insertApiKey(userId, name, AGENT_KEY_PREFIX);
+}
+
+async function insertApiKey(
+  userId: string,
+  name: string,
+  prefix: string,
+): Promise<ApiKeyWithPlaintext> {
+  const { plaintext, hash } = generateApiKey(prefix);
   const id = randomUUID();
 
   const client = createClient();

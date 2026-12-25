@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from 'next/server';
 
 import { checkRateLimit, getRateLimitHeaders } from '@/lib/ai/rate-limit';
 import { authenticateApiRequest } from '@/lib/api-auth';
+import { isAgentKey, sentKeys } from '@/lib/api-key-kind';
 import {
   ERROR_MESSAGE,
   invalidImageMessage,
@@ -58,7 +59,7 @@ export async function POST(request: NextRequest) {
 
   // A failed key lookup (the database is down) is still answered in JSON
   // with a message, like every other outcome; only a missing or wrong key
-  // is a 401. The rate limiter catches its own failures.
+  // is a 401, and an agent's key a 403. The rate limiter catches its own failures.
   let auth: Awaited<ReturnType<typeof authenticateApiRequest>>;
   try {
     auth = await authenticateApiRequest(request);
@@ -69,6 +70,16 @@ export async function POST(request: NextRequest) {
     return reply({ status: 'error', message: ERROR_MESSAGE }, 500);
   }
   if (!auth) {
+    if (sentKeys(request).some(isAgentKey)) {
+      return reply(
+        {
+          status: 'wrong_key',
+          message:
+            'Esta clave es para un agente. Para las capturas crea otra sin «Para un agente» en FinanzApp > Perfil > Claves API. No se ha guardado nada.',
+        },
+        403,
+      );
+    }
     return reply(
       { status: 'unauthorized', message: UNAUTHORIZED_MESSAGE },
       401,
