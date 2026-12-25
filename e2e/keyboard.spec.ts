@@ -346,4 +346,45 @@ test.describe('Keyboard', () => {
     expect(data).toHaveLength(1);
     expect(new Date(data[0].fecha)).toEqual(new Date(typed));
   });
+
+  test('starts the next record while the first is being saved', async ({
+    page,
+  }) => {
+    const name = `Seguido E2E ${randomBytes(4).toString('hex')}`;
+    await page.goto('/records');
+    const sheet = await openWithN(page);
+    const { promise: held, resolve: letGo } = Promise.withResolvers<void>();
+    await page.route('**/records', async (route) => {
+      if (route.request().method() === 'POST') await held;
+      await route.continue();
+    });
+
+    await fillIn(page, '3,5', `${name} uno`);
+    const sent = page.waitForRequest((request) => request.method() === 'POST');
+    await page.keyboard.press('ControlOrMeta+Enter');
+    await page.keyboard.press('n');
+    await sent;
+    await fillIn(page, '4', `${name} dos`);
+    letGo();
+    await expect(
+      page.getByText('Gasto guardado', { exact: true }).first(),
+    ).toBeVisible();
+    await expect(sheet.getByLabel('Importe 4 euros')).toBeVisible();
+    await page.keyboard.press('ControlOrMeta+Enter');
+    await expect(sheet).toBeHidden();
+
+    const found = await page.request.get(
+      `/api/entries?search=${encodeURIComponent(name)}`,
+    );
+    const { data } = await found.json();
+    const amounts = data.map((entry: { que: string; cantidad: number }) => [
+      entry.que,
+      Number(entry.cantidad),
+    ]);
+    expect(Object.fromEntries(amounts)).toEqual({
+      [`${name} uno`]: 3.5,
+      [`${name} dos`]: 4,
+    });
+    expect(data).toHaveLength(2);
+  });
 });
