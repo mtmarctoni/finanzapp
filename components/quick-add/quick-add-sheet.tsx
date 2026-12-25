@@ -591,6 +591,12 @@ export function QuickAddSheet({
     return () => window.removeEventListener('keydown', onKey);
   }, [open, mode, press, save, saving, startRecord]);
 
+  // While a record is being saved, this is the next one already.
+  const openView = (view: 'ai' | 'receipt') => {
+    if (saving) startRecord();
+    setMode(view);
+  };
+
   const closeSuggestions = () => {
     setSuggestOpen(false);
     setHighlight(-1);
@@ -799,7 +805,7 @@ export function QuickAddSheet({
                 <button
                   type="button"
                   tabIndex={0}
-                  onClick={() => setMode('ai')}
+                  onClick={() => openView('ai')}
                   aria-label="Escribir con IA"
                   className={cn(
                     'grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface-3 text-[13px] font-bold tracking-[0.02em] text-subtle transition hover:text-foreground active:scale-95',
@@ -811,7 +817,7 @@ export function QuickAddSheet({
                 <button
                   type="button"
                   tabIndex={0}
-                  onClick={() => setMode('receipt')}
+                  onClick={() => openView('receipt')}
                   aria-label="Foto de recibo"
                   className={cn(
                     'grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface-3 text-subtle transition hover:text-foreground active:scale-95',
