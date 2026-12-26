@@ -34,7 +34,7 @@
     "db:seed": "tsx --env-file-if-exists=.env.local scripts/seed-db.ts",
     "db:reset": "docker compose exec -T db psql -q -U finanzapp -c 'SET client_min_messages = warning; DROP SCHEMA public CASCADE; CREATE SCHEMA public' && pnpm db:migrate && pnpm db:seed",
     "seed:dev": "pnpm db:seed",
-    "reset:test": "tsx scripts/reset-test-user-data.ts",
+    "reset:test": "tsx --env-file-if-exists=.env.local scripts/reset-test-user-data.ts",
     "captures:check": "tsx --env-file-if-exists=.env.local scripts/check-captures.ts",
     "setup:hooks": "git config core.hooksPath .githooks",
     "release": "semantic-release",
