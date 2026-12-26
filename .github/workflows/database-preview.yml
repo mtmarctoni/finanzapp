@@ -1,0 +1,35 @@
+# Runs the new migrations of a pull request on the preview database, so that its
+# preview works. All pull requests share this database, and its rows are
+# invented. See docs/database-changes.md.
+name: Preview database
+
+on:
+  pull_request:
+    branches: [main]
+    paths: ['db/migrations/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview-database
+  cancel-in-progress: false
+
+jobs:
+  preview-database:
+    # Forks and Dependabot get no key.
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: Run the new migrations
+        env:
+          DATABASE_URL: ${{ secrets.PREVIEW_DATABASE_URL }}
+          # A file that this branch does not have belongs to another pull request.
+          OTHER_FILES: 'yes'
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" -e DATABASE_URL -e OTHER_FILES \
+            postgres:15-alpine bash /repo/scripts/db/change/run.sh

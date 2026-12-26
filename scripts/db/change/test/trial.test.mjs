@@ -100,7 +100,7 @@ describe('the trial on a copy of production', { concurrency: 4 }, () => {
     const rows = await it.rows();
     const result = await it.trial();
     assert.equal(result.status, 0, result.output);
-    assert.equal(result.outputs, 'new=yes\n');
+    assert.equal(result.outputs, 'new=yes\nname=20990101_new\n');
     assert.match(result.page, /^### This version changes the database$/m);
     assert.match(
       result.page,
