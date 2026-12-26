@@ -27,7 +27,11 @@ import { countPendingCaptures, listCaptures } from '@/lib/captures/repo';
 import { withClient } from '@/lib/db';
 import { isLocalConnectionString } from '@/lib/db-host.mjs';
 import { configureLocalDatabase } from '@/lib/db-local';
-import { promoteCapture, updateEntryById } from '@/lib/entries/repo';
+import {
+  insertEntry,
+  promoteCapture,
+  updateEntryById,
+} from '@/lib/entries/repo';
 import { loadOwnerPairs } from '@/lib/filing/file-entry';
 import {
   listLastEntriesAt,
@@ -424,6 +428,40 @@ describeDb('captures on a real database', () => {
     const [after] = await rows();
     expect(after.origen).toBe('captura');
     expect(Number(after.cantidad)).toBe(9.3);
+  });
+
+  it('names who saved each entry, also after the owner confirmed it', async () => {
+    const id = await insertEntry(
+      {
+        fecha: '2026-12-06T09:00:00Z',
+        tipo: 'Ocio',
+        accion: 'Gasto',
+        que: 'Bares',
+        plataforma_pago: 'Revolut',
+        cantidad: 12,
+        origen: 'agente_revisar:n',
+      },
+      USER,
+      {
+        via: 'agent',
+        key: { id: randomUUID(), name: 'Atlas' },
+        sent: '{"importe":12}',
+      },
+    );
+    // As it was saved before the history: no line.
+    await insertEntryRows([
+      {
+        fecha: '2026-12-05T09:00:00Z',
+        cantidad: 5,
+        origen: 'agente_revisar:n',
+      },
+    ]);
+    const { pending } = await listCaptures(USER);
+    expect(pending.map((entry) => entry.creado_por)).toEqual(['Atlas', null]);
+
+    expect(await promoteCapture(id, USER, APP)).toBe(true);
+    const { recent } = await listCaptures(USER);
+    expect(recent).toMatchObject([{ id, creado_por: 'Atlas' }]);
   });
 
   it('puts a payment at 00:30 Madrid on the first of a month in that month', async () => {

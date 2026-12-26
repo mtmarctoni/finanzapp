@@ -34,7 +34,7 @@ export interface CaptureRow {
    * half. On an entry from an agent, its Nota.
    */
   notas: string[];
-  /** Where it came from: "Desde una captura" or "Desde un agente". */
+  /** Where it came from: "Desde una captura", or "Desde" and the agent. */
   desde: string;
 }
 
@@ -253,7 +253,10 @@ function CaptureItem({
             {nota}
           </span>
         ))}
-        <span className="ml-auto">{row.desde}</span>
+        {/* A name can be long and have no space. */}
+        <span className="ml-auto min-w-0 text-right [overflow-wrap:anywhere]">
+          {row.desde}
+        </span>
       </p>
 
       {pending && needsEuros(row) && (

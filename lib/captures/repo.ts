@@ -25,6 +25,8 @@ export interface CaptureEntry {
   origen: string;
   confianza: number | null;
   created_at: string;
+  /** The name of the key that saved it. An older entry has none. */
+  creado_por: string | null;
 }
 
 /**
@@ -60,7 +62,13 @@ export async function listCaptures(
 ): Promise<{ pending: CaptureEntry[]; recent: CaptureEntry[] }> {
   return await withPool(async (pool) => {
     const columns = `id, fecha, tipo, accion, que, plataforma_pago, cantidad,
-      detalle1, detalle2, quien, origen, confianza, created_at`;
+      detalle1, detalle2, quien, origen, confianza, created_at,
+      (SELECT c.actor_name
+         FROM entry_changes c
+        WHERE c.user_id = finance_entries.user_id
+          AND c.entry_id = finance_entries.id
+          AND c.action = 'created'
+        LIMIT 1) AS creado_por`;
     const [pending, recent] = await Promise.all([
       pool.query(
         `SELECT ${columns}
