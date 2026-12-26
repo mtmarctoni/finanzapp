@@ -251,7 +251,7 @@
       }
     },
     {
-      "files": ["scripts/ci/*.test.mjs"],
+      "files": ["scripts/**/*.test.mjs"],
       "rules": {
         "typescript/no-floating-promises": "off"
       }
