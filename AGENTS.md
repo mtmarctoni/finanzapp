@@ -1,70 +1,88 @@
 # AGENTS
 
-This document provides an overview of the agents or automated processes used in the FinanzApp project. Each agent is described with its purpose, triggers, configuration, and other relevant details.
+Read this before you change anything. It says what FinanzApp is, what must not
+break, where things are in the code, and how a change reaches `main`.
 
----
+## What FinanzApp is
 
-## Agent Overview
+FinanzApp is a personal finance app for one person: its owner. There are no
+other users, no team and no public demo. The owner logs income, expenses and
+investments, tracks cash and crypto, and sees where the money goes. The
+interface is in Spanish.
 
-### 1. **Database Seeder**
+[README.md](README.md) lists what it does. `main` runs in production on Vercel,
+with the owner's real data.
 
-- **Purpose**: Seeds the development database with test data.
-- **Trigger**: Manually triggered using the `db:seed` script (also run by `db:reset`).
-- **Configuration**:
-  - Requires a PostgreSQL database connection; refuses non-local hosts unless
-    `--allow-remote` is passed, and refuses any host in `PROTECTED_DB_HOSTS`
-    when run non-interactively, whatever the flags. See `docs/local-database.md`.
-  - Environment variables:
-    - `POSTGRES_URL`: Connection string for the database (read by `@vercel/postgres`).
-    - `DEV_CREDENTIALS`: the first entry decides which user owns the data.
-- **Dependencies**:
-  - `tsx` for executing TypeScript scripts.
-- **Logs/Monitoring**: Outputs logs to the terminal during execution.
+## What matters
 
-### 2. **Test Data Reset**
+1. **Correct numbers and safe data.** Calculations, ledger data and the schema
+   must not break silently.
+2. **Nothing private in the repository.** It is public. Tests, examples, pictures
+   and commits use invented entries. Never commit a key, a connection string, a
+   bank screenshot, a real entry or the address of the app.
+3. **Only the owner signs in.** The environment variable `ALLOWED_USERS` lists who
+   may sign in. Every change must keep that limit.
+4. **Fast entry.** The quick-add window is the main way to add an entry. It has
+   sensible defaults and works well on a phone.
+5. **Easy to change.** One person maintains this app. Write small, simple code,
+   not a general solution. Between two ways that both work, take the one that is
+   easier to use every day and easier to change.
+6. **No extra cost.** Stay on free tiers where possible: Neon, the AI models and
+   the CoinGecko demo key.
 
-- **Purpose**: Resets test user data to a clean state.
-- **Trigger**: Manually triggered using the `reset:test` script; the CI e2e
-  job also runs it to seed its database.
-- **Configuration**:
-  - Requires a PostgreSQL database connection.
-  - Environment variables:
-    - `POSTGRES_URL`: Connection string for the database (read by `@vercel/postgres`).
-- **Dependencies**:
-  - `tsx` for executing TypeScript scripts.
-- **Logs/Monitoring**: Outputs logs to the terminal during execution.
+## Where things are
 
-### 3. **End-to-End Testing Agent**
+| On screen         | Address                          | Code                                                                                             |
+| ----------------- | -------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Inicio            | `/dashboard`                     | `components/dashboard.tsx`                                                                       |
+| Nuevo registro    | a window on every page           | `components/quick-add/`                                                                          |
+| Registros         | `/records`, `/new`, `/edit/[id]` | `components/finance-table.tsx`, `components/finance-form.tsx`, `lib/entries/`, `app/api/export/` |
+| Capturas          | `/records/captures`              | `components/captures/`, `lib/captures/`                                                          |
+| Análisis          | `/analytics`, `/analytics/tipo`  | `components/analytics/`, `hooks/use-analytics-data.ts`                                           |
+| Recurrentes       | `/recurring`                     | `components/recurring/`, `lib/recurringActions.ts`                                               |
+| Caja fuerte       | `/safebox`                       | `components/safebox/`, `lib/safebox/`                                                            |
+| Cripto            | `/investment/crypto`             | `components/crypto/`, `lib/crypto/`                                                              |
+| Perfil            | `/user`                          | `components/api-key-manager.tsx`, `lib/api-keys.ts`                                              |
+| Asistente         | a panel on every page            | `components/ai/ChatWidget.tsx`, `lib/ai/`, `app/api/ai/`                                         |
+| Atajos de teclado | a window on every page (`?`)     | `components/shortcuts/`                                                                          |
 
-- **Purpose**: Runs end-to-end tests to ensure application functionality.
-- **Trigger**: Manually triggered using the `test:e2e` or `test:e2e:ui` scripts.
-- **Configuration**:
-  - Playwright starts `pnpm dev` itself (`webServer` in `playwright.config.ts`),
-    or reuses a server already running on port 3000 outside CI.
-  - In CI it serves the production build instead (`pnpm start` after the e2e
-    job's `pnpm build`), against a throwaway database the job starts on the
-    runner from `docker-compose.yml`, so it needs no database secrets. See
-    `docs/local-database.md#ci`. The job sets `VERCEL_ENV=preview`, because a
-    production build only offers the test sign-in on a preview deployment.
-  - A pull request that only touches documentation skips the browser tests; see
-    `scripts/ci/change-scope.mjs`.
-  - Environment variables:
-    - `NEXTAUTH_URL`: Base URL for the tests (defaults to `http://localhost:3000`).
-    - `DEV_CREDENTIALS` and `ALLOWED_USERS`: the test user the specs sign in as.
-- **Dependencies**:
-  - `@playwright/test` for browser automation.
-- **Logs/Monitoring**: Generates test reports and logs in the `playwright-report/` directory.
-  CI uploads it with `test-results/` as the `playwright-report` artifact of the run.
+Three folders have no screen of their own:
 
----
+- `lib/filing/` picks the category and the payment method for a receipt photo, a
+  bank screenshot or an agent's entry. It looks at the owner's earlier entries at
+  the same shop.
+- `app/api/v1/` is the API. It takes bank screenshots from the iPhone, entries
+  from other tools and entries from a personal agent.
+- `lib/agent/` checks and saves what a personal agent sends.
 
-## Adding New Agents
+Before you change one of these parts, read its document:
 
-To add a new agent:
+- [docs/entry-fields.md](docs/entry-fields.md): what each field of an entry means.
+- [docs/screenshot-capture.md](docs/screenshot-capture.md): how a bank screenshot
+  becomes an entry, and how the app picks its category and payment method.
+- [docs/agent-api.md](docs/agent-api.md): how a personal agent saves an entry.
+- [docs/public-entry-api.md](docs/public-entry-api.md): how another tool adds an
+  entry.
+- [docs/local-database.md](docs/local-database.md): the local database, migrations
+  and production.
+- [docs/development.md](docs/development.md): folders, scripts, tests, CI and
+  deployment.
+- [The design of the keyboard shortcuts](docs/superpowers/specs/2026-12-24-keyboard-shortcuts-design.md):
+  every key, and the rules that all of them follow. The other
+  [designs](docs/superpowers/specs/) say why the recent features work the way they
+  do.
 
-1. Define its purpose and functionality.
-2. Create the necessary scripts or processes.
-3. Document the agent in this file, including its triggers, configuration, and dependencies.
+[TODOS.md](TODOS.md) lists small work that is still open.
+
+## Traps
+
+- Use pnpm, never npm or npx.
+- Keep `.env.local` pointed at the local database. Never put the address of the
+  production database in it.
+- `next dev` adds a block about Next.js to the end of this file. Leave it out of
+  your commit.
+- A deployment does not apply migrations. They are applied to production by hand
+  after the merge; see [docs/local-database.md](docs/local-database.md#production).
 
 ---
 
