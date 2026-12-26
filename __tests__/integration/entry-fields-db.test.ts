@@ -56,6 +56,9 @@ const sessionMock = getServerSession as jest.MockedFunction<
 const USER = `entry-fields-it-${randomUUID()}`;
 const OTHER_USER = `entry-fields-it-${randomUUID()}`;
 
+/** The owner, in the app. */
+const APP = { via: 'app' } as const;
+
 const BASE: EntryInput = {
   fecha: '2026-12-08T10:00:00.000Z',
   tipo: 'Transporte',
@@ -86,6 +89,10 @@ async function cleanUp() {
   await withClient(async (client) => {
     await client.query(
       'DELETE FROM finance_entries WHERE user_id = ANY($1::text[])',
+      [[USER, OTHER_USER]],
+    );
+    await client.query(
+      'DELETE FROM entry_changes WHERE user_id = ANY($1::text[])',
       [[USER, OTHER_USER]],
     );
     await client.query(
@@ -147,10 +154,12 @@ describeDb('entry tags and dato on a real database', () => {
     const first = await insertEntry(
       { ...BASE, tags: ['Viaje Amsterdam'] },
       USER,
+      APP,
     );
     const second = await insertEntry(
       { ...BASE, tags: ['viaje amsterdam'] },
       USER,
+      APP,
     );
 
     expect((await stored(first)).tags).toEqual(['Viaje Amsterdam']);
@@ -161,9 +170,10 @@ describeDb('entry tags and dato on a real database', () => {
     const id = await insertEntry(
       { ...BASE, tags: ['GSX'], dato_valor: 172, dato_unidad: 'km' },
       USER,
+      APP,
     );
 
-    await updateEntryById(id, { ...BASE, cantidad: 45 }, USER);
+    await updateEntryById(id, { ...BASE, cantidad: 45 }, USER, APP);
 
     expect(await stored(id)).toEqual({
       tags: ['GSX'],
@@ -176,12 +186,14 @@ describeDb('entry tags and dato on a real database', () => {
     const id = await insertEntry(
       { ...BASE, tags: ['GSX'], dato_valor: 172, dato_unidad: 'km' },
       USER,
+      APP,
     );
 
     await updateEntryById(
       id,
       { ...BASE, tags: [], dato_valor: null, dato_unidad: null },
       USER,
+      APP,
     );
 
     expect(await stored(id)).toEqual({
@@ -192,9 +204,9 @@ describeDb('entry tags and dato on a real database', () => {
   });
 
   it('finds only the entries with a tag', async () => {
-    const tagged = await insertEntry({ ...BASE, tags: ['GSX'] }, USER);
-    await insertEntry({ ...BASE, tags: ['Viaje'] }, USER);
-    await insertEntry(BASE, USER);
+    const tagged = await insertEntry({ ...BASE, tags: ['GSX'] }, USER, APP);
+    await insertEntry({ ...BASE, tags: ['Viaje'] }, USER, APP);
+    await insertEntry(BASE, USER, APP);
 
     const result = await findEntries(
       { tags: ['GSX'], page: 1, itemsPerPage: 10 },
@@ -210,9 +222,10 @@ describeDb('entry tags and dato on a real database', () => {
     const both = await insertEntry(
       { ...BASE, tags: ['Viaje', 'Japón'], detalle1: 'ÉXITO café' },
       USER,
+      APP,
     );
-    const one = await insertEntry({ ...BASE, tags: ['Viaje'] }, USER);
-    await insertEntry(BASE, USER);
+    const one = await insertEntry({ ...BASE, tags: ['Viaje'] }, USER, APP);
+    await insertEntry(BASE, USER, APP);
 
     const all = await findEntries(
       { tags: ['Viaje', 'Japón'], page: 1, itemsPerPage: 10 },
@@ -233,8 +246,9 @@ describeDb('entry tags and dato on a real database', () => {
     const both = await insertEntry(
       { ...BASE, tags: ['Viaje', 'Japón'], detalle1: 'ÉXITO café' },
       USER,
+      APP,
     );
-    await insertEntry({ ...BASE, tags: ['Viaje'] }, USER);
+    await insertEntry({ ...BASE, tags: ['Viaje'] }, USER, APP);
 
     const words = await findEntries(
       { search: 'exito cafe', page: 1, itemsPerPage: 10 },
@@ -259,6 +273,7 @@ describeDb('entry tags and dato on a real database', () => {
         dato_unidad: 'kWh',
       },
       USER,
+      APP,
     );
 
     const response = await duplicate(
@@ -287,7 +302,7 @@ describeDb('entry tags and dato on a real database', () => {
       '-3.5',
       ' 12 ',
     ]) {
-      await insertEntry({ ...BASE, detalle2 }, USER);
+      await insertEntry({ ...BASE, detalle2 }, USER, APP);
     }
 
     const options = await getFormOptions({ user: { id: USER } } as Session);
@@ -307,7 +322,7 @@ describeDb('entry tags and dato on a real database', () => {
     it('numbers each payment and adds the whole shared payment', async () => {
       await insertRecord(ROBOT.que, { planTotal: 1750 });
       for (let month = 1; month <= 12; month++) {
-        await insertEntry({ ...ROBOT, fecha: monthly(month) }, USER);
+        await insertEntry({ ...ROBOT, fecha: monthly(month) }, USER, APP);
       }
 
       const entries = await countedEntries(ROBOT.que);
@@ -324,12 +339,13 @@ describeDb('entry tags and dato on a real database', () => {
     it('neither numbers nor adds an Ingreso with the same Qué', async () => {
       const que = 'Hipoteca';
       await insertRecord(que, { planTotal: 1750 });
-      await insertEntry({ ...ROBOT, que, fecha: monthly(1) }, USER);
+      await insertEntry({ ...ROBOT, que, fecha: monthly(1) }, USER, APP);
       const ingreso = await insertEntry(
         { ...ROBOT, que, accion: 'Ingreso', fecha: monthly(2) },
         USER,
+        APP,
       );
-      await insertEntry({ ...ROBOT, que, fecha: monthly(3) }, USER);
+      await insertEntry({ ...ROBOT, que, fecha: monthly(3) }, USER, APP);
 
       const entries = await countedEntries(que);
 
@@ -344,8 +360,8 @@ describeDb('entry tags and dato on a real database', () => {
     it('gives two entries on the same day numbers 1 and 2', async () => {
       const que = 'Gimnasio';
       await insertRecord(que);
-      await insertEntry({ ...ROBOT, que, fecha: monthly(1) }, USER);
-      await insertEntry({ ...ROBOT, que, fecha: monthly(1) }, USER);
+      await insertEntry({ ...ROBOT, que, fecha: monthly(1) }, USER, APP);
+      await insertEntry({ ...ROBOT, que, fecha: monthly(1) }, USER, APP);
 
       const entries = await countedEntries(que);
 
@@ -375,6 +391,7 @@ describeDb('entry tags and dato on a real database', () => {
           fecha: monthly(1),
         },
         USER,
+        APP,
       );
 
       const entries = await countedEntries(que);
@@ -388,6 +405,7 @@ describeDb('entry tags and dato on a real database', () => {
       const id = await insertEntry(
         { ...ROBOT, que, plataforma_pago: 'Revolut', fecha: monthly(1) },
         USER,
+        APP,
       );
       const note = await withClient(async (client) => {
         const result = await client.query(
@@ -410,10 +428,12 @@ describeDb('entry tags and dato on a real database', () => {
       const gasto = await insertEntry(
         { ...ROBOT, que, fecha: monthly(1) },
         USER,
+        APP,
       );
       const ingreso = await insertEntry(
         { ...ROBOT, que, accion: 'Ingreso', fecha: monthly(2) },
         USER,
+        APP,
       );
 
       const entries = await countedEntries(que);
@@ -432,7 +452,7 @@ describeDb('entry tags and dato on a real database', () => {
       await insertRecord(que, { planTotal: 1000 });
       await insertRecord(que, { planTotal: 1750 });
       for (let month = 1; month <= 3; month++) {
-        await insertEntry({ ...ROBOT, que, fecha: monthly(month) }, USER);
+        await insertEntry({ ...ROBOT, que, fecha: monthly(month) }, USER, APP);
       }
 
       const entries = await countedEntries(que);
@@ -447,7 +467,7 @@ describeDb('entry tags and dato on a real database', () => {
     it('does not count when the record does not count payments', async () => {
       const que = 'Netflix';
       await insertRecord(que, { cuentaPagos: false, planTotal: 1750 });
-      await insertEntry({ ...ROBOT, que, fecha: monthly(1) }, USER);
+      await insertEntry({ ...ROBOT, que, fecha: monthly(1) }, USER, APP);
 
       const entries = await countedEntries(que);
 
@@ -459,8 +479,8 @@ describeDb('entry tags and dato on a real database', () => {
       const que = 'Coche';
       await insertRecord(que, { planTotal: 1750 });
       await insertRecord(que, { planTotal: 1750, userId: OTHER_USER });
-      await insertEntry({ ...ROBOT, que, fecha: monthly(1) }, OTHER_USER);
-      await insertEntry({ ...ROBOT, que, fecha: monthly(2) }, USER);
+      await insertEntry({ ...ROBOT, que, fecha: monthly(1) }, OTHER_USER, APP);
+      await insertEntry({ ...ROBOT, que, fecha: monthly(2) }, USER, APP);
 
       const entries = await countedEntries(que);
 
@@ -472,8 +492,12 @@ describeDb('entry tags and dato on a real database', () => {
       sessionMock.mockResolvedValue({ user: { id: USER } });
       const que = 'Placas solares';
       await insertRecord(que, { planTotal: 1750 });
-      await insertEntry({ ...ROBOT, que, fecha: monthly(1) }, USER);
-      const id = await insertEntry({ ...ROBOT, que, fecha: monthly(2) }, USER);
+      await insertEntry({ ...ROBOT, que, fecha: monthly(1) }, USER, APP);
+      const id = await insertEntry(
+        { ...ROBOT, que, fecha: monthly(2) },
+        USER,
+        APP,
+      );
 
       const response = await getEntry(
         new NextRequest(`http://localhost/api/entries/${id}`),

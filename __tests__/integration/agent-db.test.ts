@@ -95,7 +95,9 @@ const similarMock = jest.mocked(findSimilarReceiptEntry);
 const sessionMock = jest.mocked(getServerSession);
 
 const USER = `agent-it-${randomUUID()}`;
-const KEY = `key-${randomUUID()}`;
+const KEY = randomUUID();
+/** The owner, in the app. */
+const APP = { via: 'app' } as const;
 /** A Friday, 18:30 in Madrid. */
 const NOW = new Date('2026-12-25T17:30:00Z');
 
@@ -142,6 +144,7 @@ async function capture(change: Partial<PaymentFacts> = {}) {
   });
   const outcome = await processCapture({
     userId: USER,
+    key: { id: KEY, name: 'iPhone' },
     image: image('capture'),
     now: NOW,
   });
@@ -154,7 +157,11 @@ async function capture(change: Partial<PaymentFacts> = {}) {
 async function send(body: unknown, idempotencyKey = ''): Promise<SaveOutcome> {
   return await saveForAgent({
     userId: USER,
-    keyId: KEY,
+    author: {
+      via: 'agent',
+      key: { id: KEY, name: 'Atlas' },
+      sent: JSON.stringify(body),
+    },
     body,
     idempotencyKey,
     now: NOW,
@@ -229,6 +236,7 @@ async function cleanUp() {
     await client.query('DELETE FROM finance_entries WHERE user_id = $1', [
       USER,
     ]);
+    await client.query('DELETE FROM entry_changes WHERE user_id = $1', [USER]);
     await client.query('DELETE FROM merchants WHERE user_id = $1', [USER]);
     await client.query('DELETE FROM categories WHERE user_id = $1', [USER]);
   });
@@ -441,7 +449,7 @@ describeDb('entries from an agent on a real database', () => {
     const { entry } = await save({ ...BAR_LUNA, importe: 12 });
     expect(await origenOf(entry.id)).toBe('agente_revisar:n');
 
-    expect(await promoteCapture(entry.id, USER)).toBe(true);
+    expect(await promoteCapture(entry.id, USER, APP)).toBe(true);
     expect(await origenOf(entry.id)).toBe('agente');
     expect(await storedAnswer(entry.id)).toEqual({
       ...entry,
@@ -466,7 +474,7 @@ describeDb('entries from an agent on a real database', () => {
     const saidWaits = await save({ ...BAR_LUNA, importe: 12 });
     const shotDone = await capture();
     const shotWaits = await capture({ cantidad: 9, cantidad_eur: 9 });
-    expect(await promoteCapture(shotDone.entry.id, USER)).toBe(true);
+    expect(await promoteCapture(shotDone.entry.id, USER, APP)).toBe(true);
     expect(await origenOf(shotDone.entry.id)).toBe('captura');
 
     const { pending, recent } = await listCaptures(USER);
@@ -503,11 +511,11 @@ describeDb('entries from an agent on a real database', () => {
     expect(entry.importe).toBeNull();
     expect(await everything()).toEqual(before);
 
-    expect(await promoteCapture(entry.id, USER)).toBe(false);
+    expect(await promoteCapture(entry.id, USER, APP)).toBe(false);
     expect(await origenOf(entry.id)).toBe('agente_revisar:i');
     expect(await countPendingCaptures(USER)).toBe(1);
 
-    // With its amount it counts, and the owner can confirm it.
+    // With its amount it counts, and it waits no more.
     await updateEntryById(
       entry.id,
       corrected('Mercadona', {
@@ -516,17 +524,20 @@ describeDb('entries from an agent on a real database', () => {
         cantidad: 21.4,
       }),
       USER,
+      APP,
     );
     expect((await everything()).stats.expenseCount).toBe(
       before.stats.expenseCount + 1,
     );
-    expect(await promoteCapture(entry.id, USER)).toBe(true);
+    // The edit with the amount was the owner reviewing it.
+    expect(await origenOf(entry.id)).toBe('agente');
+    expect(await promoteCapture(entry.id, USER, APP)).toBe(false);
   });
 
   it('still knows Repsol after an entry was corrected to Cepsa', async () => {
     await typeByHand(HISTORY);
     const misheard = await save({ importe: 15, comercio: 'Repsol' });
-    await updateEntryById(misheard.entry.id, corrected('Cepsa'), USER);
+    await updateEntryById(misheard.entry.id, corrected('Cepsa'), USER, APP);
 
     const next = await save({ importe: 20, comercio: 'Repsol' });
     expect(next).toMatchObject({
@@ -540,8 +551,8 @@ describeDb('entries from an agent on a real database', () => {
 
     // Also when the corrected entry was the only one with the name.
     const bar = await save({ ...BAR_LUNA, importe: 12 });
-    await updateEntryById(bar.entry.id, corrected('Bar Sol'), USER);
-    expect(await promoteCapture(bar.entry.id, USER)).toBe(true);
+    await updateEntryById(bar.entry.id, corrected('Bar Sol'), USER, APP);
+    expect(await origenOf(bar.entry.id)).toBe('agente');
     const again = await save({ ...BAR_LUNA, importe: 8 });
     expect(again.entry.comercio).toBe('Bar Luna');
     expect(again.reasons).toEqual(['comercio_nuevo']);

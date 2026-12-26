@@ -17,6 +17,7 @@ import {
 import { checkRateLimit } from '@/lib/ai/rate-limit';
 import { listPaymentPlatforms, withCaptureLock } from '@/lib/captures/repo';
 import type { Queryable } from '@/lib/db';
+import type { AgentAuthor } from '@/lib/entries/author';
 import { insertEntry, listUserTags, type EntryInput } from '@/lib/entries/repo';
 import {
   listComerciosByPrintedName,
@@ -203,13 +204,25 @@ function checkAnswer(outcome: SaveOutcome) {
   }
 }
 
+interface SaveOptions {
+  idempotencyKey?: string;
+  keyId?: string;
+  now?: Date;
+}
+
+const authorWith = (keyId: string): AgentAuthor => ({
+  via: 'agent',
+  key: { id: keyId, name: 'Atlas' },
+  sent: '{"importe":3}',
+});
+
 async function save(
   body: unknown,
-  rest: { idempotencyKey?: string; keyId?: string; now?: Date } = {},
+  { keyId = 'key-1', ...rest }: SaveOptions = {},
 ) {
   const outcome = await saveForAgent({
     userId: 'user-1',
-    keyId: 'key-1',
+    author: authorWith(keyId),
     idempotencyKey: '',
     now: NOW,
     ...rest,
@@ -314,7 +327,11 @@ describe('saveForAgent', () => {
     );
     expect(insertMock).toHaveBeenCalledTimes(1);
     expect(inserted()).toMatchObject(stored);
-    expect(insertMock.mock.calls[0].slice(1)).toEqual(['user-1', DB]);
+    expect(insertMock.mock.calls[0].slice(1)).toEqual([
+      'user-1',
+      authorWith('key-1'),
+      DB,
+    ]);
   });
 
   it('answers with the entry as it was stored, without another query', async () => {

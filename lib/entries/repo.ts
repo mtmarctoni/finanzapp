@@ -1,6 +1,8 @@
 import { PENDING_ORIGEN_PATTERN } from '@/lib/captures/origen';
 import { withClient, withPool, type Queryable } from '@/lib/db';
+import type { Author } from '@/lib/entries/author';
 import { parseDato } from '@/lib/entries/dato';
+import { keptText } from '@/lib/entries/kept-text';
 import { withPaymentCounts } from '@/lib/entries/payments';
 import { normalizeTags } from '@/lib/entries/tags';
 import { foldSql, searchWords, type TagMatch } from '@/lib/search-text';
@@ -22,6 +24,11 @@ import type { PaymentCount } from '@/types/finance';
  * "use server" directive also prevents extracting helpers (every
  * export must be async). Pulling the SQL into a normal module makes
  * it possible to reuse, test, and reason about each operation.
+ *
+ * No other file writes `finance_entries` or `entry_changes`
+ * (`__tests__/lib/entries-one-writer.test.ts`). Every write asks for its
+ * author and stores the entry and its line in one statement, so both are
+ * stored or neither.
  */
 
 export interface EntryFilter {
@@ -395,59 +402,170 @@ function resolveDato(data: EntryInput): [number | null, string | null] {
   return dato ? [dato.dato_valor, dato.dato_unidad] : [null, null];
 }
 
+/** The four columns of a line that say who wrote it, and what an agent sent. */
+function authorValues(author: Author): (string | null)[] {
+  const key = 'key' in author ? author.key : null;
+  return [
+    author.via,
+    key?.name ?? null,
+    key?.id ?? null,
+    author.via === 'agent' ? keptText(author.sent) : null,
+  ];
+}
+
+/** The columns of a new entry, stored as they are. */
+export interface EntryRow {
+  fecha: string;
+  tipo: string;
+  accion: string;
+  que: string;
+  plataforma_pago: string;
+  cantidad: number;
+  detalle1: string | null;
+  detalle2: string | null;
+  quien: string;
+  tags: string[];
+  dato_valor: number | null;
+  dato_unidad: string | null;
+  merchant_id?: string | null;
+  content_hash?: string | null;
+  origen?: string;
+  confianza?: number | null;
+}
+
+/**
+ * Store new entries, all of them or none, and give them back in the order
+ * they came.
+ */
+export async function insertEntryRows(
+  rows: readonly EntryRow[],
+  userId: string,
+  author: Author,
+  db?: Queryable,
+): Promise<Entry[]> {
+  if (rows.length === 0) return [];
+  // $1 is the user, $2 to $5 the author.
+  const params: unknown[] = [userId, ...authorValues(author)];
+  const bind = (value: unknown) => `$${params.push(value)}`;
+  const ids = rows.map(() => crypto.randomUUID());
+  const values = rows.map(
+    (row, index) => `(
+         ${bind(ids[index])}, ${bind(row.fecha)}::timestamptz,
+         ${bind(row.tipo)}, ${bind(row.accion)}, ${bind(row.que)},
+         ${bind(row.plataforma_pago)}, ${bind(row.cantidad)},
+         ${bind(row.detalle1)}, ${bind(row.detalle2)}, ${bind(row.quien)}, $1,
+         ${bind(row.merchant_id ?? null)}, ${bind(row.content_hash ?? null)},
+         ${bind(row.origen ?? 'manual')},
+         ${bind(row.confianza ?? null)}::numeric,
+         ${bind(row.tags)}::text[], ${bind(row.dato_valor)}::numeric,
+         ${bind(row.dato_unidad)}
+       )`,
+  );
+  const run = async (executor: Queryable) =>
+    await executor.query(
+      `WITH entry AS (
+         INSERT INTO finance_entries (
+           id, fecha, tipo, accion, que, plataforma_pago, cantidad,
+           detalle1, detalle2, quien, user_id,
+           merchant_id, content_hash, origen, confianza,
+           tags, dato_valor, dato_unidad
+         ) VALUES ${values.join(', ')}
+         RETURNING *
+       ), line AS (
+         INSERT INTO entry_changes (
+           user_id, entry_id, action, via, actor_name, api_key_id, after, sent
+         )
+         SELECT user_id, id, 'created', $2, $3, $4::uuid,
+                to_jsonb(entry) - 'updated_at', $5
+           FROM entry
+       )
+       SELECT id, fecha, tipo, accion, que, plataforma_pago, cantidad,
+              detalle1, detalle2, quien, tags, dato_valor, dato_unidad
+         FROM entry`,
+      params,
+    );
+  // Inside the caller's transaction when given one, else on its own client.
+  const result = db ? await run(db) : await withClient(run);
+  // SQL promises no order for them.
+  return (result.rows as Entry[]).toSorted(
+    (a, b) => ids.indexOf(a.id) - ids.indexOf(b.id),
+  );
+}
+
 export async function insertEntry(
   data: EntryInput,
   userId: string,
+  author: Author,
   db?: Queryable,
 ): Promise<string> {
-  const entryId = crypto.randomUUID();
   const [datoValor, datoUnidad] = resolveDato(data);
   const run = async (executor: Queryable) => {
-    const tags = await resolveTags(data.tags, userId, executor);
-    await executor.query(
-      `INSERT INTO finance_entries (
-         id, fecha, tipo, accion, que, plataforma_pago, cantidad,
-         detalle1, detalle2, quien, user_id,
-         merchant_id, content_hash, origen, confianza,
-         tags, dato_valor, dato_unidad
-       ) VALUES (
-         $1, $2::timestamptz, $3, $4, $5, $6, $7,
-         $8, $9, $10, $11,
-         $12, $13, $14, $15::numeric,
-         $16::text[], $17::numeric, $18
-       )`,
-      [
-        entryId,
-        data.fecha,
-        data.tipo,
-        data.accion,
-        data.que,
-        data.plataforma_pago,
-        data.cantidad,
-        /* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty string must be stored as NULL, not '' */
-        data.detalle1 || null,
-        /* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty string must be stored as NULL, not '' */
-        data.detalle2 || null,
-        /* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty string must fall back to 'Yo', not be stored as '' */
-        data.quien || 'Yo',
-        userId,
-        /* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty string must become NULL; '' is not a valid UUID */
-        data.merchant_id || null,
-        /* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty string must become NULL; '' would never match the unique index */
-        data.content_hash || null,
-        /* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- an absent origen is a manual entry, not an empty one */
-        data.origen || 'manual',
-        data.confianza ?? null,
-        tags,
-        datoValor,
-        datoUnidad,
-      ],
-    );
+    const row: EntryRow = {
+      fecha: data.fecha,
+      tipo: data.tipo,
+      accion: data.accion,
+      que: data.que,
+      plataforma_pago: data.plataforma_pago,
+      cantidad: data.cantidad,
+      /* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty string must be stored as NULL, not '' */
+      detalle1: data.detalle1 || null,
+      /* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty string must be stored as NULL, not '' */
+      detalle2: data.detalle2 || null,
+      /* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty string must fall back to 'Yo', not be stored as '' */
+      quien: data.quien || 'Yo',
+      /* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty string must become NULL; '' is not a valid UUID */
+      merchant_id: data.merchant_id || null,
+      /* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty string must become NULL; '' would never match the unique index */
+      content_hash: data.content_hash || null,
+      /* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- an absent origen is a manual entry, not an empty one */
+      origen: data.origen || 'manual',
+      confianza: data.confianza ?? null,
+      tags: await resolveTags(data.tags, userId, executor),
+      dato_valor: datoValor,
+      dato_unidad: datoUnidad,
+    };
+    const [entry] = await insertEntryRows([row], userId, author, executor);
+    return entry.id;
   };
-  // Inside the caller's transaction when given one, else on its own client.
-  if (db) await run(db);
-  else await withClient(run);
-  return entryId;
+  return db ? await run(db) : await withClient(run);
+}
+
+/**
+ * Copy an entry of this user into a new one, which starts as a manual entry.
+ * Gives back the whole new row, or null when there is no such entry.
+ */
+export async function duplicateEntryById(
+  entryId: string,
+  userId: string,
+  author: Author,
+): Promise<Entry | null> {
+  return await withClient(async (client) => {
+    const result = await client.query(
+      `WITH entry AS (
+         INSERT INTO finance_entries (
+           id, fecha, tipo, accion, que, plataforma_pago, cantidad,
+           detalle1, detalle2, quien, tags, dato_valor, dato_unidad, user_id
+         )
+         SELECT $3, fecha, tipo, accion, que, plataforma_pago, cantidad,
+                NULLIF(detalle1, ''), NULLIF(detalle2, ''),
+                COALESCE(NULLIF(quien, ''), 'Yo'),
+                tags, dato_valor, dato_unidad, user_id
+           FROM finance_entries
+          WHERE id = $1 AND user_id = $2
+         RETURNING *
+       ), line AS (
+         INSERT INTO entry_changes (
+           user_id, entry_id, action, via, actor_name, api_key_id, after, sent
+         )
+         SELECT user_id, id, 'created', $4, $5, $6::uuid,
+                to_jsonb(entry) - 'updated_at', $7
+           FROM entry
+       )
+       SELECT * FROM entry`,
+      [entryId, userId, crypto.randomUUID(), ...authorValues(author)],
+    );
+    return (result.rows as Entry[]).at(0) ?? null;
+  });
 }
 
 /**
@@ -466,87 +584,150 @@ export function isUniqueViolation(error: unknown): boolean {
   );
 }
 
+/**
+ * Change one entry of a user and note it. `conditions` and `assignments` are
+ * SQL; `b` is the entry before. Returns whether there was such an entry. No
+ * line when nothing of it changes, and `confirmed` when only `origen` does:
+ * the owner looked at an entry that waited, and it was right.
+ *
+ * `FOR UPDATE` first: of two changes at once, the second reads what the first
+ * one stored, so its line starts there.
+ */
+async function changeEntry(
+  executor: Queryable,
+  change: {
+    entryId: string;
+    userId: string;
+    conditions?: string;
+    assignments: readonly string[];
+    /** From $3 on. */
+    params: readonly unknown[];
+  },
+  author: Author,
+): Promise<boolean> {
+  const params = [change.entryId, change.userId, ...change.params];
+  // What an agent sends is kept only for an entry that it saves.
+  const [via, name, keyId] = authorValues(author)
+    .slice(0, 3)
+    .map((value) => `$${params.push(value)}`);
+  const result = await executor.query(
+    `WITH before AS (
+       SELECT * FROM finance_entries
+        WHERE id = $1 AND user_id = $2 ${change.conditions ?? ''}
+          FOR UPDATE
+     ), after AS (
+       UPDATE finance_entries f
+          SET ${change.assignments.join(', ')},
+              updated_at = now()
+         FROM before b
+        WHERE f.id = b.id
+       RETURNING f.*
+     ), pair AS (
+       SELECT a.user_id, a.id,
+              to_jsonb(b) - 'updated_at' AS old,
+              to_jsonb(a) - 'updated_at' AS new
+         FROM before b JOIN after a USING (id)
+     ), line AS (
+       INSERT INTO entry_changes (
+         user_id, entry_id, action, via, actor_name, api_key_id, before, after
+       )
+       SELECT user_id, id,
+              CASE WHEN old - 'origen' = new - 'origen'
+                   THEN 'confirmed' ELSE 'changed' END,
+              ${via}, ${name}, ${keyId}::uuid, old, new
+         FROM pair
+        WHERE old IS DISTINCT FROM new
+     )
+     SELECT id FROM after`,
+    params,
+  );
+  return result.rows.length > 0;
+}
+
+/**
+ * Save the edit form. Editing an entry that waits for the owner is the owner
+ * reviewing it: it stops waiting, unless its euros are still not known (0 €).
+ */
 export async function updateEntryById(
   entryId: string,
   data: EntryInput,
   userId: string,
+  author: Author,
 ): Promise<void> {
   await withClient(async (client) => {
+    const params: unknown[] = [];
+    // $1 and $2 are the entry and the user.
+    const bind = (value: unknown) => `$${params.push(value) + 2}`;
+    const cantidad = `${bind(data.cantidad)}::numeric`;
     const assignments = [
-      'fecha = $1::timestamptz',
-      'tipo = $2',
-      'accion = $3',
-      'que = $4',
-      'plataforma_pago = $5',
-      'cantidad = $6',
-      'detalle1 = $7',
-      'detalle2 = $8',
-      'quien = $9',
-    ];
-    const params: unknown[] = [
-      data.fecha,
-      data.tipo,
-      data.accion,
-      data.que,
-      data.plataforma_pago,
-      data.cantidad,
+      `fecha = ${bind(data.fecha)}::timestamptz`,
+      `tipo = ${bind(data.tipo)}`,
+      `accion = ${bind(data.accion)}`,
+      `que = ${bind(data.que)}`,
+      `plataforma_pago = ${bind(data.plataforma_pago)}`,
+      `cantidad = ${cantidad}`,
       /* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty string must be stored as NULL, not '' */
-      data.detalle1 || null,
+      `detalle1 = ${bind(data.detalle1 || null)}`,
       /* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty string must be stored as NULL, not '' */
-      data.detalle2 || null,
+      `detalle2 = ${bind(data.detalle2 || null)}`,
       /* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty string must fall back to 'Yo', not be stored as '' */
-      data.quien || 'Yo',
+      `quien = ${bind(data.quien || 'Yo')}`,
+      `origen = CASE
+                  WHEN b.origen LIKE ${bind(PENDING_ORIGEN_PATTERN)}
+                       AND ${cantidad} > 0
+                  THEN split_part(b.origen, '_revisar', 1)
+                  ELSE b.origen END`,
     ];
 
     // Left out of the input, the stored tags and dato stay as they are.
     if (data.tags !== undefined) {
-      params.push(await resolveTags(data.tags, userId, client));
-      assignments.push(`tags = $${params.length}::text[]`);
+      const tags = await resolveTags(data.tags, userId, client);
+      assignments.push(`tags = ${bind(tags)}::text[]`);
     }
     if (data.dato_valor !== undefined || data.dato_unidad !== undefined) {
-      params.push(...resolveDato(data));
+      const [datoValor, datoUnidad] = resolveDato(data);
       assignments.push(
-        `dato_valor = $${params.length - 1}::numeric`,
-        `dato_unidad = $${params.length}`,
+        `dato_valor = ${bind(datoValor)}::numeric`,
+        `dato_unidad = ${bind(datoUnidad)}`,
       );
     }
 
-    params.push(entryId, userId);
-    await client.query(
-      `UPDATE finance_entries
-          SET ${assignments.join(', ')},
-              updated_at = NOW()
-        WHERE id = $${params.length - 1}
-          AND user_id = $${params.length}`,
-      params,
-    );
+    await changeEntry(client, { entryId, userId, assignments, params }, author);
   });
 }
 
 export async function deleteEntryById(
   entryId: string,
   userId: string,
+  author: Author,
 ): Promise<void> {
-  await withClient(async (client) => {
-    await client.sql`
-      DELETE FROM finance_entries
-       WHERE id = ${entryId}
-         AND user_id = ${userId}
-    `;
-  });
+  await deleteEntriesByIds([entryId], userId, author);
 }
 
 export async function deleteEntriesByIds(
   ids: string[],
   userId: string,
+  author: Author,
 ): Promise<void> {
   if (ids.length === 0) return;
+  const [via, name, keyId] = authorValues(author);
   await withClient(async (client) => {
     await client.query(
-      `DELETE FROM finance_entries
-        WHERE user_id = $1
-          AND id = ANY($2::text[])`,
-      [userId, ids],
+      `WITH gone AS (
+         DELETE FROM finance_entries
+          WHERE user_id = $1
+            AND id = ANY($2::text[])
+         RETURNING *
+       ), line AS (
+         INSERT INTO entry_changes (
+           user_id, entry_id, action, via, actor_name, api_key_id, before
+         )
+         SELECT user_id, id, 'deleted', $3, $4, $5::uuid,
+                to_jsonb(gone) - 'updated_at'
+           FROM gone
+       )
+       SELECT id FROM gone`,
+      [userId, ids, via, name, keyId],
     );
   });
 }
@@ -566,19 +747,20 @@ export async function deleteEntriesByIds(
 export async function promoteCapture(
   entryId: string,
   userId: string,
+  author: Author,
 ): Promise<boolean> {
-  return await withClient(async (client) => {
-    const result = await client.query(
-      `UPDATE finance_entries
-          SET origen = split_part(origen, '_revisar', 1),
-              updated_at = NOW()
-        WHERE id = $1
-          AND user_id = $2
-          AND origen LIKE $3
-          AND cantidad > 0
-        RETURNING id`,
-      [entryId, userId, PENDING_ORIGEN_PATTERN],
-    );
-    return result.rows.length > 0;
-  });
+  return await withClient(
+    async (client) =>
+      await changeEntry(
+        client,
+        {
+          entryId,
+          userId,
+          conditions: 'AND origen LIKE $3 AND cantidad > 0',
+          assignments: ["origen = split_part(b.origen, '_revisar', 1)"],
+          params: [PENDING_ORIGEN_PATTERN],
+        },
+        author,
+      ),
+  );
 }

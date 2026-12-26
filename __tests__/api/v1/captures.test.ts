@@ -32,6 +32,8 @@ jest.mock('@/lib/ai/rate-limit', () => ({
 jest.mock('@/lib/api-auth', () => ({ authenticateApiRequest: jest.fn() }));
 /** The transaction client `withCaptureLock` hands to the locked section. */
 const LOCKED_DB = { query: jest.fn() };
+/** Who writes a capture. */
+const PHONE = { via: 'capture', key: { id: 'key-1', name: 'iPhone' } };
 jest.mock('@/lib/captures/repo', () => ({
   listPaymentPlatforms: jest.fn(),
   withCaptureLock: jest.fn(),
@@ -227,7 +229,11 @@ afterAll(() => {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  authMock.mockResolvedValue({ userId: 'user-1', keyId: 'key-1' });
+  authMock.mockResolvedValue({
+    userId: 'user-1',
+    keyId: 'key-1',
+    keyName: 'iPhone',
+  });
   rateLimitMock.mockResolvedValue({
     allowed: true,
     limit: 6,
@@ -373,6 +379,7 @@ describe('POST /api/v1/captures: saving rules', () => {
         quien: 'Yo',
       }),
       'user-1',
+      PHONE,
       LOCKED_DB,
     );
   });
@@ -549,6 +556,7 @@ describe('POST /api/v1/captures: saving rules', () => {
     expect(insertMock).toHaveBeenCalledWith(
       expect.objectContaining({ origen: body.entry.origen }),
       'user-1',
+      PHONE,
       LOCKED_DB,
     );
   });
@@ -561,6 +569,7 @@ describe('POST /api/v1/captures: saving rules', () => {
     expect(insertMock).toHaveBeenCalledWith(
       expect.objectContaining({ cantidad: 0 }),
       'user-1',
+      PHONE,
       LOCKED_DB,
     );
     expect(body.message).toContain('4,20 GBP en Mercadona');
@@ -664,6 +673,7 @@ describe('POST /api/v1/captures: saving rules', () => {
       expect(insertMock).toHaveBeenCalledWith(
         expect.objectContaining({ cantidad: 20 }),
         'user-1',
+        PHONE,
         LOCKED_DB,
       );
     });

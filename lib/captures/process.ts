@@ -11,6 +11,7 @@ import { halfNote, joinNotes } from '@/lib/captures/notes';
 import { captureOrigen, type ReviewReason } from '@/lib/captures/origen';
 import { matchPaymentPlatform } from '@/lib/captures/platform';
 import { listPaymentPlatforms, withCaptureLock } from '@/lib/captures/repo';
+import type { KeyRef } from '@/lib/entries/author';
 import { insertEntry, isUniqueViolation } from '@/lib/entries/repo';
 import { fileEntry, loadOwnerPairs } from '@/lib/filing/file-entry';
 import { pairLine } from '@/lib/filing/pairs';
@@ -120,10 +121,12 @@ async function ownPlatforms(userId: string): Promise<string[]> {
 
 export async function processCapture(input: {
   userId: string;
+  /** The key of the phone that sent it. */
+  key: KeyRef;
   image: GuardedImage;
   now?: Date;
 }): Promise<CaptureOutcome> {
-  const { userId, image } = input;
+  const { userId, key, image } = input;
   const now = input.now ?? new Date();
   const today = madridToday(now);
 
@@ -271,6 +274,7 @@ export async function processCapture(input: {
           origen: stored,
         },
         userId,
+        { via: 'capture', key },
         db,
       );
       return { id: entryId, origen: stored };

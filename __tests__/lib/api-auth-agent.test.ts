@@ -10,7 +10,7 @@ import { verifyApiKey } from '@/lib/api-keys';
 
 jest.mock('@/lib/api-keys');
 
-const AUTH = { userId: 'user-1', keyId: 'key-1' };
+const AUTH = { userId: 'user-1', keyId: 'key-1', keyName: 'Atlas' };
 
 const request = (headers: Record<string, string>) =>
   new Request('http://localhost/api/v1/entries', { headers });

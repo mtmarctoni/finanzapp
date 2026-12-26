@@ -131,7 +131,11 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const outcome = await processCapture({ userId: auth.userId, image });
+    const outcome = await processCapture({
+      userId: auth.userId,
+      key: { id: auth.keyId, name: auth.keyName },
+      image,
+    });
     logger.info(`[Capture] ${outcome.status} ${requestId}`, {
       userId: auth.userId,
       bytes: image.byteLength,

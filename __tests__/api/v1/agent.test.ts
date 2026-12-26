@@ -174,7 +174,9 @@ const save = async (
 beforeEach(() => {
   jest.clearAllMocks();
   verifyMock.mockImplementation(async (key) =>
-    key.endsWith('revoked') ? null : { userId: 'user-1', keyId: key },
+    key.endsWith('revoked')
+      ? null
+      : { userId: 'user-1', keyId: key, keyName: 'Atlas' },
   );
   guideMock.mockResolvedValue(GUIDE);
   saveMock.mockResolvedValue(OUTCOMES.saved);
@@ -250,7 +252,11 @@ describe('a save', () => {
     await save({ 'idempotency-key': 'compra-1' });
     expect(saveMock).toHaveBeenLastCalledWith({
       userId: 'user-1',
-      keyId: 'fa_agent_1',
+      author: {
+        via: 'agent',
+        key: { id: 'fa_agent_1', name: 'Atlas' },
+        sent: JSON.stringify(BODY),
+      },
       body: BODY,
       idempotencyKey: 'compra-1',
     });

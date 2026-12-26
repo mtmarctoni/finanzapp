@@ -9,6 +9,7 @@ import { verifyApiKey } from './api-keys';
 export interface ApiAuthContext {
   userId: string;
   keyId: string;
+  keyName: string;
 }
 
 export interface ApiAuthenticationResult {
