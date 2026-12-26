@@ -217,6 +217,26 @@ async function rows() {
   });
 }
 
+/** The lines in `entry_changes`, oldest first. */
+async function lines() {
+  return await withClient(async (client) => {
+    const result = await client.query(
+      `SELECT entry_id, action, api_key_id, before, after, sent, reason
+         FROM entry_changes WHERE user_id = $1 ORDER BY id`,
+      [USER],
+    );
+    return result.rows as {
+      entry_id: string | null;
+      action: string;
+      api_key_id: string | null;
+      before: unknown;
+      after: unknown;
+      sent: string | null;
+      reason: string | null;
+    }[];
+  });
+}
+
 async function origenOf(id: string) {
   return (await rows()).find((row) => row.id === id)?.origen;
 }
@@ -400,6 +420,35 @@ describeDb('entries from an agent on a real database', () => {
     const stored = await rows();
     expect(stored).toHaveLength(before + 2);
     expect(ids).toEqual([stored.at(-1)?.id, stored.at(-1)?.id]);
+  });
+
+  it('takes the same request with another phrase for the same one', async () => {
+    await typeByHand(HISTORY);
+    const coffee = { ...BAR_LUNA, importe: 3 };
+    const said = { ...coffee, frase: '3 euros en el Bar Luna' };
+    const first = await send(said, 'coffee');
+    const second = await send({ ...coffee, frase: 'un café, 3 €' }, 'coffee');
+
+    expect([first.status, second.status]).toEqual([
+      'needs_review',
+      'duplicate',
+    ]);
+    expect(await rows()).toHaveLength(HISTORY.length + 1);
+    const kept = await lines();
+    expect(kept).toHaveLength(1);
+    expect(kept[0]).toMatchObject({
+      action: 'created',
+      sent: JSON.stringify(said),
+    });
+  });
+
+  it('saves a very long phrase, and keeps the start of it', async () => {
+    await typeByHand(HISTORY);
+    const said = { ...BAR_LUNA, importe: 3, frase: 'x'.repeat(6_000) };
+    const { entry } = await save(said);
+    const [line] = await lines();
+    expect(line.entry_id).toBe(entry.id);
+    expect(line.sent).toBe(JSON.stringify(said).slice(0, 4_000));
   });
 
   it('marks the second of a spoken entry and its screenshot sent together', async () => {

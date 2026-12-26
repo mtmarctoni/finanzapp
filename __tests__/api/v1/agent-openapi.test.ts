@@ -18,7 +18,10 @@ interface Operation {
     content: {
       'application/json': {
         schema: { properties: Record<string, { description?: string }> };
-        examples: Record<string, { summary: string; value: unknown }>;
+        examples: Record<
+          string,
+          { summary: string; value: { frase?: string } }
+        >;
       };
     };
   };
@@ -107,7 +110,17 @@ describe('the description for agents', () => {
     expect(examples).toHaveLength(4);
     for (const example of examples) {
       expect(parseSaveRequest(example.value, NOW).ok).toBe(true);
+      expect(`"${example.value.frase}"`).toBe(example.summary);
     }
+  });
+
+  it('asks for the words of the person, of any length', () => {
+    const { frase } = body().schema.properties;
+    expect(frase).toMatchObject({ type: 'string' });
+    expect(frase).not.toHaveProperty('maxLength');
+    expect(doc.info.description).toContain(
+      'FinanzApp fills it in from earlier entries. Put their own words in `frase`.',
+    );
   });
 
   it('names every field of a request with a description', () => {

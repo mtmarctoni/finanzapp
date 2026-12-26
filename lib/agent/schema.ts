@@ -119,6 +119,15 @@ export const saveRequestSchema = z.strictObject({
         'true when you are not sure that you understood the person. The entry then waits for the owner.',
       examples: [true],
     }),
+  // No maximum: a long sentence must never refuse a save.
+  frase: z
+    .string()
+    .optional()
+    .meta({
+      description:
+        'What the person said, word for word, in their language. FinanzApp only keeps it next to the entry, so that the owner can see later what you were told.',
+      examples: ['15 euros de gasolina en Repsol'],
+    }),
 });
 
 /**
