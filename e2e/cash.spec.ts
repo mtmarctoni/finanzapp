@@ -9,7 +9,11 @@ async function emptyBox(page: Page) {
   const movements = '/api/safebox/movements';
   // While this count is the last row, no delete leaves less than nothing.
   const saved = await page.request.post(movements, {
-    data: { movementType: 'count', bills: NO_BILLS },
+    data: {
+      id: crypto.randomUUID(),
+      movementType: 'count',
+      bills: NO_BILLS,
+    },
   });
   const { id } = await saved.json();
   const { rows } = await (await page.request.get('/api/safebox')).json();

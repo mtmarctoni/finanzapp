@@ -25,6 +25,7 @@ afterEach(() => {
 
 const save = async () =>
   await createSafeboxMovement({
+    id: '0b7f7a52-6a53-4c55-9d3e-2f7f0c1f8a11',
     movementType: 'deposit',
     bills: { ...NO_BILLS, 50: 1 },
     note: null,

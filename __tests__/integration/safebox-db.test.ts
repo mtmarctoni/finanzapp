@@ -57,7 +57,12 @@ async function save(
   movementDate?: string,
 ) {
   return await insertMovement(
-    { movementType, bills: { ...NO_BILLS, ...bills }, movementDate },
+    {
+      id: randomUUID(),
+      movementType,
+      bills: { ...NO_BILLS, ...bills },
+      movementDate,
+    },
     USER,
   );
 }
@@ -134,6 +139,7 @@ describeDb('the cash box on a real database', () => {
     const id = await saved('count', { 200: 2, 50: 1 });
     await insertMovement(
       {
+        id: randomUUID(),
         movementType: 'deposit',
         bills: { ...NO_BILLS, 100: 1 },
         note: 'cajero',
@@ -165,6 +171,44 @@ describeDb('the cash box on a real database', () => {
     // Without a date it is now. The database has a clock of its own.
     const age = Math.abs(Date.parse(rows[1].movementDate) - start);
     expect(age).toBeLessThan(60_000);
+  });
+
+  it('keeps one row, as it was sent last, when a save is sent again', async () => {
+    await store(BOX.slice(0, 3));
+    const send = async (id: string, input: Partial<NewSafeboxMovement>) =>
+      await insertMovement(
+        { id, movementType: 'count', bills: NO_BILLS, ...input },
+        USER,
+      );
+    const lost = randomUUID();
+    const bills = { ...NO_BILLS, 200: 3, 100: 1, 50: 1 };
+    await send(lost, { bills });
+    expect(await send(lost, { bills })).toEqual({ ok: true, id: lost });
+    // The second one does not match the first one.
+    expect(await history()).toEqual([
+      'differs',
+      'withdrawal',
+      'deposit',
+      'start',
+    ]);
+
+    const corrected = randomUUID();
+    await send(corrected, {
+      movementType: 'deposit',
+      bills: { ...NO_BILLS, 100: 1 },
+      note: 'a',
+    });
+    const last = {
+      movementType: 'withdrawal',
+      bills: { ...NO_BILLS, 200: 1 },
+      note: 'b',
+      movementDate: '2026-12-20T11:00:00.000Z',
+    } as const;
+    await send(corrected, last);
+    const { amount, rows } = await read();
+    expect(amount).toBe(750);
+    expect(rows).toHaveLength(5);
+    expect(rows[1]).toMatchObject({ id: corrected, amount: 200, ...last });
   });
 
   it('makes a count match when the forgotten withdrawal is added', async () => {
@@ -327,9 +371,14 @@ describeDb('the cash box on a real database', () => {
     const id = await saved('count', { 50: 1 });
     const other = `safebox-it-${randomUUID()}`;
 
+    const before = await read();
+
     expect((await readSafebox(other)).rows).toEqual([]);
     expect(await deleteMovement(id, other)).toBe('not-found');
-    expect((await read()).rows).toHaveLength(1);
+    await expect(
+      insertMovement({ id, movementType: 'count', bills: NO_BILLS }, other),
+    ).rejects.toThrow('This id belongs to another user');
+    expect(await read()).toEqual(before);
     expect(await deleteMovement(randomUUID(), USER)).toBe('not-found');
   });
 });

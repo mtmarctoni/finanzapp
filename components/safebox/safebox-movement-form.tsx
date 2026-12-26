@@ -66,11 +66,14 @@ const formSchema = z.object({
 
 /** Cash put in or taken out: the bills, the day and a note. */
 export function SafeboxMovementForm({
+  id,
   mode,
   rows,
   onSaved,
   onClose,
 }: {
+  /** Of the row that this form saves. */
+  id: string;
   mode: keyof typeof COPY;
   rows: SafeboxRow[];
   onSaved: () => void;
@@ -110,6 +113,7 @@ export function SafeboxMovementForm({
     }
     try {
       await createSafeboxMovement({
+        id,
         movementType: mode,
         bills,
         note: note || null,

@@ -292,8 +292,12 @@ export type SafeboxState = {
   rows: SafeboxRow[];
 };
 
-/** What the app writes. Without a date it is now, by the clock of the server. */
+/**
+ * What the app writes. Without a date it is now, by the clock of the server.
+ * Each window makes its own id: a save that is sent again is still one row.
+ */
 export type NewSafeboxMovement = {
+  id: string;
   movementType: 'deposit' | 'withdrawal' | 'count';
   bills: Bills;
   note?: string | null;

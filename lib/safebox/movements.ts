@@ -88,19 +88,34 @@ async function change(userId: string, statement: string, params: unknown[]) {
   });
 }
 
+/**
+ * When the answer to a save gets lost, the person presses again. The same id
+ * comes twice then: it stays one row, as it was sent last.
+ */
 export async function insertMovement(
-  { movementType, bills, note, movementDate }: NewSafeboxMovement,
+  { id, movementType, bills, note, movementDate }: NewSafeboxMovement,
   userId: string,
 ): Promise<InsertMovementResult> {
   const { rows, short } = await change(
     userId,
     `INSERT INTO safebox_movements (
-       user_id, movement_type, amount,
+       id, user_id, movement_type, amount,
        bills_500, bills_200, bills_100, bills_50,
        note, movement_date
-     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, COALESCE($9, now()))
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, COALESCE($10, now()))
+     ON CONFLICT (id) DO UPDATE SET
+       movement_type = EXCLUDED.movement_type,
+       amount = EXCLUDED.amount,
+       bills_500 = EXCLUDED.bills_500,
+       bills_200 = EXCLUDED.bills_200,
+       bills_100 = EXCLUDED.bills_100,
+       bills_50 = EXCLUDED.bills_50,
+       note = EXCLUDED.note,
+       movement_date = EXCLUDED.movement_date
+     WHERE safebox_movements.user_id = EXCLUDED.user_id
      RETURNING id`,
     [
+      id,
       userId,
       movementType,
       billsTotal(bills),
@@ -112,7 +127,9 @@ export async function insertMovement(
       movementDate ?? null,
     ],
   );
-  return short === null ? { ok: true, id: rows[0].id } : { ok: false, short };
+  if (short !== null) return { ok: false, short };
+  if (rows.length === 0) throw new Error('This id belongs to another user');
+  return { ok: true, id };
 }
 
 export async function deleteMovement(
