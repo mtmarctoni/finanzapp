@@ -1,6 +1,8 @@
 /* eslint-disable no-console -- Single sanctioned place for raw console access */
 type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 
+// The last replace finds nothing to delete. CodeQL needs it to see that no line
+// break gets through, and it can't read the pattern with a `+` at the end.
 function sanitizeLogString(value: string): string {
   return value
     .replace(/\r/g, '\\r')
@@ -9,10 +11,10 @@ function sanitizeLogString(value: string): string {
     .replace(/\u2029/g, '\\u2029')
     .replace(
       // oxlint-disable-next-line no-control-regex -- stripping control characters is the point
-      /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g,
+      /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g,
       (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`,
     )
-    .replace(/[\r\n\u2028\u2029]+/g, '');
+    .replace(/[\r\n\u2028\u2029]/g, '');
 }
 
 function toSafeLogString(arg: unknown): string {
