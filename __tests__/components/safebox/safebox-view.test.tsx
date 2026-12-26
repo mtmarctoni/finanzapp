@@ -11,13 +11,9 @@ import type { SafeboxState } from '@/types/finance';
 
 import { BOX, count, OLD } from '../../safebox/rows';
 
-jest.mock('next/navigation', () => ({
-  useRouter: () => ({ refresh: jest.fn() }),
-}));
 jest.mock('@/lib/safebox-data', () => ({
   SafeboxRequestError: class extends Error {},
   getSafebox: jest.fn(),
-  getSafeboxSummary: jest.fn().mockResolvedValue(null),
   createSafeboxMovement: jest.fn(),
   deleteSafeboxMovement: jest.fn(),
 }));
@@ -52,8 +48,12 @@ const tiles = () =>
   [...(screen.queryByLabelText('Billetes')?.children ?? [])].map((tile) =>
     tile.textContent.replace(/\s/g, ' '),
   );
-const reload = async () => {
-  fireEvent(window, new Event('finanzapp:safebox-changed'));
+/** Saves a movement, and the page loads again. */
+const save = async () => {
+  press('Ingresar');
+  press('Un billete de 50 € más');
+  fireEvent.click(screen.getByLabelText(/^Después del recuento/));
+  press('Guardar ingreso');
   await settle();
 };
 
@@ -180,30 +180,32 @@ it('shows only that request when there is no row', async () => {
 it('loads again after a save', async () => {
   await open();
   answers(count('26', { 100: 6 }));
-  await reload();
+  await save();
   press('Mostrar');
   expect(total()).toHaveTextContent('600,00€');
 });
 
 it('keeps the newest answer when an older one comes later', async () => {
+  await open();
   let late: (state: SafeboxState) => void = () => {};
   jest.mocked(getSafebox).mockReturnValueOnce(
     new Promise((resolve) => {
       late = resolve;
     }),
   );
-  await open();
-  await reload();
-  await act(async () => late(replay([count('26', { 100: 6 })])));
+  await save();
+  answers(count('26', { 100: 6 }));
+  await save();
+  await act(async () => late(replay(NOTED)));
   press('Mostrar');
-  expect(total()).toHaveTextContent('750,00€');
+  expect(total()).toHaveTextContent('600,00€');
 });
 
 it('shows no old amount when it cannot load, and loads with Reintentar', async () => {
   await open();
   press('Mostrar');
   jest.mocked(getSafebox).mockResolvedValue(null);
-  await reload();
+  await save();
   expect(screen.getByText('No se pudo cargar la caja.')).toBeInTheDocument();
   expect(html()).not.toContain('750');
   expect(screen.getAllByRole('button')).toEqual([button('Reintentar')]);

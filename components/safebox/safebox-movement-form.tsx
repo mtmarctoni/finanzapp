@@ -1,14 +1,14 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useState } from 'react';
-import { type Resolver, useForm } from 'react-hook-form';
+import { useId } from 'react';
+import { useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 
-import { daySchema } from '@/components/entry-date';
-import { SaveError } from '@/components/safebox/save-error';
+import { daySchema, formTimeZone } from '@/components/entry-date';
 import { SaveHint } from '@/components/shortcuts/save-hint';
 import { Button } from '@/components/ui/button';
+import { DialogDescription } from '@/components/ui/dialog';
 import {
   Form,
   FormControl,
@@ -18,141 +18,155 @@ import {
   FormMessage,
 } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
-import { euroInput, INVALID_AMOUNT, readEuros } from '@/lib/entries/amount';
-import { SafeboxRequestError, createSafeboxMovement } from '@/lib/safebox-data';
-import type { SafeboxMovementType } from '@/types/finance';
+import { useNow } from '@/hooks/use-now';
+import { createSafeboxMovement, SafeboxRequestError } from '@/lib/safebox-data';
+import { billsTotal, NO_BILLS } from '@/lib/safebox/bills';
+import { cn } from '@/lib/utils';
+import type { Bills, SafeboxRow } from '@/types/finance';
 
-export type SafeboxMovementFormMode = Exclude<
-  SafeboxMovementType,
-  'adjustment'
->;
+import { BillsInput } from './bills-input';
+import {
+  countsOn,
+  dayOf,
+  defaultGap,
+  gapLabels,
+  movementInstant,
+  nextCount,
+} from './movement-date';
+import { SaveError } from './save-error';
+import { dayText } from './words';
 
-const MODE_COPY: Record<
-  SafeboxMovementFormMode,
-  { title: string; description: string; submit: string }
-> = {
-  opening: {
-    title: 'Saldo inicial',
-    description:
-      'Cuenta el efectivo que hay ahora mismo en la caja fuerte. A partir de aquí, cada entrada y salida quedará registrada.',
-    submit: 'Guardar saldo inicial',
-  },
+const COPY = {
   deposit: {
-    title: 'Ingresar efectivo',
     description:
       'Guardar efectivo en la caja no es un ingreso: el dinero ya era tuyo. Solo cambia de sitio.',
+    note: 'P. ej. del cajero',
     submit: 'Guardar ingreso',
   },
   withdrawal: {
-    title: 'Retirar efectivo',
     description:
       'Sacar efectivo de la caja no es un gasto: registra el gasto más adelante cuando lo uses.',
+    note: 'P. ej. a la cartera',
     submit: 'Guardar retirada',
   },
 };
 
 const formSchema = z.object({
-  amount: z.preprocess(
-    readEuros,
-    z
-      .number(INVALID_AMOUNT)
-      .positive('La cantidad debe ser mayor a 0')
-      .max(999_999_999.99, 'La cantidad es demasiado grande'),
+  bills: z
+    .custom<Bills>()
+    .refine((bills) => billsTotal(bills) > 0, 'Elige al menos un billete'),
+  day: daySchema.refine(
+    (day) => day <= dayOf(new Date(), formTimeZone()),
+    'La fecha no puede ser futura',
   ),
-  movementDate: daySchema,
-  note: z.string().max(255, 'Máximo 255 caracteres').optional(),
+  /** What the person answered. Until then `defaultGap` decides. */
+  gap: z.number().optional(),
+  note: z.string().trim().max(255, 'Máximo 255 caracteres'),
 });
 
-type FormValues = z.infer<typeof formSchema>;
-
-function todayInputValue(): string {
-  const now = new Date();
-  const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
-  return local.toISOString().split('T')[0];
-}
-
+/** Cash put in or taken out: the bills, the day and a note. */
 export function SafeboxMovementForm({
   mode,
-  onDone,
+  rows,
+  onSaved,
+  onClose,
 }: {
-  mode: SafeboxMovementFormMode;
-  onDone: (saved: boolean) => void;
-}) {
-  const [serverError, setServerError] = useState<string | null>(null);
-  const copy = MODE_COPY[mode];
+  mode: keyof typeof COPY;
+  rows: SafeboxRow[];
+  onSaved: () => void;
+  onClose: () => void;
+}): React.JSX.Element {
+  const copy = COPY[mode];
+  const now = useNow();
+  const zone = formTimeZone();
+  const today = dayOf(now, zone);
+  const questionId = useId();
 
-  const form = useForm<FormValues>({
-    // The amount holds the text while typing, same as in the finance form.
-    resolver: zodResolver(formSchema) as unknown as Resolver<FormValues>,
-    defaultValues: {
-      amount: 0,
-      movementDate: todayInputValue(),
-      note: '',
-    },
+  const form = useForm({
+    resolver: zodResolver(formSchema),
+    defaultValues: { bills: NO_BILLS, day: today, note: '' },
   });
+  const { errors, isSubmitting, isSubmitSuccessful } = form.formState;
 
-  const { isSubmitting } = form.formState;
+  const [day, answer] = useWatch({
+    control: form.control,
+    name: ['day', 'gap'],
+  });
+  const counts = countsOn(day, rows, zone);
+  const gap = answer ?? defaultGap(counts);
+  const next =
+    gap !== null && daySchema.safeParse(day).success
+      ? nextCount(movementInstant(day, gap, counts, now, zone), rows)
+      : null;
 
-  const onSubmit = async (values: FormValues) => {
-    setServerError(null);
+  const save = form.handleSubmit(async ({ bills, note }) => {
+    if (gap === null) {
+      form.setError(
+        'gap',
+        { message: 'Elige si fue antes o después del recuento' },
+        { shouldFocus: true },
+      );
+      return;
+    }
     try {
       await createSafeboxMovement({
         movementType: mode,
-        amount: values.amount,
-        note: values.note?.trim() ? values.note.trim() : null,
-        movementDate: new Date(values.movementDate).toISOString(),
+        bills,
+        note: note || null,
+        movementDate: movementInstant(day, gap, counts, new Date(), zone),
       });
-      onDone(true);
     } catch (error) {
-      setServerError(
-        error instanceof SafeboxRequestError
-          ? error.message
-          : 'No se pudo guardar el movimiento.',
-      );
+      form.setError('root', {
+        message:
+          error instanceof SafeboxRequestError
+            ? error.message
+            : 'No se pudo guardar el movimiento.',
+      });
+      return;
     }
-  };
+    onSaved();
+    onClose();
+  });
 
   return (
-    <div>
-      <h2 className="text-[20px] font-bold tracking-[-0.02em]">{copy.title}</h2>
-      <p className="mt-1 text-[13px] leading-snug text-subtle">
+    <Form {...form}>
+      <DialogDescription className="text-[13px] leading-snug text-subtle">
         {copy.description}
-      </p>
+      </DialogDescription>
+      <form onSubmit={save} noValidate className="mt-4 space-y-4">
+        <FormField
+          control={form.control}
+          name="bills"
+          render={({ field }) => (
+            <FormItem>
+              <BillsInput
+                value={field.value}
+                onChange={field.onChange}
+                firstRef={field.ref}
+              />
+              <FormMessage />
+            </FormItem>
+          )}
+        />
 
-      <Form {...form}>
-        <form
-          onSubmit={form.handleSubmit(onSubmit)}
-          noValidate
-          className="mt-5 space-y-4"
-        >
+        <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2.5">
           <FormField
             control={form.control}
-            name="amount"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Cantidad</FormLabel>
-                <FormControl>
-                  <Input
-                    {...field}
-                    {...euroInput(field.value, field.onChange)}
-                    data-first-field
-                    placeholder="0,00"
-                    className="num"
-                  />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-
-          <FormField
-            control={form.control}
-            name="movementDate"
+            name="day"
             render={({ field }) => (
               <FormItem>
                 <FormLabel>Fecha</FormLabel>
                 <FormControl>
-                  <Input {...field} type="date" max={todayInputValue()} />
+                  <Input
+                    {...field}
+                    type="date"
+                    max={today}
+                    onChange={(event) => {
+                      field.onChange(event);
+                      form.setValue('gap', undefined);
+                      form.clearErrors('gap');
+                    }}
+                  />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -168,12 +182,7 @@ export function SafeboxMovementForm({
                 <FormControl>
                   <Input
                     {...field}
-                    type="text"
-                    placeholder={
-                      mode === 'withdrawal'
-                        ? 'P. ej. a la cartera'
-                        : 'P. ej. del cajero'
-                    }
+                    placeholder={copy.note}
                     maxLength={255}
                     autoComplete="off"
                   />
@@ -182,25 +191,82 @@ export function SafeboxMovementForm({
               </FormItem>
             )}
           />
+        </div>
 
-          {serverError && <SaveError message={serverError} />}
+        {counts.length > 0 && (
+          <FormField
+            control={form.control}
+            name="gap"
+            render={({ field }) => (
+              <FormItem>
+                <p id={questionId} className="text-[13px] font-medium">
+                  Ese día contaste la caja. ¿Fue antes o después?
+                </p>
+                <FormControl>
+                  <div
+                    role="radiogroup"
+                    aria-labelledby={questionId}
+                    className="grid gap-1 rounded-[24px] bg-surface-2 p-1 text-[13px] font-semibold"
+                  >
+                    {gapLabels(counts, zone).map((label, index) => (
+                      <label
+                        key={label}
+                        className={cn(
+                          'flex h-10 cursor-pointer items-center rounded-full px-4 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring',
+                          gap === index
+                            ? 'bg-foreground text-background'
+                            : 'bg-surface-3 hover:bg-surface-4',
+                        )}
+                      >
+                        <input
+                          ref={index === 0 ? field.ref : undefined}
+                          type="radio"
+                          name={field.name}
+                          checked={gap === index}
+                          onChange={() => field.onChange(index)}
+                          tabIndex={0} // Safari skips it without this.
+                          className="sr-only"
+                        />
+                        {label}
+                      </label>
+                    ))}
+                  </div>
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+        )}
 
-          <div className="flex justify-end gap-2 pt-1">
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => onDone(false)}
-              disabled={isSubmitting}
-            >
-              Cancelar
-            </Button>
-            <Button type="submit" data-shortcut="save" disabled={isSubmitting}>
-              {isSubmitting ? 'Guardando…' : copy.submit}
-              {!isSubmitting && <SaveHint />}
-            </Button>
-          </div>
-        </form>
-      </Form>
-    </div>
+        {next && (
+          <p className="text-[13px] leading-snug text-subtle">
+            Va antes del recuento del {dayText(next.movementDate, now, zone)},
+            así que no cambia lo que hay ahora.
+          </p>
+        )}
+
+        {errors.root?.message && <SaveError message={errors.root.message} />}
+
+        <div className="flex justify-end gap-2 pt-1">
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={onClose}
+            disabled={isSubmitting}
+          >
+            Cancelar
+          </Button>
+          <Button
+            type="submit"
+            data-shortcut="save"
+            // Also off after the save, while the window closes.
+            disabled={isSubmitting || isSubmitSuccessful}
+          >
+            {isSubmitting ? 'Guardando…' : copy.submit}
+            {!isSubmitting && <SaveHint />}
+          </Button>
+        </div>
+      </form>
+    </Form>
   );
 }
