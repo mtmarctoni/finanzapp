@@ -86,6 +86,8 @@ export async function startPostgres() {
   );
 
   return {
+    box,
+    docker,
     sh,
     sql,
     /** The address of a database, for a script inside the container. */
