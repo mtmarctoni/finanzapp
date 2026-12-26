@@ -2,9 +2,8 @@
 
 ## Supported Versions
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 0.1.x   | :white_check_mark: |
+Only the current `main` branch is supported. It is what runs in production. Older
+[releases](https://github.com/mtmarctoni/finanzapp/releases) get no fixes.
 
 ## Reporting a Vulnerability
 
