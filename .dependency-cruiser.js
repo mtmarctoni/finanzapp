@@ -140,6 +140,8 @@ module.exports = {
           '^lib/entries/dato\\.ts$',
           '^lib/entries/payment-label\\.ts$',
           '^lib/entries/edit-link\\.ts$',
+          // How a waiting entry is written in `origen`, and read back. Pure.
+          '^lib/captures/origen\\.ts$',
           // Pure search helpers (word split, accent fold, tag parameters).
           '^lib/search-text\\.ts$',
           // Pure math of the cash box: the bills, and what should be there.
