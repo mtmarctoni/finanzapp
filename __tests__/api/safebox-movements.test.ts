@@ -4,11 +4,12 @@ import { getServerSession } from 'next-auth';
 import { NextRequest } from 'next/server';
 
 import { DELETE } from '@/app/api/safebox/movements/[id]/route';
-import { GET, POST } from '@/app/api/safebox/movements/route';
+import { POST } from '@/app/api/safebox/movements/route';
+import { GET } from '@/app/api/safebox/route';
 import {
   createSafeboxMovement,
   deleteSafeboxMovement,
-  getSafeboxMovements,
+  getSafebox,
 } from '@/lib/safeboxActions';
 
 // Automock rather than a factory: the real auth route imports next-auth's
@@ -17,171 +18,139 @@ jest.mock('next-auth');
 jest.mock('@/lib/safeboxActions', () => ({
   createSafeboxMovement: jest.fn(),
   deleteSafeboxMovement: jest.fn(),
-  getSafeboxMovements: jest.fn(),
+  getSafebox: jest.fn(),
 }));
 
-const sessionMock = getServerSession as jest.MockedFunction<
-  typeof getServerSession
->;
-const createMock = createSafeboxMovement as jest.MockedFunction<
-  typeof createSafeboxMovement
->;
-const deleteMock = deleteSafeboxMovement as jest.MockedFunction<
-  typeof deleteSafeboxMovement
->;
-const listMock = getSafeboxMovements as jest.MockedFunction<
-  typeof getSafeboxMovements
->;
+const sessionMock = jest.mocked(getServerSession);
+const createMock = jest.mocked(createSafeboxMovement);
+const deleteMock = jest.mocked(deleteSafeboxMovement);
+const readMock = jest.mocked(getSafebox);
 
-const VALID_BODY = {
-  movementType: 'deposit',
-  amount: 50,
-  note: 'del cajero',
-  movementDate: '2026-10-11T10:00:00.000Z',
+const OWNER = { user: { id: 'user-1' } };
+const WITHDRAWAL = {
+  movementType: 'withdrawal',
+  bills: { 500: 0, 200: 1, 100: 0, 50: 2 },
+  note: 'a la cartera',
 };
 
-async function postCall(body: unknown) {
-  return await POST(
+const post = async (body: unknown) =>
+  await POST(
     new NextRequest('http://localhost:3000/api/safebox/movements', {
       method: 'POST',
       body: JSON.stringify(body),
     }),
   );
-}
 
-async function deleteCall(id: string) {
-  return await DELETE(
-    new NextRequest(`http://localhost:3000/api/safebox/movements/${id}`, {
+const remove = async (id: string) =>
+  await DELETE(
+    new Request(`http://localhost:3000/api/safebox/movements/${id}`, {
       method: 'DELETE',
     }),
     { params: Promise.resolve({ id }) },
   );
-}
 
 beforeEach(() => {
   jest.clearAllMocks();
-  sessionMock.mockResolvedValue({ user: { id: 'user-1' } });
+  sessionMock.mockResolvedValue(OWNER);
 });
 
-describe('GET /api/safebox/movements', () => {
-  it('returns 401 without a session', async () => {
-    sessionMock.mockResolvedValue(null);
+it('answers 401 without a session, and does nothing', async () => {
+  sessionMock.mockResolvedValue(null);
 
-    const response = await GET();
+  const answers = [await GET(), await post(WITHDRAWAL), await remove('m-1')];
 
-    expect(response.status).toBe(401);
-    expect(listMock).not.toHaveBeenCalled();
-  });
-
-  it('lists movements as the session user', async () => {
-    listMock.mockResolvedValue([{ id: 'm-1' } as never]);
-
-    const response = await GET();
-
-    expect(response.status).toBe(200);
-    expect(listMock).toHaveBeenCalledWith({ user: { id: 'user-1' } });
-    await expect(response.json()).resolves.toEqual({
-      data: [{ id: 'm-1' }],
-    });
-  });
+  expect(answers.map((answer) => answer.status)).toEqual([401, 401, 401]);
+  for (const action of [readMock, createMock, deleteMock]) {
+    expect(action).not.toHaveBeenCalled();
+  }
 });
 
-describe('POST /api/safebox/movements', () => {
-  it('returns 401 without a session', async () => {
-    sessionMock.mockResolvedValue(null);
+it('gives the cash of the session user, with every row', async () => {
+  const state = {
+    amount: 50,
+    bills: { 500: 0, 200: 0, 100: 0, 50: 1 },
+    rows: [],
+  };
+  readMock.mockResolvedValue(state);
 
-    const response = await postCall(VALID_BODY);
+  const response = await GET();
 
-    expect(response.status).toBe(401);
-    expect(createMock).not.toHaveBeenCalled();
-  });
+  expect(response.status).toBe(200);
+  await expect(response.json()).resolves.toEqual(state);
+  expect(readMock).toHaveBeenCalledWith(OWNER);
+});
 
-  it('creates a movement as the session user', async () => {
-    createMock.mockResolvedValue({
-      ok: true,
-      movement: { id: 'm-1' },
-    } as never);
+describe('a save', () => {
+  it('stores the movement for the session user, and answers with its id', async () => {
+    createMock.mockResolvedValue({ ok: true, id: 'm-1' });
 
-    const response = await postCall(VALID_BODY);
+    const response = await post(WITHDRAWAL);
 
     expect(response.status).toBe(201);
-    expect(createMock).toHaveBeenCalledWith(
-      expect.objectContaining({ movementType: 'deposit', amount: 50 }),
-      { user: { id: 'user-1' } },
-    );
+    await expect(response.json()).resolves.toEqual({ id: 'm-1' });
+    expect(createMock).toHaveBeenCalledWith(WITHDRAWAL, OWNER);
   });
 
-  it('rejects invalid data with 400 and creates nothing', async () => {
-    const response = await postCall({ ...VALID_BODY, amount: -5 });
-
-    expect(response.status).toBe(400);
-    expect(createMock).not.toHaveBeenCalled();
-  });
-
-  it('requires a note on adjustments', async () => {
-    const response = await postCall({
-      ...VALID_BODY,
-      movementType: 'adjustment',
-      amount: -5,
-      note: undefined,
+  it('answers 400 to a page of the version before, and stores nothing', async () => {
+    const response = await post({
+      movementType: 'deposit',
+      amount: 50,
+      movementDate: '2026-12-01T00:00:00.000Z',
     });
 
     expect(response.status).toBe(400);
-    expect(createMock).not.toHaveBeenCalled();
-  });
-
-  it('maps ledger rejections to 409 with the reason', async () => {
-    createMock.mockResolvedValue({
-      ok: false,
-      reason: 'insufficient-funds',
-    });
-
-    const response = await postCall({
-      ...VALID_BODY,
-      movementType: 'withdrawal',
-    });
-
-    expect(response.status).toBe(409);
     await expect(response.json()).resolves.toMatchObject({
-      reason: 'insufficient-funds',
+      error: 'Invalid movement data',
+      details: [{ path: 'bills' }],
     });
+    expect(createMock).not.toHaveBeenCalled();
   });
+
+  it.each([
+    [
+      200,
+      'No hay tantos billetes de 200 € según lo anotado. Cuenta la caja antes de retirar.',
+    ],
+    [
+      'total',
+      'No hay tanto dinero según lo anotado. Cuenta la caja antes de retirar.',
+    ],
+  ] as const)(
+    'answers 409 when it leaves less than zero (%s)',
+    async (short, error) => {
+      createMock.mockResolvedValue({ ok: false, short });
+
+      const response = await post(WITHDRAWAL);
+
+      expect(response.status).toBe(409);
+      await expect(response.json()).resolves.toEqual({
+        error,
+        reason: 'not-enough',
+      });
+    },
+  );
 });
 
-describe('DELETE /api/safebox/movements/[id]', () => {
-  it('returns 401 without a session', async () => {
-    sessionMock.mockResolvedValue(null);
+describe('a delete', () => {
+  it.each([
+    ['deleted', 200, { deleted: true }],
+    ['not-found', 404, { error: 'Movimiento no encontrado' }],
+    [
+      'not-enough',
+      409,
+      {
+        error:
+          'No se puede eliminar: el resto de movimientos no cuadraría. Cuenta la caja y vuelve a intentarlo.',
+        reason: 'not-enough',
+      },
+    ],
+  ] as const)('answers %s with %i', async (result, status, body) => {
+    deleteMock.mockResolvedValue(result);
 
-    const response = await deleteCall('m-1');
+    const response = await remove('m-1');
 
-    expect(response.status).toBe(401);
-    expect(deleteMock).not.toHaveBeenCalled();
-  });
-
-  it('deletes as the session user', async () => {
-    deleteMock.mockResolvedValue('deleted');
-
-    const response = await deleteCall('m-1');
-
-    expect(response.status).toBe(200);
-    expect(deleteMock).toHaveBeenCalledWith('m-1', {
-      user: { id: 'user-1' },
-    });
-  });
-
-  it("returns 404 when the movement is not the user's", async () => {
-    deleteMock.mockResolvedValue('not-found');
-
-    const response = await deleteCall('m-1');
-
-    expect(response.status).toBe(404);
-  });
-
-  it('returns 409 when the deletion would break the balance', async () => {
-    deleteMock.mockResolvedValue('insufficient-funds');
-
-    const response = await deleteCall('m-1');
-
-    expect(response.status).toBe(409);
+    expect(response.status).toBe(status);
+    await expect(response.json()).resolves.toEqual(body);
+    expect(deleteMock).toHaveBeenCalledWith('m-1', OWNER);
   });
 });
