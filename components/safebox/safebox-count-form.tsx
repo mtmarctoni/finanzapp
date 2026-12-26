@@ -33,9 +33,12 @@ function takeCursor(button: HTMLElement | null) {
  * form never says how much should be there.
  */
 export function SafeboxCountForm({
+  id,
   onSaved,
   onClose,
 }: {
+  /** Of the row that this form saves. */
+  id: string;
   onSaved: () => void;
   onClose: () => void;
 }): React.JSX.Element {
@@ -64,7 +67,7 @@ export function SafeboxCountForm({
   /** True when it is stored. The buttons then stay off: the form is done. */
   const save = async () => {
     try {
-      await createSafeboxMovement({ movementType: 'count', bills });
+      await createSafeboxMovement({ id, movementType: 'count', bills });
     } catch (reason) {
       stop(
         reason instanceof SafeboxRequestError

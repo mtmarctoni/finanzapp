@@ -33,6 +33,7 @@ jest.mock('@/lib/safebox-data', () => ({
 }));
 
 const QUESTION = 'Ese día contaste la caja. ¿Fue antes o después?';
+const UUID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/;
 const REFUSED = 'No hay tantos billetes de 50 € según lo anotado.';
 
 /** The box of the example before its last count: 800 should be there. */
@@ -89,8 +90,13 @@ const pick = (bills: Partial<Bills>) => {
 };
 const day = () => screen.getByLabelText('Fecha');
 const answer = (name: RegExp) => screen.getByRole('radio', { name });
+/** What was sent. The ids have tests of their own. */
 const sent = () =>
-  jest.mocked(createSafeboxMovement).mock.calls.map(([input]) => input);
+  jest
+    .mocked(createSafeboxMovement)
+    .mock.calls.map(([{ id: _id, ...input }]) => input);
+const sentIds = () =>
+  jest.mocked(createSafeboxMovement).mock.calls.map(([{ id }]) => id);
 
 /** A window that takes its time to close, as in a browser. jsdom has no animation. */
 function closeSlowly() {
@@ -297,6 +303,27 @@ describe('Ingresar and Retirar', () => {
 
     await press('Guardar retirada');
     expect(onSaved).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends the same id until its window closes, so a lost answer makes no second row', async () => {
+    jest
+      .mocked(createSafeboxMovement)
+      .mockRejectedValueOnce(new TypeError('Load failed'));
+    open('withdrawal');
+    pick({ 50: 1 });
+    await press('Guardar retirada');
+    // Also when something was corrected in between.
+    pick({ 50: 2 });
+    await press('Guardar retirada');
+
+    act(() => openSafeboxForm('withdrawal'));
+    pick({ 50: 1 });
+    await press('Guardar retirada');
+
+    const [first, again, next] = sentIds();
+    expect(first).toMatch(UUID);
+    expect(again).toBe(first);
+    expect(next).not.toBe(first);
   });
 
   it('brings the reason into view once', async () => {
@@ -566,6 +593,10 @@ describe('Contar', () => {
         screen.getByText('Cuadra. Recuento guardado.'),
       ).toBeInTheDocument();
       expect(onSaved).toHaveBeenCalledTimes(1);
+      // The first one may be stored, and only its answer got lost.
+      const [first, again = first] = sentIds();
+      expect(first).toMatch(UUID);
+      expect(again).toBe(first);
     },
   );
 
@@ -584,5 +615,8 @@ describe('Contar', () => {
     await press('Guardar recuento');
     expect(onSaved).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    const [first, again] = sentIds();
+    expect(first).toMatch(UUID);
+    expect(again).toBe(first);
   });
 });

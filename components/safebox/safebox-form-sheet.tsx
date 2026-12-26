@@ -35,21 +35,18 @@ export function SafeboxFormSheet({
   onSaved: () => void;
 }): React.JSX.Element {
   // The form stays in here while its window closes. Each opening has its own
-  // number, so it starts with an empty form.
-  const [{ opening, mode, isOpen }, setForm] = useState<{
-    opening: number;
+  // id: it starts with an empty form, and it saves one row, also when the
+  // person has to press twice.
+  const [{ id, mode, isOpen }, setForm] = useState<{
+    id: string;
     mode: SafeboxFormMode;
     isOpen: boolean;
-  }>({ opening: 0, mode: 'deposit', isOpen: false });
+  }>({ id: '', mode: 'deposit', isOpen: false });
 
   useEffect(() => {
     const open = (event: Event) => {
       const { detail } = event as CustomEvent<SafeboxFormMode>;
-      setForm((last) => ({
-        opening: last.opening + 1,
-        mode: detail,
-        isOpen: true,
-      }));
+      setForm({ id: crypto.randomUUID(), mode: detail, isOpen: true });
     };
     window.addEventListener(OPEN_FORM_EVENT, open);
     return () => window.removeEventListener(OPEN_FORM_EVENT, open);
@@ -57,9 +54,7 @@ export function SafeboxFormSheet({
 
   // A save can end after its window was closed and the next one was opened.
   const close = () =>
-    setForm((last) =>
-      last.opening === opening ? { ...last, isOpen: false } : last,
-    );
+    setForm((last) => (last.id === id ? { ...last, isOpen: false } : last));
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && close()}>
@@ -71,10 +66,16 @@ export function SafeboxFormSheet({
           {TITLES[mode]}
         </DialogTitle>
         {mode === 'count' ? (
-          <SafeboxCountForm key={opening} onSaved={onSaved} onClose={close} />
+          <SafeboxCountForm
+            key={id}
+            id={id}
+            onSaved={onSaved}
+            onClose={close}
+          />
         ) : (
           <SafeboxMovementForm
-            key={opening}
+            key={id}
+            id={id}
             mode={mode}
             rows={rows}
             onSaved={onSaved}

@@ -1,6 +1,7 @@
 import { NO_BILLS } from '@/lib/safebox/bills';
 import { CreateSafeboxMovementSchema } from '@/lib/safebox/validation';
 
+const ID = '0b7f7a52-6a53-4c55-9d3e-2f7f0c1f8a11';
 const BILLS = { 500: 0, 200: 1, 100: 0, 50: 2 };
 const later = (ms: number) => new Date(Date.now() + ms).toISOString();
 
@@ -26,11 +27,14 @@ it.each([
     'a movement without a note',
     { movementType: 'deposit', bills: BILLS, note: null },
   ],
-])('takes %s, also after a trip through JSON', (_name, input) => {
+])('takes %s, also after a trip through JSON', (_name, content) => {
+  const input = { id: ID, ...content };
   expect(parse(input).data).toEqual(input);
 });
 
 it.each([
+  ['a movement without an id', 'id', { id: undefined }],
+  ['an id that the table cannot hold', 'id', { id: 'm-1' }],
   ['a deposit of nothing', 'bills', { bills: NO_BILLS }],
   ['three of four values', 'bills', { bills: { 500: 0, 200: 1, 100: 0 } }],
   ['a bill of 20 €', 'bills', { bills: { ...BILLS, 20: 1 } }],
@@ -53,12 +57,22 @@ it.each([
     { bills: undefined, amount: 50, movementDate: '2026-12-01T00:00:00.000Z' },
   ],
 ])('refuses %s', (_name, field, change) => {
-  const result = parse({ movementType: 'deposit', bills: BILLS, ...change });
+  const result = parse({
+    id: ID,
+    movementType: 'deposit',
+    bills: BILLS,
+    ...change,
+  });
   const fields = result.error?.issues.map((issue) => issue.path[0]);
   expect(new Set(fields)).toEqual(new Set([field]));
 });
 
 it('drops the spaces around a note', () => {
-  const input = { movementType: 'deposit', bills: BILLS, note: '  cajero ' };
+  const input = {
+    id: ID,
+    movementType: 'deposit',
+    bills: BILLS,
+    note: '  cajero ',
+  };
   expect(parse(input).data?.note).toBe('cajero');
 });

@@ -7,6 +7,7 @@ const howMany = z.int().min(0).max(MAX_BILLS);
 /** What a request may hold. No amount: that is the sum of the bills. */
 export const CreateSafeboxMovementSchema = z
   .object({
+    id: z.uuid(),
     movementType: z.enum(['deposit', 'withdrawal', 'count']),
     // Strict: a value that the app does not know must not get lost in silence.
     bills: z.strictObject({

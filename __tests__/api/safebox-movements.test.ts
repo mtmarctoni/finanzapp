@@ -28,6 +28,7 @@ const readMock = jest.mocked(getSafebox);
 
 const OWNER = { user: { id: 'user-1' } };
 const WITHDRAWAL = {
+  id: '0b7f7a52-6a53-4c55-9d3e-2f7f0c1f8a11',
   movementType: 'withdrawal',
   bills: { 500: 0, 200: 1, 100: 0, 50: 2 },
   note: 'a la cartera',
@@ -82,12 +83,12 @@ it('gives the cash of the session user, with every row', async () => {
 
 describe('a save', () => {
   it('stores the movement for the session user, and answers with its id', async () => {
-    createMock.mockResolvedValue({ ok: true, id: 'm-1' });
+    createMock.mockResolvedValue({ ok: true, id: WITHDRAWAL.id });
 
     const response = await post(WITHDRAWAL);
 
     expect(response.status).toBe(201);
-    await expect(response.json()).resolves.toEqual({ id: 'm-1' });
+    await expect(response.json()).resolves.toEqual({ id: WITHDRAWAL.id });
     expect(createMock).toHaveBeenCalledWith(WITHDRAWAL, OWNER);
   });
 
@@ -101,7 +102,7 @@ describe('a save', () => {
     expect(response.status).toBe(400);
     await expect(response.json()).resolves.toMatchObject({
       error: 'Invalid movement data',
-      details: [{ path: 'bills' }],
+      details: [{ path: 'id' }, { path: 'bills' }],
     });
     expect(createMock).not.toHaveBeenCalled();
   });
