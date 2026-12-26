@@ -227,6 +227,12 @@ export const EXPECTED_SCHEMA: Record<string, SchemaExpectation> = {
     indexes: ['idx_finance_entries_tags'],
     constraints: ['finance_entries.finance_entries_dato_pair_check'],
   },
+  '20261226_add_safebox_bills.sql': {
+    columns: {
+      safebox_movements: ['bills_500', 'bills_200', 'bills_100', 'bills_50'],
+    },
+    constraints: ['safebox_movements.safebox_movements_bills_check'],
+  },
 };
 
 /**
