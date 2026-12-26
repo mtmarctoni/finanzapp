@@ -21,6 +21,14 @@ const TEST_USER_UUID = 'f7a8b9c0-1e2f-3d45-6a7b-1234567890cd';
 async function resetTestUserData() {
   await targetChecked;
   try {
+    // An API key needs a row in `users` with the id of the session. On an empty
+    // database, as in CI, the test sign-in makes its row with another id.
+    await sql`
+      INSERT INTO users (id, name, email)
+      VALUES (${TEST_USER_UUID}, 'Test User', 'test@example.com')
+      ON CONFLICT (id) DO NOTHING
+    `;
+
     console.log('Deleting finance_entries for test user...');
     await sql`DELETE FROM finance_entries WHERE user_id = ${TEST_USER_UUID}`;
     // Insert random finance_entries for the test user
