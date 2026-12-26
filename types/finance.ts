@@ -311,6 +311,51 @@ export type SafeboxMovementWithBalance = SafeboxMovement & {
   balanceAfter: number;
 };
 
+/** How many bills of each value. */
+export type Bills = Record<500 | 200 | 100 | 50, number>;
+
+/** Counted minus expected. `bills` is null when only the amount was known before. */
+export type SafeboxDifference = { amount: number; bills: Bills | null };
+
+/**
+ * One row of the cash box.
+ *
+ * - `deposit` and `withdrawal`: cash put in or taken out. Neither is income
+ *   nor an expense: the money only changes its place.
+ * - `count`: the bills that were there at that moment.
+ * - `opening` and `adjustment`: only in rows from before the app knew bills.
+ *   The adjustment is the one with a signed amount.
+ */
+export type SafeboxRow = {
+  id: string;
+  movementType: 'opening' | 'deposit' | 'withdrawal' | 'adjustment' | 'count';
+  amount: number;
+  /** Null in a row from before the app knew bills. */
+  bills: Bills | null;
+  note: string | null;
+  movementDate: string;
+  createdAt: string;
+  /** The cash right after this row. */
+  balanceAfter: number;
+  /** Only of a count. Null when it is the first row of all. */
+  difference: SafeboxDifference | null;
+};
+
+/** The cash now, and every row, newest first. */
+export type SafeboxState = {
+  amount: number;
+  bills: Bills | null;
+  rows: SafeboxRow[];
+};
+
+/** What the app writes. Without a date it is now, by the clock of the server. */
+export type NewSafeboxMovement = {
+  movementType: 'deposit' | 'withdrawal' | 'count';
+  bills: Bills;
+  note?: string | null;
+  movementDate?: string;
+};
+
 /**
  * Why the in-app receipt form shows a warning above the prefill. A person
  * checks every field there, so only what is easy to miss is flagged:
