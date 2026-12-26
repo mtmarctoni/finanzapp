@@ -769,6 +769,63 @@ describe('POST /api/v1/entries', () => {
     });
   });
 
+  describe('entries sent as text', () => {
+    const FENCE = '```';
+    const entries = JSON.stringify([
+      {
+        fecha: '2024-01-15T10:30:00Z',
+        tipo: 'Comida',
+        accion: 'Gasto',
+        que: 'Supermercado',
+        plataforma_pago: 'Tarjeta',
+        cantidad: 150,
+      },
+    ]);
+
+    it.each([
+      ['plain JSON', entries],
+      ['a json code block', `${FENCE}json\n${entries}\n${FENCE}`],
+      ['a code block with no language', `${FENCE}\n${entries}\n${FENCE}`],
+      ['a code block on one line', `${FENCE}json ${entries}${FENCE}`],
+      [
+        'a code block after a sentence',
+        `Aquí tienes:\n${FENCE}json\n${entries}\n${FENCE}`,
+      ],
+    ])('creates the entry from %s', async (_name, text) => {
+      mockInsert.mockResolvedValue({ rows: [{ id: 'generated-uuid-123' }] });
+
+      const response = await POST(mockRequest({ entries: text }));
+
+      expect(response.status).toBe(201);
+      expect(mockInsert).toHaveBeenCalledTimes(1);
+      expect(insertedValues()).toEqual(
+        expect.arrayContaining(['Supermercado', 150]),
+      );
+    });
+
+    it.each([
+      ['has no JSON', 'Supermercado 150'],
+      ['closes a code block that it never opens', `${entries}${FENCE}`],
+    ])('returns 400 when the text %s', async (_name, text) => {
+      const response = await POST(mockRequest({ entries: text }));
+
+      expect(response.status).toBe(400);
+      expect(mockInsert).not.toHaveBeenCalled();
+    });
+
+    it('answers at once when a long text never closes its code block', async () => {
+      const request = mockRequest({
+        entries: `${FENCE}${' '.repeat(200_000)}`,
+      });
+
+      const start = performance.now();
+      const response = await POST(request);
+
+      expect(response.status).toBe(400);
+      expect(performance.now() - start).toBeLessThan(1000);
+    });
+  });
+
   describe('error handling', () => {
     it('returns 500 when database throws', async () => {
       mockInsert.mockRejectedValue(new Error('DB connection failed'));

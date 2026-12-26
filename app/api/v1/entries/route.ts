@@ -157,12 +157,13 @@ export async function POST(request: NextRequest) {
         devLog(
           `[${timestamp}] 🔧 Detected string entries, attempting to parse #${requestId}`,
         );
-        // Try to extract JSON from markdown code blocks
-        const markdownMatch = rawEntries.match(
-          /```(?:json)?\s*\n?([\s\S]*?)```$/,
-        );
-        if (markdownMatch) {
-          entriesData = markdownMatch[1].trim();
+        // Take the JSON out of a Markdown code block. A regular expression that
+        // looks for both fences gets very slow on a long text.
+        if (rawEntries.endsWith('```')) {
+          entriesData = rawEntries
+            .slice(rawEntries.indexOf('```') + 3, -3)
+            .replace(/^json/, '')
+            .trim();
           devLog(
             `[${timestamp}] 📝 Extracted from markdown #${requestId}:`,
             (entriesData as string).substring(0, 100),
