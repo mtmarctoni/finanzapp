@@ -1,6 +1,6 @@
 import { PENDING_ORIGEN_PATTERN } from '@/lib/captures/origen';
 import { withClient, withPool, type Queryable } from '@/lib/db';
-import type { Author } from '@/lib/entries/author';
+import type { AgentAuthor, Author } from '@/lib/entries/author';
 import { parseDato } from '@/lib/entries/dato';
 import { keptText } from '@/lib/entries/kept-text';
 import { withPaymentCounts } from '@/lib/entries/payments';
@@ -728,6 +728,33 @@ export async function deleteEntriesByIds(
        )
        SELECT id FROM gone`,
       [userId, ids, via, name, keyId],
+    );
+  });
+}
+
+/**
+ * Note a request that an agent made and FinanzApp refused. Not more than 100
+ * a day for each key, so that an agent in a loop cannot fill the table.
+ */
+export async function noteRefusedTry(input: {
+  userId: string;
+  author: AgentAuthor;
+  /** What FinanzApp answered. */
+  reason: string;
+}): Promise<void> {
+  const { userId, author, reason } = input;
+  await withClient(async (client) => {
+    await client.query(
+      `INSERT INTO entry_changes (
+         user_id, action, via, actor_name, api_key_id, sent, reason
+       )
+       SELECT $1, 'refused', $2, $3, $4::uuid, $5, $6
+        WHERE (SELECT count(*) FROM entry_changes
+                WHERE api_key_id = $4::uuid
+                  AND action = 'refused'
+                  AND created_at > now() - interval '1 day') < 100`,
+      // The answer can repeat a name that the agent sent.
+      [userId, ...authorValues(author), keptText(reason)],
     );
   });
 }

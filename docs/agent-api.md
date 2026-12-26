@@ -130,6 +130,11 @@ names the field and, for a list, the values it takes.
 - The payment method or the person is not one of yours. A new tag is allowed, and
   the answer says that it is new.
 
+FinanzApp keeps such a try too, with what was sent and what was answered. The same
+goes for a save above the 100 of a day. It keeps at most 100 tries a day for each
+key, so an agent that repeats a mistake cannot fill the database. No screen shows
+them yet.
+
 ## Limits
 
 - 60 requests a minute for each key.
