@@ -3,7 +3,7 @@ import {
   entryInstant,
   localFields,
 } from '@/components/entry-date';
-import { countResult } from '@/lib/safebox/replay';
+import { isMatch } from '@/lib/safebox/replay';
 import type { SafeboxRow } from '@/types/finance';
 
 /**
@@ -31,12 +31,14 @@ export function countsOn(
 /**
  * A gap is a place among the counts of a day: 0 is before the first one,
  * `counts.length` after the last one. Null when the person has to say it:
- * after a count that did not match, both answers are likely.
+ * after a count that did not match, both answers are likely. That also holds
+ * for a first count that differs from the old total.
  */
 export function defaultGap(counts: SafeboxRow[]): number | null {
-  return counts.some((count) => countResult(count) === 'differs')
-    ? null
-    : counts.length;
+  const differs = counts.some(
+    ({ difference }) => difference && !isMatch(difference),
+  );
+  return differs ? null : counts.length;
 }
 
 /** One label per gap. Empty on a day without a count. */
