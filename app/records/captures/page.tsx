@@ -55,7 +55,8 @@ type SourceParts = Pick<CaptureRow, 'desde' | 'original' | 'notas'> & {
 function agentParts(entry: CaptureEntry): SourceParts {
   const nota = entry.detalle1?.trim();
   return {
-    desde: 'Desde un agente',
+    // An entry from before the history has no name.
+    desde: `Desde ${entry.creado_por ?? 'un agente'}`,
     original: null,
     notas: nota ? [nota] : [],
     mitad: shouldSplitTransaction(

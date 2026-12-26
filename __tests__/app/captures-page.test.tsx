@@ -41,6 +41,7 @@ const ENTRY: CaptureEntry = {
   origen: 'captura_revisar',
   confianza: 0.95,
   created_at: '2026-12-06T13:40:00.000Z',
+  creado_por: null,
 };
 
 // next-auth only loads in the node environment, so the page renders to HTML.
@@ -123,11 +124,23 @@ describe('Registros > Capturas: the rows', () => {
     });
   });
 
-  it('says that a capture is one', async () => {
-    expect(await rowOf({})).toMatchObject({ desde: 'Desde una captura' });
+  it('says that a capture is one, not which phone sent it', async () => {
+    for (const creado_por of ['iPhone', null]) {
+      expect(await rowOf({ creado_por })).toMatchObject({
+        desde: 'Desde una captura',
+      });
+    }
   });
 
-  it('says that an agent saved it, and shows its note', async () => {
+  it('names the agent that saved an entry', async () => {
+    const entry = { origen: 'agente_revisar:n', creado_por: 'Atlas' };
+    expect(await rowOf(entry)).toMatchObject({ desde: 'Desde Atlas' });
+    expect(await recentRowOf({ ...entry, origen: 'agente' })).toMatchObject({
+      desde: 'Desde Atlas',
+    });
+  });
+
+  it('says that an agent saved it before names were kept, and shows its note', async () => {
     expect(
       await rowOf({
         origen: 'agente_revisar:in',
