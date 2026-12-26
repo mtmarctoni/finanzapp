@@ -1,34 +1,9 @@
 import { randomBytes } from 'node:crypto';
 
-import { expect, type Page, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
 import { signInAsTestUser } from './utils/auth';
-
-/** Opens "Nuevo registro" on the page and waits for its categories. */
-async function openWithN(page: Page) {
-  const sheet = page.getByRole('dialog', { name: 'Nuevo registro' });
-  await expect(async () => {
-    await page.keyboard.press('n'); // pressed again until the page listens
-    await expect(sheet).toBeVisible({ timeout: 1000 });
-  }).toPass();
-  // The categories have loaded: "Otra" is not alone in its row.
-  await expect(
-    sheet.getByRole('group', { name: 'Categoría' }).getByRole('button').nth(1),
-  ).toBeVisible();
-  return sheet;
-}
-
-/** From the amount to the first payment: only the date is left to choose. */
-async function fillIn(page: Page, amount: string, que: string) {
-  await page.keyboard.type(amount);
-  await page.keyboard.press('Tab');
-  await page.keyboard.type(que);
-  await page.keyboard.press('Tab'); // Añadir nota
-  await page.keyboard.press('Tab'); // Categoría
-  await page.keyboard.press('Enter');
-  await page.keyboard.press('Tab'); // Pago
-  await page.keyboard.press('Enter');
-}
+import { fillIn, openWithN } from './utils/quick-add';
 
 /**
  * The app without the mouse. Safari skips plain buttons with Tab, so the
@@ -142,11 +117,12 @@ test.describe('Keyboard', () => {
     await expect(record).toBeVisible();
     // Tab goes round in the window.
     for (const button of [
+      /^Historial/,
       /^Editar/,
       /^Duplicar/,
       'Eliminar',
       'Cerrar',
-      /^Editar/,
+      /^Historial/,
     ]) {
       await page.keyboard.press('Tab');
       await expect(record.getByRole('button', { name: button })).toBeFocused();

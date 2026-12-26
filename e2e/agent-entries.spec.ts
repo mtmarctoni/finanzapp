@@ -59,6 +59,13 @@ test.describe('Entries from an agent', () => {
   test.afterEach(async () => {
     await withDb(async (client) => {
       await client.query(
+        `DELETE FROM entry_changes WHERE user_id = $1 AND (
+           actor_name = $2 OR entry_id IN (
+             SELECT id FROM finance_entries WHERE user_id = $1 AND detalle2 = $3
+           ))`,
+        [userId, keyName, shop],
+      );
+      await client.query(
         'DELETE FROM finance_entries WHERE user_id = $1 AND detalle2 = $2',
         [userId, shop],
       );
@@ -108,9 +115,10 @@ test.describe('Entries from an agent', () => {
     const old = await request.post('/api/v1/entries', { headers, data: {} });
     expect(old.status()).toBe(403);
 
+    const frase = `12 euros en ${shop}, con los del trabajo`;
     const saved = await request.post('/api/v1/agent/entries', {
       headers,
-      data: { importe: 12, comercio: shop },
+      data: { importe: 12, comercio: shop, frase },
     });
     expect(saved.status()).toBe(201);
     const answer = (await saved.json()) as {
@@ -128,7 +136,7 @@ test.describe('Entries from an agent', () => {
     });
     const row = pending.getByRole('listitem').filter({ hasText: shop });
     await expect(row.getByText('Comercio nuevo')).toBeVisible();
-    await expect(row.getByText('Desde un agente')).toBeVisible();
+    await expect(row.getByText(`Desde ${keyName}`)).toBeVisible();
     await expectNoSidewaysScroll(page);
 
     await row.getByRole('button', { name: `Confirmar ${shop}` }).click();
@@ -139,7 +147,7 @@ test.describe('Entries from an agent', () => {
       recent
         .getByRole('listitem')
         .filter({ hasText: shop })
-        .getByText('Desde un agente'),
+        .getByText(`Desde ${keyName}`),
     ).toBeVisible();
     await expect(row).toHaveCount(0);
 
@@ -153,5 +161,21 @@ test.describe('Entries from an agent', () => {
         ).rows,
     );
     expect(stored).toEqual([{ origen: 'agente' }]);
+
+    // What the agent was told, sent and got filled in, in the window.
+    await page.goto(`/records?search=${encodeURIComponent(shop)}`);
+    const found = page.getByRole('main').getByRole('listitem');
+    await expect(found).toHaveCount(1);
+    await found.getByRole('button').first().click();
+    const record = page.getByRole('dialog');
+    const history = record.getByRole('button', { name: /^Historial/ });
+    await expect(history).toContainText(keyName);
+    await history.click();
+    await expect(record.getByText(`${keyName} lo guardó`)).toBeVisible();
+    await expect(record.getByText(`«${frase}»`)).toBeVisible();
+    await expect(record.getByText(/^Envió: 12,00\s€ · /)).toContainText(shop);
+    await expect(record.getByText(/^FinanzApp puso: /)).toBeVisible();
+    await expect(record.getByText('Tú lo confirmaste')).toBeVisible();
+    await expectNoSidewaysScroll(page);
   });
 });
