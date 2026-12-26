@@ -175,8 +175,9 @@ check. It needs only `psql` and `bash`, and both are in the image
 | Production               | The job `change`, after the button                 |
 
 Two things get safer with that. `pnpm db:migrate` can no longer reach production
-at all. And none of the app's packages, about 850, runs next to the key to the
-data: the jobs with a key install no packages.
+at all. The commands that write invented rows, `db:seed` and `reset:test`, work only
+on the local database too. And none of the app's packages, about 850, runs next to
+the key to the data: the jobs with a key install no packages.
 
 On an empty database the script makes the list `schema_migrations` itself. It
 stops when there are tables but no list, as the runner does today. It also stops

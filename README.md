@@ -50,9 +50,9 @@ and Opencode. The app asks before it uses a paid one.
 - **Every release is automatic.** The version and the
   [release notes](https://github.com/mtmarctoni/finanzapp/releases) come from the
   commit messages.
-- **The data is protected.** Migrations are the only definition of the schema. By
-  default the database scripts change only a local database. Before they change
-  the production database, a person must confirm it in a terminal.
+- **The data is protected.** GitHub tries every change to the database on a copy of
+  production and compares all old rows. Then it waits until I press a button. Only
+  after that the change runs and the new version goes live.
 
 ## Run it locally
 
@@ -78,7 +78,8 @@ key. A free `GROQ_API_KEY` is enough for both text and pictures;
 | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | [AGENTS.md](AGENTS.md)                                   | Start here to change the code: what must not break, where things are, and how a change gets released |
 | [docs/development.md](docs/development.md)               | Folders, scripts, tests, CI and deployment                                                           |
-| [docs/local-database.md](docs/local-database.md)         | The local database, migrations and production                                                        |
+| [docs/database-changes.md](docs/database-changes.md)     | How a change to the database reaches production, and the ways back                                   |
+| [docs/local-database.md](docs/local-database.md)         | The local database                                                                                   |
 | [docs/entry-fields.md](docs/entry-fields.md)             | What each field of an entry means                                                                    |
 | [docs/screenshot-capture.md](docs/screenshot-capture.md) | How a bank screenshot becomes an entry                                                               |
 | [docs/agent-api.md](docs/agent-api.md)                   | How a personal agent saves an entry                                                                  |
