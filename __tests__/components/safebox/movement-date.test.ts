@@ -8,7 +8,7 @@ import {
 } from '@/components/safebox/movement-date';
 import { replay } from '@/lib/safebox/replay';
 
-import { count, deposit } from '../../safebox/rows';
+import { count, deposit, OLD } from '../../safebox/rows';
 
 const ZONE = 'Europe/Madrid';
 const NOW = new Date('2026-12-26T18:00:00+01:00');
@@ -67,6 +67,14 @@ it('names the places among the counts of a day', () => {
     'Entre los recuentos (9:00 y 18:00)',
     'Después del recuento (18:00)',
   ]);
+});
+
+it('picks no place after a first count that differs from the old total', () => {
+  // 800 should be there. "No cuadra" is never said about a first count.
+  const first = (bills: Parameters<typeof count>[1]) =>
+    today(replay([...OLD, count('26', bills)]).rows);
+  expect(defaultGap(first({ 200: 4 }))).toBe(1);
+  expect(defaultGap(first({ 200: 3 }))).toBeNull();
 });
 
 it('picks after, unless a count of that day did not match', () => {
