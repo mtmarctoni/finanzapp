@@ -31,6 +31,7 @@ async function resetTestUserData() {
 
     console.log('Deleting finance_entries for test user...');
     await sql`DELETE FROM finance_entries WHERE user_id = ${TEST_USER_UUID}`;
+    await sql`DELETE FROM entry_changes WHERE user_id = ${TEST_USER_UUID}`;
     console.log('Deleting safebox_movements for test user...');
     await sql`DELETE FROM safebox_movements WHERE user_id = ${TEST_USER_UUID}`;
     // Insert random finance_entries for the test user

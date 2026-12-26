@@ -233,6 +233,34 @@ export const EXPECTED_SCHEMA: Record<string, SchemaExpectation> = {
     },
     constraints: ['safebox_movements.safebox_movements_bills_check'],
   },
+  '20261227_create_entry_changes.sql': {
+    tables: {
+      entry_changes: [
+        'id',
+        'user_id',
+        'entry_id',
+        'created_at',
+        'action',
+        'via',
+        'actor_name',
+        'api_key_id',
+        'before',
+        'after',
+        'sent',
+        'reason',
+      ],
+    },
+    indexes: [
+      'idx_entry_changes_entry',
+      'idx_entry_changes_newest',
+      'idx_entry_changes_key',
+    ],
+    constraints: [
+      'entry_changes.entry_changes_pkey',
+      'entry_changes.entry_changes_action_check',
+      'entry_changes.entry_changes_entry_check',
+    ],
+  },
 };
 
 /**
