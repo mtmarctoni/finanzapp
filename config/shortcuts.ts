@@ -4,7 +4,7 @@ export const GO_KEYS: { key: string; name: string; href: string }[] = [
   { key: 'r', name: 'Registros', href: '/records' },
   { key: 'a', name: 'Análisis', href: '/analytics' },
   { key: 'e', name: 'Recurrentes', href: '/recurring' },
-  { key: 'f', name: 'Caja fuerte', href: '/safebox' },
+  { key: 'f', name: 'Caja débil', href: '/cash' },
   { key: 'c', name: 'Cripto', href: '/investment/crypto' },
   { key: 't', name: 'Capturas', href: '/records/captures' },
   { key: 'p', name: 'Perfil', href: '/user' },

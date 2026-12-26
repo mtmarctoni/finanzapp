@@ -4,15 +4,15 @@ import { SafeboxHistory } from '@/components/safebox/safebox-history';
 import { SafeboxOverview } from '@/components/safebox/safebox-overview';
 
 export const metadata = {
-  title: 'Caja fuerte | FinanzApp',
+  title: 'Caja débil | FinanzApp',
   description:
-    'Controla el efectivo de tu caja fuerte: saldo esperado, ingresos, retiradas y recuentos',
+    'Controla el efectivo de tu caja: saldo esperado, ingresos, retiradas y recuentos',
 };
 
-export default function SafeboxPage() {
+export default function CashPage() {
   return (
     <>
-      <PageHeader title="Caja fuerte" eyebrow="Efectivo" />
+      <PageHeader title="Caja débil" eyebrow="Efectivo" />
 
       <div className="space-y-8">
         <SafeboxOverview />

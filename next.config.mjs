@@ -65,7 +65,11 @@ const nextConfig = {
   // WebKit reads that as the address "/dashboard, /dashboard" and shows a
   // 404. A redirect declared here is answered before any page or cache.
   async redirects() {
-    return [{ source: '/', destination: '/dashboard', permanent: false }];
+    return [
+      { source: '/', destination: '/dashboard', permanent: false },
+      // The cash page's address until 2026-12-26.
+      { source: '/safebox', destination: '/cash', permanent: false },
+    ];
   },
   // NOTE: Do NOT add server-only secrets here.
   // Anything declared under `env` is inlined into the client bundle at build
