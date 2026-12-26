@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHmac } from 'node:crypto';
 
 import { waitingReasons } from '@/lib/agent/checks';
 import { toAgentEntry } from '@/lib/agent/entry';
@@ -89,8 +89,9 @@ function requestHash(
   today: string,
   request: SaveRequest,
 ): string {
-  return createHash('sha256')
-    .update(JSON.stringify([keyId, idempotencyKey, today, request]))
+  // `keyId` is the id of the row, not the key itself. It keeps two agents apart.
+  return createHmac('sha256', keyId)
+    .update(JSON.stringify([idempotencyKey, today, request]))
     .digest('hex');
 }
 
