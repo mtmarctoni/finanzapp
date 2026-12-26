@@ -34,8 +34,8 @@ category reached with Tab saves the record instead of choosing that category.
 - No command menu, no custom keys, no switch to turn the keys off.
 - No keys for the charts and filters in Análisis.
 - No J/K, no key to tick several rows, no "save and add another".
-- No list keys in the Caja fuerte history: its rows only have a delete button.
-- Cripto, Caja fuerte and Recurrentes keep the browser question before a delete.
+- No list keys in the Caja débil history: its rows only have a delete button.
+- Cripto, Caja débil and Recurrentes keep the browser question before a delete.
 - No new dependency, no database change, no API change.
 
 ## Approaches
@@ -101,8 +101,8 @@ Pages need Shift because the plain arrows scroll the wide table sideways.
 ### 3. Saving with ⌘↵
 
 It works in the full form (new and edit), the quick-add window, Recurrentes,
-Cripto and both Caja fuerte forms. In the cash count it first presses Comparar,
-then Guardar ajuste. In "Escribir con IA" it presses Usar IA.
+Cripto and the Caja débil forms. In the cash count it first presses Comparar,
+then Guardar recuento. In "Escribir con IA" it presses Usar IA.
 
 - What you were doing is finished first: the option you moved to is taken, a
   typed tag is added, a new category name is used. Then the form saves.
