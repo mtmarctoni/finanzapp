@@ -59,7 +59,7 @@ category reached with Tab saves the record instead of choosing that category.
 | `⌘↵` or `Ctrl+↵`            | Saves the form you are in                                                                                                                                            |
 | `N`                         | Opens Nuevo registro; while a record is being saved, it starts the next one                                                                                          |
 | `A`                         | Opens the Asistente                                                                                                                                                  |
-| `G`, then `I R A E F C T P` | Goes to Inicio, Registros, Análisis, rEcurrentes, caja Fuerte, Cripto, capTuras, Perfil                                                                              |
+| `G`, then `I R A E F C T P` | Goes to Inicio, Registros, Análisis, rEcurrentes, F for Caja débil, Cripto, capTuras, Perfil                                                                         |
 | `B` or `/`                  | Goes to the search field (Registros, Recurrentes, Cripto)                                                                                                            |
 | `↓` `↑`                     | Moves through the rows (Registros, Recurrentes, Cripto, Capturas); from the search field, `↓` goes to the first row, and searches first for text that was only typed |
 | `↵`                         | Presses the first button of the row: opens the record; Confirmar in Capturas; Editar in Cripto                                                                       |
