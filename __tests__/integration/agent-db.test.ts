@@ -599,8 +599,17 @@ describeDb('entries from an agent on a real database', () => {
       const request = new NextRequest(
         'http://localhost/api/analytics?from=2026-01-01&to=2026-12-31',
       );
+      const read = (await (await analytics(request)).json()) as {
+        categoryStats: { category: string }[];
+      };
       return {
-        analytics: await (await analytics(request)).json(),
+        analytics: {
+          ...read,
+          // Its query names no order, so Postgres can change it at any time.
+          categoryStats: read.categoryStats.toSorted((a, b) =>
+            a.category.localeCompare(b.category),
+          ),
+        },
         stats: await (await stats()).json(),
         summary: await getSummaryStats('2026-12-01', session),
       };
