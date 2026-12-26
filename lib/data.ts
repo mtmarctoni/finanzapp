@@ -1,6 +1,7 @@
 'use client';
 
 import { ITEMS_PER_PAGE } from '@/config';
+import type { EntryHistory } from '@/types/entry-history';
 
 import type { Entry, GetEntriesOptions } from './definitions';
 
@@ -74,6 +75,20 @@ export async function getEntryById(id: string): Promise<Entry | null> {
     console.error('API Error:', error);
     return null;
   }
+}
+
+/**
+ * Fetches who created an entry and who changed it. Throws when it cannot, so
+ * that the window can offer to try again.
+ */
+export async function getEntryHistory(id: string): Promise<EntryHistory> {
+  const response = await fetch(`/api/entries/${id}/history`, {
+    cache: 'no-store',
+  });
+  if (!response.ok) {
+    throw new Error(`API error: ${response.status}`);
+  }
+  return await response.json();
 }
 
 /**

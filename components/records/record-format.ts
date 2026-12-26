@@ -2,7 +2,7 @@ import { formatDato } from '@/lib/entries/dato';
 import { formatCurrency } from '@/lib/utils';
 import type { Entry } from '@/types/finance';
 
-const MONTHS = [
+export const MONTHS = [
   'ene',
   'feb',
   'mar',
