@@ -32,19 +32,19 @@ with the owner's real data.
 
 ## Where things are
 
-| On screen         | Address                          | Code                                                                                             |
-| ----------------- | -------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Inicio            | `/dashboard`                     | `components/dashboard.tsx`                                                                       |
-| Nuevo registro    | a window on every page           | `components/quick-add/`                                                                          |
-| Registros         | `/records`, `/new`, `/edit/[id]` | `components/finance-table.tsx`, `components/finance-form.tsx`, `lib/entries/`, `app/api/export/` |
-| Capturas          | `/records/captures`              | `components/captures/`, `lib/captures/`                                                          |
-| Análisis          | `/analytics`, `/analytics/tipo`  | `components/analytics/`, `hooks/use-analytics-data.ts`                                           |
-| Recurrentes       | `/recurring`                     | `components/recurring/`, `lib/recurringActions.ts`                                               |
-| Caja débil        | `/cash`                          | `components/safebox/`, `lib/safebox/`                                                            |
-| Cripto            | `/investment/crypto`             | `components/crypto/`, `lib/crypto/`                                                              |
-| Perfil            | `/user`                          | `components/api-key-manager.tsx`, `lib/api-keys.ts`                                              |
-| Asistente         | a panel on every page            | `components/ai/ChatWidget.tsx`, `lib/ai/`, `app/api/ai/`                                         |
-| Atajos de teclado | a window on every page (`?`)     | `components/shortcuts/`                                                                          |
+| On screen         | Address                          | Code                                                                                                                    |
+| ----------------- | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Inicio            | `/dashboard`                     | `components/dashboard.tsx`                                                                                              |
+| Nuevo registro    | a window on every page           | `components/quick-add/`                                                                                                 |
+| Registros         | `/records`, `/new`, `/edit/[id]` | `components/finance-table.tsx`, `components/finance-form.tsx`, `components/records/`, `lib/entries/`, `app/api/export/` |
+| Capturas          | `/records/captures`              | `components/captures/`, `lib/captures/`                                                                                 |
+| Análisis          | `/analytics`, `/analytics/tipo`  | `components/analytics/`, `hooks/use-analytics-data.ts`                                                                  |
+| Recurrentes       | `/recurring`                     | `components/recurring/`, `lib/recurringActions.ts`                                                                      |
+| Caja débil        | `/cash`                          | `components/safebox/`, `lib/safebox/`                                                                                   |
+| Cripto            | `/investment/crypto`             | `components/crypto/`, `lib/crypto/`                                                                                     |
+| Perfil            | `/user`                          | `components/api-key-manager.tsx`, `lib/api-keys.ts`                                                                     |
+| Asistente         | a panel on every page            | `components/ai/ChatWidget.tsx`, `lib/ai/`, `app/api/ai/`                                                                |
+| Atajos de teclado | a window on every page (`?`)     | `components/shortcuts/`                                                                                                 |
 
 Three folders have no screen of their own:
 
@@ -81,8 +81,12 @@ Before you change one of these parts, read its document:
   production database in it.
 - `next dev` adds a block about Next.js to the end of this file. Leave it out of
   your commit.
-- A deployment does not apply migrations. They are applied to production by hand
-  after the merge; see [docs/local-database.md](docs/local-database.md#production).
+- Only `lib/entries/repo.ts` writes entries. Each write there asks who did it, and
+  stores a line in `entry_changes` in the same statement. A test fails when
+  another file writes entries, or when such a line is missing.
+- A deployment does not apply migrations. They are applied to production by hand:
+  before the merge when the new code does not work without them, else after it.
+  See [docs/local-database.md](docs/local-database.md#production).
 
 ---
 

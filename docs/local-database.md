@@ -216,7 +216,8 @@ backfills cannot be checked this way.
 5. Run `pnpm db:reset` to check that the full chain still builds, then
    `pnpm db:status` (it should report no missing objects) and `pnpm test`.
 6. Never edit a migration that has run anywhere. Write a new one.
-7. After the pull request is merged, apply it to production (next section).
+7. Apply it to production by hand (next section): before the pull request is
+   merged when the new code does not work without it, else after the merge.
 
 ### Production
 
@@ -292,7 +293,7 @@ PROD='postgresql://...direct Neon URL...'
    If only the newest migrations are missing, `--through <file name>` records
    up to the last complete one and leaves the rest for `db:migrate`.
 
-From then on, after a migration is merged:
+From then on, for each new migration:
 
 ```sh
 POSTGRES_URL_NON_POOLING="$PROD" pnpm db:status
