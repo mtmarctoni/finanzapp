@@ -46,6 +46,17 @@ Before you save, read my Notion page "FinanzApp": it has my own words for shops 
 
 Another agent that reads an OpenAPI description connects the same way.
 
+## An agent that is already connected
+
+The field `frase` is newer than the rest, so an agent from before it does not
+send it. Everything works without it. To get your own words next to each entry,
+copy this text into the agent:
+
+```text
+The description of FinanzApp at https://<your-deployment>/api/v1/agent/openapi.json has a new field, frase.
+Read the description again. From now on, send my own words in frase every time you save, word for word.
+```
+
 ## What the agent gets to see
 
 - **The guide:** today's date and time in Madrid, and the names of your
@@ -68,6 +79,21 @@ an entry that still waits does not count for this.
   only the day is stored.
 - **Shared account.** The agent sends the whole payment and FinanzApp stores your
   half, as the form does.
+
+## What FinanzApp keeps
+
+For each entry that an agent saves, FinanzApp also keeps:
+
+- **Who saved it:** the name of the key, as you wrote it in Perfil > Claves API.
+  It stays when you revoke the key.
+- **What the agent sent:** the text of the request, up to 4,000 characters. A key
+  in that text is taken out.
+- **What you said:** the field `frase` of that request, with your own words. It
+  does not change how the entry is filed.
+
+Open the entry in Registros to read it, in the row "Historial". There you see
+what you said, what the agent sent and what FinanzApp filled in. A deleted entry
+is gone from Registros, but what was kept about it stays in the database.
 
 ## What waits for you
 
@@ -113,8 +139,10 @@ names the field and, for a list, the values it takes.
 - The same `Idempotency-Key` with the same content on the same day, from the same
   key, saves nothing and answers with the first entry. So an agent can repeat a
   request when the line breaks.
-- The server log keeps which key saved which entry, with the reasons. It holds no
-  shops and no amounts.
+- The server log also says which key saved which entry, with the reasons, but
+  only for a short time. FinanzApp itself keeps who saved an entry; see
+  [What FinanzApp keeps](#what-finanzapp-keeps). The log holds no shops, no
+  amounts and no phrases.
 
 ## Examples
 
@@ -133,7 +161,7 @@ curl -X POST https://<your-deployment>/api/v1/agent/entries \
   -H "X-API-Key: $FINANZAPP_AGENT_KEY" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: 5f0c2b1e-7a57-4a0e-9d55-0f6f3f1f8a11" \
-  -d '{ "importe": 3, "comercio": "Mercadona", "pago": "Revolut" }'
+  -d '{ "importe": 3, "comercio": "Mercadona", "pago": "Revolut", "frase": "3 euros in Mercadona with Revolut" }'
 ```
 
 ```json
@@ -165,7 +193,7 @@ curl -X POST https://<your-deployment>/api/v1/agent/entries \
 curl -X POST https://<your-deployment>/api/v1/agent/entries \
   -H "X-API-Key: $FINANZAPP_AGENT_KEY" \
   -H "Content-Type: application/json" \
-  -d '{ "importe": 15, "comercio": "Repsol", "categoria": "Coche > Gasolina" }'
+  -d '{ "importe": 15, "comercio": "Repsol", "categoria": "Coche > Gasolina", "frase": "15 euros on gas at Repsol" }'
 ```
 
 "5 for parking, cash". A category that you already use needs no shop:
@@ -174,7 +202,7 @@ curl -X POST https://<your-deployment>/api/v1/agent/entries \
 curl -X POST https://<your-deployment>/api/v1/agent/entries \
   -H "X-API-Key: $FINANZAPP_AGENT_KEY" \
   -H "Content-Type: application/json" \
-  -d '{ "importe": 5, "categoria": "Coche > Parking", "pago": "Efectivo" }'
+  -d '{ "importe": 5, "categoria": "Coche > Parking", "pago": "Efectivo", "frase": "5 for parking, cash" }'
 ```
 
 "1,200 yen for ramen". FinanzApp converts no currency, so the entry waits until
@@ -184,5 +212,5 @@ you enter the euros:
 curl -X POST https://<your-deployment>/api/v1/agent/entries \
   -H "X-API-Key: $FINANZAPP_AGENT_KEY" \
   -H "Content-Type: application/json" \
-  -d '{ "categoria": "Comida > Restaurantes", "nota": "1.200 JPY" }'
+  -d '{ "categoria": "Comida > Restaurantes", "nota": "1.200 JPY", "frase": "1,200 yen for ramen" }'
 ```

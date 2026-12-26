@@ -13,7 +13,10 @@ import {
  * A mistake is answered with one sentence that says how to correct it.
  */
 
-/** One purchase as it was sent. `''`, `null` and `[]` mean "not sent". */
+/**
+ * One purchase as it was sent. `''`, `null` and `[]` mean "not sent". Without
+ * `frase`: with other words it is still the same request.
+ */
 export interface SaveRequest {
   importe: number | null;
   comercio: string;
@@ -49,9 +52,9 @@ export function refuse(
   return { ok: false, refusal: { field, message, allowed } };
 }
 
-type Field = keyof SaveRequest;
-
 const FIELDS = saveRequestSchema.keyof().options;
+
+type Field = (typeof FIELDS)[number];
 
 const textProblem = (field: Field) =>
   `«${field}» debe ser un texto de 255 letras como mucho.`;
@@ -70,6 +73,7 @@ const PROBLEMS: Record<Field, string> = {
   dato: `«dato» debe tener «valor», un número, y «unidad», un texto de hasta ${MAX_DATO_UNIDAD_LENGTH} letras.`,
   quien: textProblem('quien'),
   dudoso: '«dudoso» debe ser true o false.',
+  frase: '«frase» debe ser un texto.',
 };
 
 /** Fields that only an answer has. An agent may send back what it read. */

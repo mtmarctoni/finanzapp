@@ -18,7 +18,7 @@ import {
 const DESCRIPTION = `FinanzApp is a private expense diary. It only writes down purchases that have already happened. It never moves money, and it cannot pay, order or charge anything.
 
 1. Call getGuide first. It changes nothing. It gives today's date in Madrid and the owner's own names for categories, payment methods, shops, tags and people.
-2. When the person says that they spent or received money, call saveEntry once for each purchase. Send what the person said and leave out the rest: FinanzApp fills it in from earlier entries. Save also when something is missing, such as the amount.
+2. When the person says that they spent or received money, call saveEntry once for each purchase. Send what the person said and leave out the rest: FinanzApp fills it in from earlier entries. Put their own words in \`frase\`. Save also when something is missing, such as the amount.
 3. Tell the person \`message\`. It is one sentence in Spanish; translate it when you speak another language.
 4. \`needs_review\` means that the entry is saved and waits in the app for the owner. \`motivos\` says why.
 5. \`invalid\` means that nothing was saved. Correct the field that it names and send the request again.
@@ -30,7 +30,12 @@ const IDEMPOTENCY_KEY =
 const EXAMPLES = {
   mercadona: {
     summary: '"3 euros in Mercadona with Revolut"',
-    value: { importe: 3, comercio: 'Mercadona', pago: 'Revolut' },
+    value: {
+      importe: 3,
+      comercio: 'Mercadona',
+      pago: 'Revolut',
+      frase: '3 euros in Mercadona with Revolut',
+    },
   },
   gas: {
     summary: '"15 euros on gas at Repsol"',
@@ -38,15 +43,25 @@ const EXAMPLES = {
       importe: 15,
       comercio: 'Repsol',
       categoria: 'Coche > Gasolina',
+      frase: '15 euros on gas at Repsol',
     },
   },
   parking: {
     summary: '"5 for parking, cash"',
-    value: { importe: 5, categoria: 'Coche > Parking', pago: 'Efectivo' },
+    value: {
+      importe: 5,
+      categoria: 'Coche > Parking',
+      pago: 'Efectivo',
+      frase: '5 for parking, cash',
+    },
   },
   ramen: {
     summary: '"1,200 yen for ramen"',
-    value: { categoria: 'Comida > Restaurantes', nota: '1.200 JPY' },
+    value: {
+      categoria: 'Comida > Restaurantes',
+      nota: '1.200 JPY',
+      frase: '1,200 yen for ramen',
+    },
   },
 };
 

@@ -24,7 +24,7 @@ const NOTHING_SENT: SaveRequest = {
 };
 
 const FIELDS =
-  'importe, comercio, categoria, pago, dia, hora, accion, nota, etiquetas, dato, quien, dudoso';
+  'importe, comercio, categoria, pago, dia, hora, accion, nota, etiquetas, dato, quien, dudoso, frase';
 
 const parse = (body: unknown, now = NOW) => parseSaveRequest(body, now);
 
@@ -87,6 +87,18 @@ describe('parseSaveRequest', () => {
     });
   });
 
+  it.each(['15 euros de gasolina en Repsol', 'x'.repeat(6_000)])(
+    'takes a phrase of any length, and leaves it out of the purchase',
+    (frase) => {
+      const parsed = parse({ importe: 15, comercio: 'Repsol', frase });
+      expect(parsed).toEqual({
+        ok: true,
+        value: { ...NOTHING_SENT, importe: 15, comercio: 'Repsol' },
+      });
+      expect(parsed).not.toHaveProperty('value.frase');
+    },
+  );
+
   it('drops blanks inside the tags and the dato', () => {
     expect(
       parse({
@@ -125,6 +137,7 @@ describe('parseSaveRequest', () => {
     [{ importe: 3, dato: { valor: 45.2, unidad: 'L', otro: 1 } }, 'dato'],
     [{ importe: 3, quien: 1 }, 'quien'],
     [{ importe: 3, dudoso: 'sí' }, 'dudoso'],
+    [{ importe: 3, frase: 3 }, 'frase'],
   ])('refuses %j and names the field', (body, field) => {
     expect(parse(body)).toMatchObject({
       ok: false,
@@ -155,6 +168,10 @@ describe('parseSaveRequest', () => {
     [
       { importe: 3, nota: 5 },
       '«nota» debe ser un texto de 255 letras como mucho. No se ha guardado nada.',
+    ],
+    [
+      { importe: 3, frase: 3 },
+      '«frase» debe ser un texto. No se ha guardado nada.',
     ],
     [
       { importe: 3, dia: '2026-12-26' },
