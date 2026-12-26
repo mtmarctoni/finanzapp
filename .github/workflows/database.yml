@@ -1,0 +1,95 @@
+# Changes the production database. See docs/database-changes.md.
+#
+# trial     tries the new files of db/migrations on a copy of production, and
+#           writes a page about it
+# change    waits for the owner's yes, and then changes production
+# database  the check that Vercel waits for: the new version goes live only when
+#           it is green
+#
+# The logs are public. They show names, percentages and codes of errors, never a
+# value or an address. The jobs with a key install no packages.
+name: Database
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One at a time. A run that waits for the yes is not cancelled by a newer one.
+concurrency:
+  group: database
+  cancel-in-progress: false
+
+defaults:
+  run:
+    # With pipefail, so a failure in front of a pipe counts.
+    shell: bash
+
+jobs:
+  trial:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: database-read
+      deployment: false
+    outputs:
+      new: ${{ steps.trial.outputs.new }}
+      name: ${{ steps.trial.outputs.name }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: Try the change on a copy of production
+        id: trial
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_READ_URL }}
+        run: scripts/db/change/trial.sh
+
+  change:
+    needs: trial
+    if: needs.trial.outputs.new == 'yes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # The owner has to approve this environment. Its keys come only after that.
+    environment: database-write
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_WRITE_URL }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: Make a restore point
+        env:
+          NAME: ${{ needs.trial.outputs.name }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_PROJECT_ID: ${{ secrets.NEON_PROJECT_ID }}
+        run: scripts/db/change/restore-point.sh "$NAME" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Change production
+        run: |
+          {
+            echo '```'
+            docker run --rm -v "$PWD:/repo:ro" -e DATABASE_URL postgres:15-alpine \
+              bash /repo/scripts/db/change/run.sh
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  database:
+    needs: [trial, change]
+    # Always, so that Vercel gets an answer also after a failure.
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Say if the new version may go live
+        env:
+          RESULT: ${{ needs.trial.result }} ${{ needs.trial.outputs.new }} ${{ needs.change.result }}
+        run: |
+          case "$RESULT" in
+            'success no skipped') echo 'No database change.' ;;
+            'success yes success') echo 'The database change is done.' ;;
+            *) echo '::error::The database is not ready for this version, so it does not go live.'; exit 1 ;;
+          esac

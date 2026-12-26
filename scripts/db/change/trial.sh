@@ -10,7 +10,8 @@
 #   DOCKER_NETWORK      a network from which the database can be reached
 #   SHOW_ERRORS         "yes": see run.sh
 #
-# On GitHub the page goes to the summary of the run, and "new" to the output.
+# On GitHub the page goes to the summary of the run. The outputs are "new" (yes or
+# no) and "name", the first new file.
 set -euo pipefail
 
 file=${1:-}
@@ -99,13 +100,15 @@ if ! cmp -s "$work/copy" "$work/files"; then
     "$(comm -13 "$work/copy" "$work/files" | only_in 'the files: ')"
 fi
 
+names=$(grep -E '^[0-9]{8}_' <<< "$change" || true)
 output new=yes
+output "name=$(head -n 1 <<< "${names%.sql}")"
 say '### This version changes the database' '' \
   'It was tried on a copy of production. Production itself is still as before.' '' \
   '```' "$change" '' '  Structure      the same as the files' '```' '' \
   '- **Yes:** a restore point, then the change, and then the new version goes live.' \
   '- **No:** nothing changes, and the version of now stays live.' ''
-for name in $(printf '%s\n' "$change" | grep -E '^[0-9]{8}_' || true); do
+for name in $names; do
   say "$name" '' '````sql' "$(cat "$repo/db/migrations/$name")" '````' ''
 done
 finish 0

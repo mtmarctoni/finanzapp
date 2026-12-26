@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import {
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { parse } from 'yaml';
@@ -282,4 +290,131 @@ test('CodeQL cancels superseded scans and analyzes without application installat
     pull_request: { branches: ['main'] },
     schedule: [{ cron: '0 6 * * 1' }],
   });
+});
+
+const database = workflow('database');
+const { trial, change, database: gate } = database.jobs;
+
+test('only main changes production, one run at a time', () => {
+  assert.deepEqual(database.on, {
+    push: { branches: ['main'] },
+    workflow_dispatch: null,
+  });
+  assert.equal(trial.if, "github.ref == 'refs/heads/main'");
+  assert.deepEqual(database.permissions, { contents: 'read' });
+  // A newer push must not cancel a run that waits for the owner.
+  assert.deepEqual(database.concurrency, {
+    group: 'database',
+    'cancel-in-progress': false,
+  });
+  // Without pipefail a failed change in front of "| tee" would look green.
+  assert.equal(database.defaults.run.shell, 'bash');
+});
+
+test('the key that can change production comes after the yes of the owner', () => {
+  assert.deepEqual(Object.keys(database.jobs), ['trial', 'change', 'database']);
+  assert.equal(trial.environment.name, 'database-read');
+  // Only a job with this environment waits for the owner.
+  assert.equal(change.environment, 'database-write');
+  assert.equal(change.needs, 'trial');
+  assert.equal(change.if, "needs.trial.outputs.new == 'yes'");
+  const secrets = (job) =>
+    [...JSON.stringify(job).matchAll(/secrets\.(\w+)/g)].map(
+      ([, name]) => name,
+    );
+  assert.deepEqual(secrets(trial), ['DATABASE_READ_URL']);
+  assert.deepEqual(secrets(change), [
+    'DATABASE_WRITE_URL',
+    'NEON_API_KEY',
+    'NEON_PROJECT_ID',
+  ]);
+  assert.deepEqual(secrets(gate), []);
+
+  const steps = change.steps.map((step) => step.run ?? '');
+  const restorePoint = steps.findIndex((run) =>
+    run.includes('restore-point.sh'),
+  );
+  const run = steps.findIndex((text) => text.includes('/change/run.sh'));
+  assert.ok(restorePoint > 0 && run > restorePoint);
+});
+
+test('a change that fails makes its job fail, and the page shows it', () => {
+  const { run } = change.steps.at(-1);
+  const folder = mkdtempSync(join(tmpdir(), 'finanzapp-database-'));
+  try {
+    for (const status of [0, 1]) {
+      const summary = join(folder, `summary-${status}`);
+      writeFileSync(
+        join(folder, 'docker'),
+        `#!/usr/bin/env bash\necho "the report"\nexit ${status}\n`,
+        { mode: 0o755 },
+      );
+      // As GitHub starts a step with "shell: bash".
+      const args = ['--noprofile', '--norc', '-eo', 'pipefail', '-c', run];
+      const result = spawnSync('bash', args, {
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          PATH: `${folder}:${process.env.PATH}`,
+          GITHUB_STEP_SUMMARY: summary,
+        },
+      });
+      assert.equal(result.status, status);
+      assert.match(readFileSync(summary, 'utf8'), /^the report$/m);
+    }
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
+});
+
+test('a job with a key runs only our own scripts and Postgres', () => {
+  const preview = workflow('database-preview').jobs['preview-database'];
+  for (const job of [trial, change, preview]) {
+    const [checkout, ...rest] = job.steps;
+    // The full hash: a tag can point to other code tomorrow.
+    assert.match(checkout.uses, /^actions\/checkout@[0-9a-f]{40}$/);
+    assert.equal(checkout.with['persist-credentials'], false);
+    for (const step of rest) {
+      assert.equal(step.uses, undefined);
+      assert.doesNotMatch(step.run, /pnpm|npm|npx|node |curl|wget/);
+      assert.equal(step['continue-on-error'], undefined);
+    }
+    assert.equal(job['continue-on-error'], undefined);
+  }
+  // Forks and Dependabot get no key for the preview database either.
+  assert.match(preview.if, /head\.repo\.full_name == github\.repository/);
+  assert.match(preview.if, /github\.actor != 'dependabot\[bot\]'/);
+});
+
+test('no workflow prints what Postgres says', () => {
+  const folder = new URL('../../.github/workflows/', import.meta.url);
+  for (const file of readdirSync(folder)) {
+    const text = readFileSync(new URL(file, folder), 'utf8');
+    assert.ok(!text.includes('SHOW_ERRORS'), file);
+  }
+});
+
+test('Vercel gets a green check only when the database is ready', () => {
+  assert.equal(gate.if, 'always()');
+  assert.deepEqual(gate.needs, ['trial', 'change']);
+  assert.equal(gate.name, undefined);
+  const [{ env, run }] = gate.steps;
+  assert.equal(
+    env.RESULT,
+    '${{ needs.trial.result }} ${{ needs.trial.outputs.new }} ${{ needs.change.result }}',
+  );
+  const results = ['success', 'failure', 'cancelled', 'skipped'];
+  const green = [];
+  for (const first of results) {
+    for (const isNew of ['yes', 'no', '']) {
+      for (const second of results) {
+        const RESULT = `${first} ${isNew} ${second}`;
+        const { status } = spawnSync('bash', ['-c', run], {
+          env: { ...process.env, RESULT },
+        });
+        if (status === 0) green.push(RESULT);
+      }
+    }
+  }
+  assert.deepEqual(green, ['success yes success', 'success no skipped']);
 });
