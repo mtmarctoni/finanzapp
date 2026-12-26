@@ -11,6 +11,10 @@ const inMemoryStore = new Map<string, RateLimitEntry>();
 const DEFAULT_MAX_REQUESTS = 10;
 const DEFAULT_WINDOW_MS = 60 * 1000;
 
+// One retry is enough for a broken connection. The five of the client make
+// every request wait 4 s while the store is gone.
+const UPSTASH_RETRY = { retries: 1, backoff: () => 100 };
+
 export interface RateLimitConfig {
   maxRequests: number;
   windowMs: number;
@@ -41,7 +45,7 @@ function getUpstash(): Redis | null {
       undefined;
 
     if (url && token) {
-      upstashClient = new Redis({ url, token });
+      upstashClient = new Redis({ url, token, retry: UPSTASH_RETRY });
     } else if (url || token) {
       const missing = !url
         ? 'UPSTASH_REDIS_URL / KV_REST_API_URL'

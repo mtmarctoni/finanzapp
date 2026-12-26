@@ -105,6 +105,38 @@ describe('checkRateLimit (in-memory)', () => {
   });
 });
 
+describe('checkRateLimit (the Redis store is gone)', () => {
+  const realFetch = global.fetch;
+
+  afterEach(() => {
+    global.fetch = realFetch;
+    for (const key of UPSTASH_ENV) delete process.env[key];
+    jest.resetModules();
+  });
+
+  it('tries twice, then counts in memory', async () => {
+    const fetchMock = jest
+      .fn()
+      .mockRejectedValue(new TypeError('fetch failed'));
+    global.fetch = fetchMock;
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    process.env.KV_REST_API_URL = 'https://gone.example';
+    process.env.KV_REST_API_TOKEN = 'invented';
+    // The client is made once per module, so this test needs its own copy.
+    jest.resetModules();
+    const limiter = await import('@/lib/ai/rate-limit');
+
+    const first = await limiter.checkRateLimit('gone', config);
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(first).toMatchObject({ allowed: true, remaining: 2 });
+    expect(await limiter.checkRateLimit('gone', config)).toMatchObject({
+      allowed: true,
+      remaining: 1,
+    });
+  });
+});
+
 describe('getRateLimitHeaders', () => {
   it('reports the configured limit, not the remaining budget', async () => {
     const id = freshId();
