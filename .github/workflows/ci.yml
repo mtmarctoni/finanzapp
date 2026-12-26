@@ -126,6 +126,8 @@ jobs:
       - uses: actions/checkout@v5
         if: needs.quality.outputs.code != 'false'
         with:
+          # The trial of new migrations needs the version that is live.
+          fetch-depth: 0
           # Nothing later in the job pushes, so keep the token off the disk.
           persist-credentials: false
 
@@ -169,6 +171,15 @@ jobs:
         if: needs.quality.outputs.code != 'false'
         run: pnpm db:start
 
+      - name: Try new migrations on the rows of the live version
+        # HEAD is the pull request on top of main, so HEAD^1 is main.
+        if: needs.quality.outputs.code != 'false' && github.event_name == 'pull_request'
+        run: scripts/ci/try-new-files.sh HEAD^1
+
+      - name: Test the script that changes a database
+        if: needs.quality.outputs.code != 'false'
+        run: pnpm test:change
+
       - name: Apply migrations
         if: needs.quality.outputs.code != 'false'
         run: pnpm db:migrate
@@ -176,6 +187,10 @@ jobs:
       - name: Seed test data
         if: needs.quality.outputs.code != 'false'
         run: pnpm reset:test
+
+      - name: Run the database tests
+        if: needs.quality.outputs.code != 'false'
+        run: pnpm test:db
 
       - name: Production build
         # Built here, with the job's environment, so the browser tests run

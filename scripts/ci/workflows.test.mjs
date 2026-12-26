@@ -181,18 +181,30 @@ test('E2E builds its own local database and reads no secrets', () => {
   assert.match(compose.services['neon-proxy'].image, /@sha256:[0-9a-f]{64}$/);
 });
 
-test('E2E runs against a freshly migrated database', () => {
+test('E2E tries new migrations on old rows, and tests a fresh database', () => {
   const e2e = ci.jobs['e2e-tests'];
   const commands = e2e.steps.map((step) => step.run).filter(Boolean);
-  assert.ok(!commands.some((command) => command.includes('--allow-remote')));
-  const order = ['pnpm db:start', 'pnpm db:migrate', 'pnpm reset:test'].map(
-    (command) => commands.indexOf(command),
-  );
-  assert.ok(order.every((index) => index >= 0));
+  const wanted = [
+    'pnpm db:start',
+    'scripts/ci/try-new-files.sh HEAD^1',
+    'pnpm test:change',
+    'pnpm db:migrate',
+    'pnpm reset:test',
+    'pnpm test:db',
+    'pnpm build',
+  ];
   assert.deepEqual(
-    order,
-    [...order].toSorted((x, y) => x - y),
+    commands.filter((command) => wanted.includes(command)),
+    wanted,
   );
+  // It compares two versions, so it needs the history, and only a pull request
+  // has two.
+  const checkout = e2e.steps.find((step) =>
+    step.uses?.startsWith('actions/checkout@'),
+  );
+  assert.equal(checkout.with['fetch-depth'], 0);
+  const attempt = e2e.steps.find((step) => step.run === wanted[1]);
+  assert.match(attempt.if, /github\.event_name == 'pull_request'$/);
 });
 
 test('E2E retains all browsers and tests the production build', () => {
