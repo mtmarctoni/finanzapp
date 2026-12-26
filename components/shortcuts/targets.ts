@@ -6,7 +6,8 @@ type ShortcutName =
   | 'delete'
   | 'page-prev'
   | 'page-next'
-  | 'undo';
+  | 'undo'
+  | 'reveal';
 
 /** A row that the arrow keys can mark. */
 export const ROW = '[data-shortcut-row]';

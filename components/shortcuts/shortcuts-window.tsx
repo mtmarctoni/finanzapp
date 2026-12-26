@@ -85,6 +85,7 @@ export function ShortcutsWindow(): React.JSX.Element {
     { text: 'Guardar', keys: [mac ? '⌘↵' : 'Ctrl ↵'] },
     { text: 'Asistente', keys: ['A'] },
     { text: 'Deshacer un borrado', keys: [mac ? '⌘Z' : 'Ctrl Z'] },
+    { text: 'Mostrar u ocultar la caja', keys: ['M'] },
     { text: 'Ver los atajos', keys: ['?'] },
     { text: 'Cerrar', keys: ['Esc'] },
   ];

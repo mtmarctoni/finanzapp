@@ -621,6 +621,48 @@ describe('A', () => {
   });
 });
 
+describe('M', () => {
+  const reveal = jest.fn();
+  const button = (
+    <button type="button" data-shortcut="reveal" onClick={() => reveal()}>
+      Mostrar
+    </button>
+  );
+
+  beforeEach(() => reveal.mockReset());
+
+  it('presses the button that shows the amounts', () => {
+    renderPage(button);
+    expect(tap('m')).toBe(false);
+    expect(reveal).toHaveBeenCalledTimes(1);
+  });
+
+  it('is a letter in a field, and does nothing behind a window', () => {
+    const { rerender } = renderPage(
+      <>
+        <input aria-label="Nota" />
+        {button}
+      </>,
+    );
+    note().focus();
+    expect(tap('m')).toBe(true);
+    rerender(
+      <>
+        <div role="dialog" data-state="open" />
+        {button}
+        <KeyboardShortcuts />
+      </>,
+    );
+    expect(tap('m')).toBe(true);
+    expect(reveal).not.toHaveBeenCalled();
+  });
+
+  it('stays with the browser on a page without amounts to show', () => {
+    renderPage(null);
+    expect(tap('m')).toBe(true);
+  });
+});
+
 describe('rows', () => {
   const onEdit = jest.fn();
   const onDuplicate = jest.fn();

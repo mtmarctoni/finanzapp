@@ -48,6 +48,7 @@ it('opens with ? and lists every page with its letter', () => {
   for (const { key, name } of GO_KEYS) {
     expect(line(name)).toContain(`G${key.toUpperCase()}`);
   }
+  expect(line('Mostrar u ocultar la caja')).toContain('M');
 });
 
 it('leaves ? to a field', () => {
