@@ -97,6 +97,10 @@ const sessionMock = getServerSession as jest.MockedFunction<
 >;
 
 const USER = `capture-it-${randomUUID()}`;
+/** The key of the phone that sends the screenshots. */
+const KEY = { id: randomUUID(), name: 'iPhone' };
+/** The owner, in the app. */
+const APP = { via: 'app' } as const;
 const NOW = new Date('2026-12-06T13:40:00Z');
 
 const FACTS: PaymentFacts = {
@@ -181,6 +185,7 @@ async function cleanUp() {
     await client.query('DELETE FROM finance_entries WHERE user_id = $1', [
       USER,
     ]);
+    await client.query('DELETE FROM entry_changes WHERE user_id = $1', [USER]);
     await client.query('DELETE FROM merchants WHERE user_id = $1', [USER]);
     await client.query('DELETE FROM categories WHERE user_id = $1', [USER]);
   });
@@ -246,7 +251,12 @@ describeDb('captures on a real database', () => {
     const outcomes = await settleAll(
       ['first', 'second', 'third'].map(
         async (seed) =>
-          await processCapture({ userId: USER, image: image(seed), now: NOW }),
+          await processCapture({
+            userId: USER,
+            key: KEY,
+            image: image(seed),
+            now: NOW,
+          }),
       ),
     );
 
@@ -282,6 +292,7 @@ describeDb('captures on a real database', () => {
     readAs(FACTS);
     const outcome = await processCapture({
       userId: USER,
+      key: KEY,
       image: image('behind-twenty'),
       now: NOW,
     });
@@ -304,6 +315,7 @@ describeDb('captures on a real database', () => {
     readAs(FACTS);
     const outcome = await processCapture({
       userId: USER,
+      key: KEY,
       image: image('typed-half'),
       now: NOW,
     });
@@ -323,6 +335,7 @@ describeDb('captures on a real database', () => {
     readAs({ ...FACTS, detalle1: 'Cena joyntlanda' });
     const outcome = await processCapture({
       userId: USER,
+      key: KEY,
       image: image('shared-capture'),
       now: NOW,
     });
@@ -337,8 +350,8 @@ describeDb('captures on a real database', () => {
     readAs(FACTS);
     const same = image('same');
     const outcomes = await settleAll([
-      processCapture({ userId: USER, image: same, now: NOW }),
-      processCapture({ userId: USER, image: same, now: NOW }),
+      processCapture({ userId: USER, key: KEY, image: same, now: NOW }),
+      processCapture({ userId: USER, key: KEY, image: same, now: NOW }),
     ]);
     expect(outcomes.map((outcome) => outcome.status).toSorted()).toEqual([
       'duplicate',
@@ -358,6 +371,7 @@ describeDb('captures on a real database', () => {
     });
     const outcome = await processCapture({
       userId: USER,
+      key: KEY,
       image: image('yen'),
       now: NOW,
     });
@@ -386,10 +400,10 @@ describeDb('captures on a real database', () => {
     expect(body.categoryStats).toEqual([]);
 
     // Confirming it as it is is refused.
-    expect(await promoteCapture(row.id, USER)).toBe(false);
+    expect(await promoteCapture(row.id, USER, APP)).toBe(false);
     expect(await countPendingCaptures(USER)).toBe(1);
 
-    // After the euros are entered, it can be confirmed.
+    // Entering the euros is the owner reviewing it.
     await updateEntryById(
       row.id,
       {
@@ -404,8 +418,9 @@ describeDb('captures on a real database', () => {
         quien: 'Yo',
       },
       USER,
+      APP,
     );
-    expect(await promoteCapture(row.id, USER)).toBe(true);
+    expect(await promoteCapture(row.id, USER, APP)).toBe(false);
     const [after] = await rows();
     expect(after.origen).toBe('captura');
     expect(Number(after.cantidad)).toBe(9.3);
@@ -415,6 +430,7 @@ describeDb('captures on a real database', () => {
     readAs({ ...FACTS, fecha: '2026-12-01', hora: '00:30' });
     const outcome = await processCapture({
       userId: USER,
+      key: KEY,
       image: image('midnight'),
       now: new Date('2026-12-01T00:05:00Z'),
     });
@@ -438,7 +454,12 @@ describeDb('captures on a real database', () => {
 
   it('confirms a pending capture when the owner edits it', async () => {
     readAs(FACTS);
-    await processCapture({ userId: USER, image: image('edit'), now: NOW });
+    await processCapture({
+      userId: USER,
+      key: KEY,
+      image: image('edit'),
+      now: NOW,
+    });
     const [row] = await rows();
     expect(parseOrigen(row.origen).kind).toBe('pending');
 
@@ -470,6 +491,7 @@ describeDb('captures on a real database', () => {
       readAs(facts, 0);
       const outcome = await processCapture({
         userId: USER,
+        key: KEY,
         image: image(seed),
         now: NOW,
       });

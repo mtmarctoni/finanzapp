@@ -24,6 +24,7 @@ import type { AgentEntry } from '@/lib/agent/schema';
 import { checkRateLimit } from '@/lib/ai/rate-limit';
 import { agentOrigen, type ReviewReason } from '@/lib/captures/origen';
 import { withCaptureLock } from '@/lib/captures/repo';
+import type { AgentAuthor } from '@/lib/entries/author';
 import {
   insertEntry,
   isUniqueViolation,
@@ -109,13 +110,14 @@ async function resolveTags(
 
 export async function saveForAgent(input: {
   userId: string;
-  keyId: string;
+  author: AgentAuthor;
   body: unknown;
   /** `''` when the agent sent none. */
   idempotencyKey: string;
   now?: Date;
 }): Promise<SaveOutcome> {
-  const { userId, keyId, idempotencyKey } = input;
+  const { userId, author, idempotencyKey } = input;
+  const keyId = author.key.id;
   const now = input.now ?? new Date();
   const today = madridToday(now);
 
@@ -233,6 +235,7 @@ export async function saveForAgent(input: {
       const id = await insertEntry(
         { ...values, content_hash: contentHash, origen },
         userId,
+        author,
         db,
       );
       return { id, origen, reasons, similar };

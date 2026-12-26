@@ -17,6 +17,9 @@ jest.mock('@/lib/db', () => ({
   withClient: (callback: unknown) => mockWithClient(callback),
 }));
 
+/** The owner, in the app. */
+const APP = { via: 'app' } as const;
+
 describe('deleteEntriesByIds', () => {
   let query: jest.Mock;
 
@@ -31,18 +34,18 @@ describe('deleteEntriesByIds', () => {
 
   it('binds varchar entry IDs as text and restricts deletion to the current user', async () => {
     const ids = ['entry-1', 'entry-2'];
-    await deleteEntriesByIds(ids, 'user-1');
+    await deleteEntriesByIds(ids, 'user-1', APP);
 
     expect(query).toHaveBeenCalledTimes(1);
     const [sql, params] = query.mock.calls[0] as [string, unknown[]];
     expect(sql).toContain('DELETE FROM finance_entries');
     expect(sql).toContain('user_id = $1');
     expect(sql).toContain('id = ANY($2::text[])');
-    expect(params).toEqual(['user-1', ids]);
+    expect(params).toEqual(['user-1', ids, 'app', null, null]);
   });
 
   it('skips the database when no IDs are selected', async () => {
-    await deleteEntriesByIds([], 'user-1');
+    await deleteEntriesByIds([], 'user-1', APP);
 
     expect(mockWithClient).not.toHaveBeenCalled();
   });
@@ -308,11 +311,11 @@ describe('insertEntry', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    query = jest.fn().mockResolvedValue({ rows: [] });
+    query = jest.fn().mockResolvedValue({ rows: [{ id: 'entry-1' }] });
   });
 
   it('runs a single INSERT, with empty tags and no dato, when the input has no tags', async () => {
-    await insertEntry(BASE_INPUT, 'user-1', { query });
+    await insertEntry(BASE_INPUT, 'user-1', APP, { query });
 
     expect(query).toHaveBeenCalledTimes(1);
     const [sql, params] = query.mock.calls[0] as [string, unknown[]];
@@ -327,7 +330,7 @@ describe('insertEntry', () => {
   it('looks up the existing tags through the caller executor and stores their spelling', async () => {
     query
       .mockResolvedValueOnce({ rows: [{ tag: 'Viaje Amsterdam' }] })
-      .mockResolvedValueOnce({ rows: [] });
+      .mockResolvedValueOnce({ rows: [{ id: 'entry-1' }] });
 
     await insertEntry(
       {
@@ -337,6 +340,7 @@ describe('insertEntry', () => {
         dato_unidad: 'km',
       },
       'user-1',
+      APP,
       { query },
     );
 
@@ -399,7 +403,7 @@ describe('updateEntryById', () => {
   });
 
   it('leaves tags and dato out of the UPDATE when the input omits them', async () => {
-    await updateEntryById('entry-1', BASE_INPUT, 'user-1');
+    await updateEntryById('entry-1', BASE_INPUT, 'user-1', APP);
 
     expect(query).toHaveBeenCalledTimes(1);
     const sql = query.mock.calls[0][0] as string;
@@ -413,6 +417,7 @@ describe('updateEntryById', () => {
       'entry-1',
       { ...BASE_INPUT, tags: [], dato_valor: null, dato_unidad: null },
       'user-1',
+      APP,
     );
 
     const [sql, params] = query.mock.lastCall as [string, unknown[]];

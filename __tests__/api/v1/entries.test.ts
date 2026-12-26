@@ -51,7 +51,7 @@ describe('POST /api/v1/entries', () => {
     } as unknown as ReturnType<typeof createClient>);
 
     mockedAuthenticate.mockResolvedValue({
-      auth: { userId: 'user-123', keyId: 'key-456' },
+      auth: { userId: 'user-123', keyId: 'key-456', keyName: 'Importador' },
       rateLimitHeaders: {
         'X-RateLimit-Limit': '60',
         'X-RateLimit-Remaining': '59',
@@ -85,7 +85,7 @@ describe('POST /api/v1/entries', () => {
 
     it('returns 429 when rate limit is exceeded', async () => {
       mockedAuthenticate.mockResolvedValue({
-        auth: { userId: 'user-123', keyId: 'key-456' },
+        auth: { userId: 'user-123', keyId: 'key-456', keyName: 'Importador' },
         rateLimitResponse: new Response(
           JSON.stringify({ error: 'Rate limit exceeded' }),
           { status: 429, headers: { 'Content-Type': 'application/json' } },

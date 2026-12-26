@@ -49,6 +49,9 @@ const revalidateMock = revalidatePath as jest.MockedFunction<
   typeof revalidatePath
 >;
 
+/** The owner, in the app. */
+const APP = { via: 'app' } as const;
+
 const RECEIPT: EntryInput = {
   fecha: '2026-09-20T12:00:00.000Z',
   tipo: 'Limpieza',
@@ -71,7 +74,7 @@ beforeEach(() => {
 describe('createEntry', () => {
   it('persists the entry as before', async () => {
     await createEntry(RECEIPT);
-    expect(insertMock).toHaveBeenCalledWith(RECEIPT, 'user-1');
+    expect(insertMock).toHaveBeenCalledWith(RECEIPT, 'user-1', APP);
     expect(revalidateMock).toHaveBeenCalledWith('/');
   });
 
@@ -104,17 +107,10 @@ const CAPTURE_EDIT: EntryInput = {
 };
 
 describe('updateEntry on a screenshot capture', () => {
-  it('saves the edit and marks the capture confirmed', async () => {
-    promoteMock.mockResolvedValue(true);
+  it('is one step: the save itself ends the waiting', async () => {
     await updateEntry('e-1', CAPTURE_EDIT);
-    expect(updateMock).toHaveBeenCalledWith('e-1', CAPTURE_EDIT, 'user-1');
-    expect(promoteMock).toHaveBeenCalledWith('e-1', 'user-1');
-  });
-
-  it('keeps the edit when the review bookkeeping fails', async () => {
-    promoteMock.mockRejectedValue(new Error('db down'));
-    await expect(updateEntry('e-1', CAPTURE_EDIT)).resolves.toBeUndefined();
-    expect(updateMock).toHaveBeenCalled();
+    expect(updateMock).toHaveBeenCalledWith('e-1', CAPTURE_EDIT, 'user-1', APP);
+    expect(promoteMock).not.toHaveBeenCalled();
   });
 });
 
@@ -122,7 +118,7 @@ describe('confirmCapture', () => {
   it('confirms a pending capture of the session user', async () => {
     promoteMock.mockResolvedValue(true);
     await expect(confirmCapture('e-1')).resolves.toBe(true);
-    expect(promoteMock).toHaveBeenCalledWith('e-1', 'user-1');
+    expect(promoteMock).toHaveBeenCalledWith('e-1', 'user-1', APP);
     expect(revalidateMock).toHaveBeenCalledWith('/');
   });
 

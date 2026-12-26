@@ -98,7 +98,7 @@ export async function DELETE(request: NextRequest) {
   }
 
   try {
-    await deleteEntriesByIds(ids, session.user.id);
+    await deleteEntriesByIds(ids, session.user.id, { via: 'app' });
     revalidatePath('/');
     return NextResponse.json({ success: true });
   } catch (error) {

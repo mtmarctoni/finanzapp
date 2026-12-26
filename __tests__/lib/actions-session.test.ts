@@ -35,6 +35,9 @@ const sessionMock = requireSessionUserId as jest.MockedFunction<
   typeof requireSessionUserId
 >;
 
+/** The owner, in the app. */
+const APP = { via: 'app' } as const;
+
 const ENTRY: EntryInput = {
   fecha: '2026-09-20T12:00:00.000Z',
   tipo: 'Supermercado',
@@ -67,22 +70,26 @@ describe('entry server actions take the user from the session', () => {
 
   it('createEntry ignores a caller-supplied user id', async () => {
     await (createEntry as Loose)(ENTRY, FORGED);
-    expect(insertEntry).toHaveBeenCalledWith(ENTRY, 'user-1');
+    expect(insertEntry).toHaveBeenCalledWith(ENTRY, 'user-1', APP);
   });
 
   it('updateEntry ignores a caller-supplied user id', async () => {
     await (updateEntry as Loose)('e-1', ENTRY, FORGED);
-    expect(updateEntryById).toHaveBeenCalledWith('e-1', ENTRY, 'user-1');
+    expect(updateEntryById).toHaveBeenCalledWith('e-1', ENTRY, 'user-1', APP);
   });
 
   it('deleteEntry ignores a caller-supplied user id', async () => {
     await (deleteEntry as Loose)(idsForm('entryId', 'e-1'), FORGED);
-    expect(deleteEntryById).toHaveBeenCalledWith('e-1', 'user-1');
+    expect(deleteEntryById).toHaveBeenCalledWith('e-1', 'user-1', APP);
   });
 
   it('deleteManyEntries ignores a caller-supplied user id', async () => {
     await (deleteManyEntries as Loose)(idsForm('ids', 'e-1,e-2'), FORGED);
-    expect(deleteEntriesByIds).toHaveBeenCalledWith(['e-1', 'e-2'], 'user-1');
+    expect(deleteEntriesByIds).toHaveBeenCalledWith(
+      ['e-1', 'e-2'],
+      'user-1',
+      APP,
+    );
   });
 });
 

@@ -56,7 +56,9 @@ describe('DELETE /api/entries', () => {
     const response = await call({ ids: ['e-1', 'e-2'] });
 
     expect(response.status).toBe(200);
-    expect(deleteMock).toHaveBeenCalledWith(['e-1', 'e-2'], 'user-1');
+    expect(deleteMock).toHaveBeenCalledWith(['e-1', 'e-2'], 'user-1', {
+      via: 'app',
+    });
     expect(revalidatePath).toHaveBeenCalledWith('/');
   });
 

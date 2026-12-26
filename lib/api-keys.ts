@@ -145,12 +145,12 @@ async function insertApiKey(
 }
 
 /**
- * Verify an API key and return the associated user ID.
+ * Verify an API key and return its user, its id and its name.
  * Also updates last_used_at timestamp.
  */
 export async function verifyApiKey(
   plaintextKey: string,
-): Promise<{ userId: string; keyId: string } | null> {
+): Promise<{ userId: string; keyId: string; keyName: string } | null> {
   if (!plaintextKey.startsWith(PREFIX)) {
     return null;
   }
@@ -166,7 +166,7 @@ export async function verifyApiKey(
     // We look up by either of the candidate hashes. ANY ($1) on a text[]
     // is parameterized, so this stays injection-safe.
     const result = await client.query(
-      `SELECT id, user_id, key_hash
+      `SELECT id, user_id, key_hash, name
          FROM api_keys
         WHERE key_hash = ANY($1::text[])
           AND is_active = true
@@ -196,6 +196,7 @@ export async function verifyApiKey(
     return {
       userId: row.user_id,
       keyId: row.id,
+      keyName: row.name,
     };
   } finally {
     await client.end();

@@ -37,17 +37,20 @@ function toReply(outcome: SaveOutcome): AgentReply {
 
 /** POST /api/v1/agent/entries: saves one purchase or income. */
 export async function POST(request: Request): Promise<Response> {
-  return await answerAgent(request, async ({ userId, keyId }) => {
+  return await answerAgent(request, async ({ userId, keyId, keyName }) => {
+    // The text itself is kept beside the entry, so it is read only once.
+    let sent: string;
     let body: unknown;
     try {
-      body = await request.json();
+      sent = await request.text();
+      body = JSON.parse(sent);
     } catch {
       return BROKEN_JSON;
     }
 
     const outcome = await saveForAgent({
       userId,
-      keyId,
+      author: { via: 'agent', key: { id: keyId, name: keyName }, sent },
       body,
       idempotencyKey: request.headers.get('idempotency-key') ?? '',
     });

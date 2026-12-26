@@ -38,6 +38,9 @@ import { ensureCategory } from '@/lib/server-data';
 import { requireSessionUserId } from '@/lib/session';
 import { findUserByEmail, insertUser } from '@/lib/users/repo';
 
+/** Everything here is the owner, signed in to the app. */
+const OWNER = { via: 'app' } as const;
+
 /**
  * Register a newly written `tipo` in the canonical `categories` table so it
  * becomes selectable in the "categoria" dropdown.
@@ -78,7 +81,7 @@ export async function getUserByEmail(email: string) {
 export async function createEntry(formData: EntryInput) {
   const userId = await requireSessionUserId();
   try {
-    await insertEntry(formData, userId);
+    await insertEntry(formData, userId, OWNER);
     await provisionCategory(userId, formData.tipo);
   } catch (error) {
     // The unique partial index on `(user_id, content_hash)` is the last line
@@ -103,19 +106,11 @@ export async function createEntry(formData: EntryInput) {
 export async function updateEntry(entryId: string, formData: EntryInput) {
   const userId = await requireSessionUserId();
   try {
-    await updateEntryById(entryId, formData, userId);
+    await updateEntryById(entryId, formData, userId, OWNER);
     await provisionCategory(userId, formData.tipo);
   } catch (error) {
     console.error('Database Error:', error);
     throw new Error('Failed to update entry.', { cause: error });
-  }
-
-  // Editing a capture that waits for the owner is the owner reviewing it: it
-  // stops waiting. Best-effort: the edit is saved either way.
-  try {
-    await promoteCapture(entryId, userId);
-  } catch (error) {
-    console.error('Capture review error:', error);
   }
   revalidatePath('/');
 }
@@ -129,7 +124,7 @@ export async function updateEntry(entryId: string, formData: EntryInput) {
  */
 export async function confirmCapture(entryId: string): Promise<boolean> {
   const userId = await requireSessionUserId();
-  const confirmed = await promoteCapture(entryId, userId);
+  const confirmed = await promoteCapture(entryId, userId, OWNER);
   revalidatePath('/');
   return confirmed;
 }
@@ -139,7 +134,7 @@ export async function deleteEntry(formData: FormData) {
   const entryIdField = formData.get('entryId');
   const entryId = typeof entryIdField === 'string' ? entryIdField : '';
   if (!entryId) return;
-  await deleteEntryById(entryId, userId);
+  await deleteEntryById(entryId, userId, OWNER);
   revalidatePath('/');
 }
 
@@ -152,6 +147,6 @@ export async function deleteManyEntries(formData: FormData) {
     .map((s) => s.trim())
     .filter(Boolean);
   if (ids.length === 0) return;
-  await deleteEntriesByIds(ids, userId);
+  await deleteEntriesByIds(ids, userId, OWNER);
   revalidatePath('/');
 }
