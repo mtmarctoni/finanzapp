@@ -108,7 +108,10 @@ The order decides the result now, so the app never guesses it in silence.
   it. With two counts there is a third answer, between them. "After" is
   selected, unless a count of that day did not match. Then nothing is selected
   and the person must answer: both answers are likely, and the wrong one would
-  make the cash wrong without a sign.
+  make the cash wrong without a sign. The same goes for a first count that
+  differs from the old total.
+- An answer is about the counts that were there. When another device adds one
+  more, the form asks again.
 - "Before" is stored one millisecond before the count, and "after" on another
   day one millisecond after it. No extra column.
 - When a movement goes before a count, the form says so: "Va antes del recuento
@@ -157,6 +160,9 @@ Until the first count with bills, a card takes the place of the tiles. It asks
 the person to take out the bills under 50 € and to count once. Movements work
 before that too. With no rows at all, the page shows only that request.
 
+The page loads again when a window opens and when the person comes back to it:
+another device may have saved something. If that load fails, the old rows stay.
+
 A row shows its kind, its bills and its day, and its note below them. On the
 right it shows its amount and what was left after it. A count shows "Cuadra" or
 "No cuadra" and what was counted, and below it what was missing or left over.
@@ -180,6 +186,10 @@ data again, because another device may have changed it, and compares:
   50 €. El 3 dic cuadraba. Desde entonces hay 1 ingreso y 1 retirada."
   **Volver a contar** keeps the numbers. **Guardar recuento** saves them.
 - There is nothing to compare with yet: the count is saved at once.
+
+**One window saves one row.** It makes the id of that row. When the connection
+breaks before the answer comes, the person presses again. The same id then
+changes the row that is already there.
 
 Someone who changed one bill for two smaller ones adds a withdrawal and a
 deposit. If they forget, the count shows it: "Falta 1 billete de 100 € y sobran
