@@ -2,7 +2,7 @@ import { getServerSession } from 'next-auth';
 import { NextResponse } from 'next/server';
 
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';
-import { getSafeboxSummary } from '@/lib/safeboxActions';
+import { getSafebox } from '@/lib/safeboxActions';
 
 export async function GET() {
   const session = await getServerSession(authOptions);
@@ -12,12 +12,12 @@ export async function GET() {
   }
 
   try {
-    const summary = await getSafeboxSummary({ user: { id: session.user.id } });
-    return NextResponse.json(summary);
+    const state = await getSafebox({ user: { id: session.user.id } });
+    return NextResponse.json(state);
   } catch (error) {
-    console.error('Error fetching safebox summary:', error);
+    console.error('Error fetching the safebox:', error);
     return NextResponse.json(
-      { error: 'Failed to fetch safebox summary' },
+      { error: 'Failed to fetch the safebox' },
       { status: 500 },
     );
   }

@@ -1,92 +1,64 @@
+import { NO_BILLS } from '@/lib/safebox/bills';
 import { CreateSafeboxMovementSchema } from '@/lib/safebox/validation';
 
-const VALID_DATE = '2026-10-11T10:00:00.000Z';
+const BILLS = { 500: 0, 200: 1, 100: 0, 50: 2 };
+const later = (ms: number) => new Date(Date.now() + ms).toISOString();
 
-function input(overrides: Record<string, unknown> = {}) {
-  return {
-    movementType: 'deposit',
-    amount: 50,
-    movementDate: VALID_DATE,
-    ...overrides,
-  };
-}
+const parse = (input: unknown) =>
+  CreateSafeboxMovementSchema.safeParse(JSON.parse(JSON.stringify(input)));
 
-function parse(overrides: Record<string, unknown> = {}) {
-  return CreateSafeboxMovementSchema.safeParse(input(overrides));
-}
+it.each([
+  ['a withdrawal', { movementType: 'withdrawal', bills: BILLS }],
+  [
+    'a past day',
+    {
+      movementType: 'deposit',
+      bills: BILLS,
+      movementDate: '2026-12-01T11:00:00.000Z',
+    },
+  ],
+  ['a count of an empty box', { movementType: 'count', bills: NO_BILLS }],
+  [
+    '999 bills of each value',
+    { movementType: 'count', bills: { 500: 999, 200: 999, 100: 999, 50: 999 } },
+  ],
+  [
+    'a movement without a note',
+    { movementType: 'deposit', bills: BILLS, note: null },
+  ],
+])('takes %s, also after a trip through JSON', (_name, input) => {
+  expect(parse(input).data).toEqual(input);
+});
 
-describe('CreateSafeboxMovementSchema', () => {
-  describe('magnitudes (opening / deposit / withdrawal)', () => {
-    it.each(['opening', 'deposit', 'withdrawal'] as const)(
-      'accepts a positive %s amount',
-      (movementType) => {
-        const result = parse({ movementType, amount: 19.99 });
-        expect(result.success).toBe(true);
-        expect(result.data?.amount).toBe(19.99);
-      },
-    );
+it.each([
+  ['a deposit of nothing', 'bills', { bills: NO_BILLS }],
+  ['three of four values', 'bills', { bills: { 500: 0, 200: 1, 100: 0 } }],
+  ['a bill of 20 €', 'bills', { bills: { ...BILLS, 20: 1 } }],
+  ['half a bill', 'bills', { bills: { ...BILLS, 50: 0.5 } }],
+  ['1000 bills', 'bills', { bills: { ...BILLS, 50: 1000 } }],
+  ['-1 bill', 'bills', { bills: { ...BILLS, 50: -1 } }],
+  ['tomorrow', 'movementDate', { movementDate: later(86_400_000) }],
+  ['a minute from now', 'movementDate', { movementDate: later(60_000) }],
+  ['a day without a time', 'movementDate', { movementDate: '2026-12-01' }],
+  [
+    'a count with a date',
+    'movementDate',
+    { movementType: 'count', movementDate: '2026-12-01T11:00:00.000Z' },
+  ],
+  ['a note of 256 characters', 'note', { note: 'x'.repeat(256) }],
+  ['the old kind', 'movementType', { movementType: 'adjustment' }],
+  [
+    'the old form',
+    'bills',
+    { bills: undefined, amount: 50, movementDate: '2026-12-01T00:00:00.000Z' },
+  ],
+])('refuses %s', (_name, field, change) => {
+  const result = parse({ movementType: 'deposit', bills: BILLS, ...change });
+  const fields = result.error?.issues.map((issue) => issue.path[0]);
+  expect(new Set(fields)).toEqual(new Set([field]));
+});
 
-    it('rejects zero and negative amounts', () => {
-      expect(parse({ amount: 0 }).success).toBe(false);
-      expect(parse({ amount: -10 }).success).toBe(false);
-    });
-
-    it('rejects more than two decimals', () => {
-      expect(parse({ amount: 10.001 }).success).toBe(false);
-    });
-
-    it('accepts cent amounts that binary floats mishandle', () => {
-      // 19.99 * 100 is 1998.9999999999998 in IEEE 754; it is still 19,99 €.
-      const result = parse({ amount: 19.99 });
-      expect(result.success).toBe(true);
-      expect(result.data?.amount).toBe(19.99);
-    });
-  });
-
-  describe('adjustments', () => {
-    it('accepts a signed amount with a note', () => {
-      const result = parse({
-        movementType: 'adjustment',
-        amount: -5,
-        note: 'Faltan 5 €',
-      });
-      expect(result.success).toBe(true);
-      expect(result.data?.amount).toBe(-5);
-    });
-
-    it('requires a note explaining the difference', () => {
-      expect(parse({ movementType: 'adjustment', amount: -5 }).success).toBe(
-        false,
-      );
-      expect(
-        parse({ movementType: 'adjustment', amount: -5, note: '   ' }).success,
-      ).toBe(false);
-    });
-
-    it('rejects a zero adjustment', () => {
-      expect(
-        parse({ movementType: 'adjustment', amount: 0, note: 'Nada' }).success,
-      ).toBe(false);
-    });
-  });
-
-  describe('shared fields', () => {
-    it('rejects an invalid movement date', () => {
-      expect(parse({ movementDate: 'ayer por la tarde' }).success).toBe(false);
-    });
-
-    it('rejects notes longer than 255 characters', () => {
-      expect(parse({ note: 'x'.repeat(256) }).success).toBe(false);
-    });
-
-    it('trims the note and allows omitting it', () => {
-      const withNote = parse({ note: '  del cajero  ' });
-      expect(withNote.success).toBe(true);
-      expect(withNote.data?.note).toBe('del cajero');
-
-      const without = parse();
-      expect(without.success).toBe(true);
-      expect(without.data?.note).toBeUndefined();
-    });
-  });
+it('drops the spaces around a note', () => {
+  const input = { movementType: 'deposit', bills: BILLS, note: '  cajero ' };
+  expect(parse(input).data?.note).toBe('cajero');
 });

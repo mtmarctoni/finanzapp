@@ -1,78 +1,41 @@
 import { z } from 'zod';
 
-/**
- * Server-side contract for recording safebox movements. Amounts are euros
- * with exact-cent precision: opening/deposit/withdrawal carry a positive
- * magnitude, adjustments are signed and never zero, and every adjustment
- * needs a note explaining where the difference came from.
- */
+import { billsTotal, MAX_BILLS } from './bills';
 
-const MAX_AMOUNT = 999_999_999.99;
+const howMany = z.int().min(0).max(MAX_BILLS);
 
-/** Exact-cent check tolerant of binary floating-point noise (19.99 * 100). */
-function hasCentPrecision(value: number): boolean {
-  return Math.abs(value * 100 - Math.round(value * 100)) < 1e-6;
-}
-
-/** Snap a validated euro amount to its exact cent value. */
-function roundToCents(value: number): number {
-  return Math.round(value * 100) / 100;
-}
-
+/** What a request may hold. No amount: that is the sum of the bills. */
 export const CreateSafeboxMovementSchema = z
   .object({
-    movementType: z.enum(['opening', 'deposit', 'withdrawal', 'adjustment']),
-    amount: z
-      .number({ error: 'amount must be a finite number' })
-      .refine(hasCentPrecision, 'amount must have at most 2 decimals')
-      .transform(roundToCents),
+    movementType: z.enum(['deposit', 'withdrawal', 'count']),
+    // Strict: a value that the app does not know must not get lost in silence.
+    bills: z.strictObject({
+      500: howMany,
+      200: howMany,
+      100: howMany,
+      50: howMany,
+    }),
     note: z
       .string()
       .trim()
       .max(255, 'note must be at most 255 characters')
       .optional()
       .nullable(),
-    movementDate: z.iso.datetime({
-      error: 'movementDate must be a valid ISO 8601 datetime',
-    }),
+    movementDate: z.iso
+      .datetime({ error: 'movementDate must be a valid ISO 8601 datetime' })
+      .refine(
+        (date) => Date.parse(date) <= Date.now(),
+        'movementDate must not be in the future',
+      )
+      .optional(),
   })
-  .superRefine((data, ctx) => {
-    if (data.movementType === 'adjustment') {
-      if (data.amount === 0) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['amount'],
-          message: 'adjustment amount must not be zero',
-        });
-      }
-      if (Math.abs(data.amount) > MAX_AMOUNT) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['amount'],
-          message: `amount must not exceed ${MAX_AMOUNT}`,
-        });
-      }
-      if (!data.note) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['note'],
-          message: 'adjustments require a note explaining the difference',
-        });
-      }
-    } else {
-      if (data.amount <= 0) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['amount'],
-          message: 'amount must be greater than 0',
-        });
-      }
-      if (data.amount > MAX_AMOUNT) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['amount'],
-          message: `amount must not exceed ${MAX_AMOUNT}`,
-        });
-      }
-    }
-  });
+  .refine(
+    ({ movementType, bills }) =>
+      movementType === 'count' || billsTotal(bills) > 0,
+    { path: ['bills'], error: 'a movement needs at least one bill' },
+  )
+  .refine(
+    ({ movementType, movementDate }) =>
+      movementType !== 'count' || movementDate === undefined,
+    { path: ['movementDate'], error: 'a count is always now' },
+  );

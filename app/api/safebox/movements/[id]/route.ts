@@ -28,12 +28,12 @@ export async function DELETE(_request: Request, { params }: RouteContext) {
       );
     }
 
-    if (result === 'insufficient-funds') {
+    if (result === 'not-enough') {
       return NextResponse.json(
         {
           error:
-            'No se puede eliminar: el saldo esperado de la caja fuerte quedaría negativo.',
-          reason: 'insufficient-funds',
+            'No se puede eliminar: el resto de movimientos no cuadraría. Cuenta la caja y vuelve a intentarlo.',
+          reason: 'not-enough',
         },
         { status: 409 },
       );
