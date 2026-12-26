@@ -9,11 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { getSafebox } from '@/lib/safebox-data';
 import type { SafeboxState } from '@/types/finance';
 
-import {
-  openSafeboxForm,
-  SafeboxFormSheet,
-  useSafeboxChanged,
-} from './safebox-form-sheet';
+import { openSafeboxForm, SafeboxFormSheet } from './safebox-form-sheet';
 import { SafeboxHistory } from './safebox-history';
 import { SafeboxOverview } from './safebox-overview';
 import { useReveal } from './use-reveal';
@@ -36,7 +32,6 @@ export function SafeboxView(): React.JSX.Element {
     void load();
   }, [load]);
   useEffect(reload, [reload]);
-  useSafeboxChanged(reload);
 
   // The person counts without seeing what should be there.
   const count = () => {
@@ -81,7 +76,7 @@ export function SafeboxView(): React.JSX.Element {
         </div>
       )}
 
-      <SafeboxFormSheet />
+      <SafeboxFormSheet rows={state?.rows ?? []} onSaved={reload} />
     </>
   );
 }
