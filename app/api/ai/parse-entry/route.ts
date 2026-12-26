@@ -1,4 +1,3 @@
-import { createClient } from '@vercel/postgres';
 import { generateObject } from 'ai';
 import { getServerSession } from 'next-auth';
 import { type NextRequest, NextResponse } from 'next/server';
@@ -13,6 +12,7 @@ import {
 } from '@/lib/ai/fallback';
 import { PARSE_ENTRY_SYSTEM_PROMPT } from '@/lib/ai/prompts';
 import { checkRateLimit, getRateLimitHeaders } from '@/lib/ai/rate-limit';
+import { insertEntry } from '@/lib/entries/repo';
 import { logger } from '@/lib/logger';
 
 const parsedEntrySchema = z.object({
@@ -30,28 +30,6 @@ const parsedEntrySchema = z.object({
 
 // Rate limit config: 3 parse requests per minute per user
 const RATE_LIMIT_CONFIG = { maxRequests: 3, windowMs: 60 * 1000 };
-
-/**
- * Helper function to execute database operations with proper connection management.
- * Ensures client is always closed, even if connection fails.
- */
-async function withDbClient<T>(
-  operation: (client: ReturnType<typeof createClient>) => Promise<T>,
-): Promise<T> {
-  const client = createClient();
-
-  try {
-    await client.connect();
-    return await operation(client);
-  } finally {
-    try {
-      await client.end();
-    } catch (endError) {
-      // Log but don't throw - we want to preserve the original error
-      console.error('Error closing database client:', endError);
-    }
-  }
-}
 
 /**
  * Validates ISO 8601 date format before casting to timestamptz
@@ -293,32 +271,7 @@ export async function POST(request: NextRequest) {
     // Validate date format before database operation
     validateIsoDate(entry.fecha, 'fecha');
 
-    // Insert into database with connection management
-    const entryId = crypto.randomUUID();
-
-    await withDbClient(async (client) => {
-      await client.sql`
-        INSERT INTO finance_entries (id, fecha, tipo, accion, que, plataforma_pago, cantidad, detalle1, detalle2, user_id)
-        VALUES (
-          ${entryId},
-          ${entry.fecha}::timestamptz,
-          ${entry.tipo},
-          ${entry.accion},
-          ${entry.que},
-          ${entry.plataforma_pago},
-          ${entry.cantidad},
-          ${
-            /* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty string must be stored as NULL, not '' */
-            entry.detalle1 || null
-          },
-          ${
-            /* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty string must be stored as NULL, not '' */
-            entry.detalle2 || null
-          },
-          ${userId}
-        )
-      `;
-    });
+    const entryId = await insertEntry(entry, userId, { via: 'chat' });
 
     // Log successful request
     const duration = Date.now() - startTime;

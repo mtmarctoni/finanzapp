@@ -2,6 +2,7 @@
 
 import { createClient } from '@vercel/postgres';
 
+import { insertEntryRows } from '@/lib/entries/repo';
 import {
   deleteRecurringRecord,
   generateFinanceEntries,
@@ -9,14 +10,23 @@ import {
 
 jest.mock('@vercel/postgres');
 jest.mock('@/lib/db', () => ({ withPool: jest.fn() }));
+jest.mock('@/lib/entries/repo', () => ({ insertEntryRows: jest.fn() }));
 
 const mockedCreateClient = createClient as jest.MockedFunction<
   typeof createClient
 >;
 
+const insertMock = insertEntryRows as jest.MockedFunction<
+  typeof insertEntryRows
+>;
+
 const sql = jest.fn();
-const query = jest.fn();
 const end = jest.fn();
+const client = {
+  connect: jest.fn(),
+  sql,
+  end,
+} as unknown as ReturnType<typeof createClient>;
 
 function record(name: string, dia: number) {
   return {
@@ -39,15 +49,15 @@ function record(name: string, dia: number) {
   };
 }
 
-/** Parameters per generated row in the INSERT. */
-const PARAMS_PER_ROW = 11;
+/** The rows handed over to be stored, all in one call. */
+function insertedRows() {
+  expect(insertMock).toHaveBeenCalledTimes(1);
+  return insertMock.mock.calls[0][0];
+}
 
-/** The `fecha` values passed to the INSERT, in row order. */
+/** The `fecha` of each stored row, in row order. */
 function insertedDates(): string[] {
-  expect(query).toHaveBeenCalledTimes(1);
-  const params = query.mock.calls[0][1] as unknown[];
-  // `fecha` is the first parameter of each row.
-  return params.filter((_, i) => i % PARAMS_PER_ROW === 0) as string[];
+  return insertedRows().map((row) => row.fecha);
 }
 
 /**
@@ -79,13 +89,7 @@ async function atUtcOffset<T>(offsetHours: number, fn: () => Promise<T>) {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockedCreateClient.mockReturnValue({
-    connect: jest.fn(),
-    sql,
-    query,
-    end,
-  } as unknown as ReturnType<typeof createClient>);
-  query.mockResolvedValue({ rows: [], rowCount: 0 });
+  mockedCreateClient.mockReturnValue(client);
 });
 
 function givenRecords(
@@ -139,9 +143,7 @@ describe('generateFinanceEntries', () => {
     );
 
     expect(generated).toBe(1);
-    const params = query.mock.calls[0][1] as unknown[];
-    expect(params).toContain('Luz');
-    expect(params).not.toContain('Alquiler');
+    expect(insertedRows().map((row) => row.que)).toEqual(['Luz']);
   });
 
   it('inserts every entry in one statement and defaults quien to Yo', async () => {
@@ -155,11 +157,13 @@ describe('generateFinanceEntries', () => {
     );
 
     expect(generated).toBe(3);
-    expect(query).toHaveBeenCalledTimes(1);
-    const params = query.mock.calls[0][1] as unknown[];
-    expect(params).toHaveLength(3 * PARAMS_PER_ROW);
-    expect(params.filter((p) => p === 'Yo')).toHaveLength(3);
-    expect(params.filter((p) => p === 'user-1')).toHaveLength(3);
+    expect(insertedRows().map((row) => row.quien)).toEqual(['Yo', 'Yo', 'Yo']);
+    expect(insertMock).toHaveBeenCalledWith(
+      expect.any(Array),
+      'user-1',
+      { via: 'recurring' },
+      client,
+    );
     expect(end).toHaveBeenCalled();
   });
 
@@ -171,13 +175,18 @@ describe('generateFinanceEntries', () => {
 
     await generateFinanceEntries('user-1', '2026-10-01', 2026, 10);
 
-    const [sqlText, params] = query.mock.calls[0] as [string, unknown[]];
-    expect(sqlText).toMatch(/\btags\b/);
-    const rows = [0, 1].map((row) =>
-      params.slice(row * PARAMS_PER_ROW, (row + 1) * PARAMS_PER_ROW),
-    );
-    expect(rows[0]).toContainEqual(['Cocina', 'Plazos']);
-    expect(rows[1]).toContainEqual([]);
+    expect(insertedRows().map((row) => row.tags)).toEqual([
+      ['Cocina', 'Plazos'],
+      [],
+    ]);
+  });
+
+  it('keeps an empty note and shop of the record as an empty text', async () => {
+    givenRecords([record('Luz', 15)]);
+
+    await generateFinanceEntries('user-1', '2026-10-01', 2026, 10);
+
+    expect(insertedRows()).toMatchObject([{ detalle1: '', detalle2: '' }]);
   });
 
   it('runs no INSERT when every record already exists', async () => {
@@ -191,7 +200,7 @@ describe('generateFinanceEntries', () => {
     );
 
     expect(generated).toBe(0);
-    expect(query).not.toHaveBeenCalled();
+    expect(insertMock).not.toHaveBeenCalled();
     expect(sql).toHaveBeenCalledTimes(2);
   });
 });

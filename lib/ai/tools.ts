@@ -3,6 +3,7 @@ import { tool } from 'ai';
 import { z } from 'zod';
 
 import { PENDING_ORIGEN_PATTERN } from '@/lib/captures/origen';
+import { insertEntry } from '@/lib/entries/repo';
 
 /**
  * Helper function to execute database operations with proper connection management.
@@ -72,31 +73,21 @@ export function createFinanceEntryTool(userId: string) {
       detalle2: z.string().optional().describe('Optional extra detail 2'),
     }),
     execute: async (input) => {
-      const entryId = crypto.randomUUID();
-
       try {
         // Validate date format before database operation
         validateIsoDate(input.fecha, 'fecha');
 
-        return await withDbClient(async (client) => {
-          /* eslint-disable @typescript-eslint/prefer-nullish-coalescing -- tagged SQL template: empty-string AI input is intentionally stored as SQL NULL */
-          await client.sql`
-            INSERT INTO finance_entries (id, fecha, tipo, accion, que, plataforma_pago, cantidad, detalle1, detalle2, user_id)
-            VALUES (${entryId}, ${input.fecha}::timestamptz, ${input.tipo}, ${input.accion}, ${input.que}, ${input.plataforma_pago}, ${input.cantidad}, ${input.detalle1 || null}, ${input.detalle2 || null}, ${userId})
-          `;
-          /* eslint-enable @typescript-eslint/prefer-nullish-coalescing */
+        const entryId = await insertEntry(input, userId, { via: 'chat' });
 
-          return {
-            success: true as const,
-            entryId,
-            message: `Entrada creada: ${input.accion} de ${input.cantidad}€ — ${input.que} (${input.tipo})`,
-          };
-        });
+        return {
+          success: true as const,
+          entryId,
+          message: `Entrada creada: ${input.accion} de ${input.cantidad}€ — ${input.que} (${input.tipo})`,
+        };
       } catch (error) {
         console.error('AI tool createFinanceEntry error:', {
           error: error instanceof Error ? error.message : 'Unknown error',
           userId,
-          entryId,
           timestamp: new Date().toISOString(),
         });
         return {

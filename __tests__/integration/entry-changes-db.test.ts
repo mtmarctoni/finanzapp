@@ -16,7 +16,13 @@
 import { randomUUID } from 'node:crypto';
 
 import { neonConfig } from '@neondatabase/serverless';
+import { getServerSession } from 'next-auth';
+import { NextRequest } from 'next/server';
 
+import { POST as duplicate } from '@/app/api/entries/[id]/duplicate/route';
+import { POST as createEntries } from '@/app/api/v1/entries/route';
+import { createFinanceEntryTool } from '@/lib/ai/tools';
+import { createApiKey } from '@/lib/api-keys';
 import { withClient } from '@/lib/db';
 import { isLocalConnectionString } from '@/lib/db-host.mjs';
 import { configureLocalDatabase } from '@/lib/db-local';
@@ -30,6 +36,18 @@ import {
   updateEntryById,
   type EntryInput,
 } from '@/lib/entries/repo';
+import {
+  createRecurringRecord,
+  generateFinanceEntries,
+} from '@/lib/recurringActions';
+
+// Automock: the auth route also needs next-auth's default export.
+jest.mock('next-auth');
+jest.mock('ai', () => ({ tool: <T>(config: T) => config }));
+
+const sessionMock = getServerSession as jest.MockedFunction<
+  typeof getServerSession
+>;
 
 /*
  * Both variables must be set and local: `withClient` connects through one
@@ -116,12 +134,18 @@ async function stored(id: string): Promise<Record<string, unknown> | null> {
 
 async function cleanUp() {
   await withClient(async (client) => {
-    for (const table of ['finance_entries', 'entry_changes']) {
+    for (const table of [
+      'finance_entries',
+      'entry_changes',
+      'recurring_records',
+      'api_keys',
+    ]) {
       await client.query(
         `DELETE FROM ${table} WHERE user_id = ANY($1::text[])`,
         [[USER, OTHER_USER]],
       );
     }
+    await client.query('DELETE FROM users WHERE id = $1', [USER]);
   });
 }
 
@@ -445,5 +469,183 @@ describeDb('the line of each write on a real database', () => {
         sent: null,
       },
     ]);
+  });
+
+  it('Recurrentes leaves a line for each entry of the month', async () => {
+    for (const [name, dia] of [
+      ['Gimnasio', 1],
+      ['Luz', 15],
+    ] as const) {
+      await createRecurringRecord({
+        name,
+        accion: 'Gasto',
+        tipo: 'Hogar',
+        detalle1: '',
+        detalle2: '',
+        quien: '',
+        amount: 30,
+        frequency: 'monthly',
+        active: true,
+        dia,
+        plataforma_pago: 'Transferencia',
+        user_id: USER,
+        tags: ['Fijo'],
+        cuenta_pagos: false,
+        plan_total: null,
+      });
+    }
+    expect(await generateFinanceEntries(USER, '2026-12-01', 2026, 12)).toEqual({
+      generated: 2,
+    });
+
+    const kept = await lines();
+    expect(kept).toHaveLength(2);
+    expect(new Set(kept.map((line) => line.after?.que))).toEqual(
+      new Set(['Gimnasio', 'Luz']),
+    );
+    for (const line of kept) {
+      expect(line).toMatchObject({
+        action: 'created',
+        via: 'recurring',
+        actor_name: null,
+        api_key_id: null,
+        after: { detalle1: '', detalle2: '', quien: 'Yo', tags: ['Fijo'] },
+      });
+      expect(line.after).toEqual(await stored(line.entry_id ?? ''));
+    }
+  });
+
+  it('the duplicate route leaves one line and answers with the whole row', async () => {
+    sessionMock.mockResolvedValue({ user: { id: USER } });
+    const press = async (id: string) =>
+      await duplicate(
+        new NextRequest(`http://localhost/api/entries/${id}/duplicate`, {
+          method: 'POST',
+        }),
+        { params: Promise.resolve({ id }) },
+      );
+    const id = await insertEntry(FORM, USER, APP);
+    const response = await press(id);
+    const copy = (await response.json()) as Record<string, unknown>;
+
+    expect(response.status).toBe(200);
+    expect(copy).toMatchObject({
+      user_id: USER,
+      origen: 'manual',
+      que: 'Bares',
+      cantidad: '12',
+      updated_at: expect.any(String),
+    });
+    expect((await lines()).slice(1)).toMatchObject([
+      { entry_id: copy.id, action: 'created', via: 'duplicate' },
+    ]);
+
+    const missing = await press(randomUUID());
+    expect(missing.status).toBe(404);
+    expect(await missing.json()).toEqual({
+      error: 'Entry not found or access denied',
+    });
+    expect(await lines()).toHaveLength(2);
+  });
+
+  it('the assistant leaves one line', async () => {
+    const { execute } = createFinanceEntryTool(USER) as unknown as {
+      execute: (input: unknown) => Promise<{ entryId: string }>;
+    };
+    const { entryId } = await execute({
+      fecha: '2026-12-26',
+      tipo: 'Ocio',
+      accion: 'Gasto',
+      que: 'Bares',
+      plataforma_pago: 'Efectivo',
+      cantidad: 8,
+    });
+    expect(await lines()).toMatchObject([
+      {
+        entry_id: entryId,
+        action: 'created',
+        via: 'chat',
+        actor_name: null,
+        api_key_id: null,
+        after: await stored(entryId),
+      },
+    ]);
+  });
+
+  describe('POST /api/v1/entries', () => {
+    const post = async (entries: Record<string, unknown>[]) => {
+      await withClient(
+        async (client) =>
+          await client.query(
+            'INSERT INTO users (id, name, email) VALUES ($1, $1, $1)',
+            [USER],
+          ),
+      );
+      const key = await createApiKey(USER, 'Importador');
+      const response = await createEntries(
+        new NextRequest('http://localhost/api/v1/entries', {
+          method: 'POST',
+          headers: { 'X-API-Key': key.plaintext },
+          body: JSON.stringify({ entries }),
+        }),
+      );
+      return { key, response };
+    };
+    const SENT = {
+      fecha: '2026-12-26T12:05:00.000Z',
+      tipo: 'Ocio',
+      accion: 'Gasto',
+      que: 'Bares',
+      plataforma_pago: 'Revolut',
+      cantidad: 12,
+    };
+
+    it('leaves a line for each entry with the name of the key', async () => {
+      const { key, response } = await post([
+        { ...SENT, detalle1: '' },
+        { ...SENT, cantidad: 5 },
+      ]);
+      expect(response.status).toBe(201);
+      const { data } = (await response.json()) as {
+        data: Record<string, unknown>[];
+      };
+      expect(
+        data.map(({ cantidad, detalle1 }) => [cantidad, detalle1]),
+      ).toEqual([
+        ['12', ''],
+        ['5', null],
+      ]);
+
+      const kept = await lines();
+      expect(kept).toHaveLength(2);
+      for (const { id } of data) {
+        expect(kept.find((line) => line.entry_id === id)).toMatchObject({
+          action: 'created',
+          via: 'api',
+          actor_name: 'Importador',
+          api_key_id: key.id,
+          after: await stored(id as string),
+          sent: null,
+        });
+      }
+    });
+
+    it('stores nothing of a batch that Postgres refuses', async () => {
+      const error = jest.spyOn(console, 'error').mockImplementation();
+      // Postgres takes no NUL in a text.
+      const { response } = await post([SENT, { ...SENT, que: 'Bares\0' }]);
+      error.mockRestore();
+      expect(response.status).toBe(500);
+
+      const entries = await withClient(
+        async (client) =>
+          await client.query(
+            'SELECT 1 FROM finance_entries WHERE user_id = $1',
+            [USER],
+          ),
+      );
+      expect(entries.rows).toEqual([]);
+      expect(await lines()).toEqual([]);
+    });
   });
 });
