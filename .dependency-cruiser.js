@@ -142,6 +142,9 @@ module.exports = {
           '^lib/entries/edit-link\\.ts$',
           // Pure search helpers (word split, accent fold, tag parameters).
           '^lib/search-text\\.ts$',
+          // Pure math of the cash box: the bills, and what should be there.
+          '^lib/safebox/bills\\.ts$',
+          '^lib/safebox/replay\\.ts$',
           // Typedefs re-exported from types/.
           '^lib/definitions\\.ts$',
           // Client-side fetch wrappers (talk to /api/*).
