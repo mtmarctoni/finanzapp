@@ -46,7 +46,7 @@ export const has = ({ output }, line) =>
     .map((l) => l.trim().replace(/\s+/g, ' '))
     .includes(line);
 
-async function startCases() {
+async function startCases(more) {
   const pg = await startPostgres();
   const run = async (database, env = {}, mode = '') =>
     await pg.sh(`bash /change/run.sh ${mode}`, {
@@ -56,7 +56,7 @@ async function startCases() {
   await pg.create('base');
   const built = await run('base', { MIGRATIONS: '/migrations' });
   assert.equal(built.status, 0, built.output);
-  await pg.sql('base', ROWS);
+  await pg.sql('base', ROWS + more);
   const untouched = await pg.sql('base', CONTENT);
   let count = 0;
 
@@ -110,10 +110,10 @@ async function startCases() {
 }
 
 /** Makes the database before the tests of a file, and removes it after them. */
-export function databaseWithRows() {
+export function databaseWithRows(more = '') {
   const db = {};
   before(async () => {
-    Object.assign(db, await startCases());
+    Object.assign(db, await startCases(more));
   });
   after(async () => await db.stop?.());
   return db;
