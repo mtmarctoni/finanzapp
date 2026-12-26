@@ -20,10 +20,32 @@ const status = (...stored: StoredRow[]) =>
 const since = (...stored: StoredRow[]) =>
   sinceText(replay(stored).rows, NOW, ZONE);
 
+/** With plain spaces. */
+const read = (text: string) => text.replace(/\s/g, ' ');
+
 it('lists the bills, highest first', () => {
-  expect(billsText({ 50: 10, 100: 2, 200: 0, 500: 1 })).toBe(
+  expect(read(billsText({ 50: 10, 100: 2, 200: 0, 500: 1 }))).toBe(
     '1 × 500 €, 2 × 100 €, 10 × 50 €',
   );
+});
+
+it('breaks a line between two values, never inside one', () => {
+  const two = { ...NO_BILLS, 100: 1, 50: 2 };
+  expect(billsText(two).split(' ').map(read)).toEqual([
+    '1 × 100 €,',
+    '2 × 50 €',
+  ]);
+  expect(differenceText({ amount: 200, bills: two }).split(' ')).toEqual([
+    'Sobran',
+    '1',
+    'billete',
+    'de',
+    '100\u00a0€',
+    'y',
+    '2',
+    'de',
+    '50\u00a0€',
+  ]);
 });
 
 it.each([
@@ -40,7 +62,7 @@ it.each([
   [{ 100: -2, 200: 1 }, 'Faltan 2 billetes de 100 € y sobra 1 de 200 €'],
 ])('a difference of %j reads %s', (change, text) => {
   const bills = { ...NO_BILLS, ...change };
-  expect(differenceText({ amount: billsTotal(bills), bills })).toBe(text);
+  expect(read(differenceText({ amount: billsTotal(bills), bills }))).toBe(text);
 });
 
 it('names only the amount while the bills are not known', () => {

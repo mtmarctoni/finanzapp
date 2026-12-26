@@ -3,7 +3,7 @@
 import type {
   SafeboxMovementInput,
   SafeboxMovement,
-  SafeboxMovementWithBalance,
+  SafeboxState,
   SafeboxSummary,
 } from '@/types/finance';
 
@@ -38,27 +38,22 @@ async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
   return response;
 }
 
-/** Expected safebox cash and movement totals. */
-export async function getSafeboxSummary(): Promise<SafeboxSummary | null> {
+/** The cash now and every row. Null when it could not be loaded. */
+export async function getSafebox(): Promise<SafeboxState | null> {
   try {
     const response = await apiFetch('/api/safebox');
-    return (await response.json()) as SafeboxSummary;
+    return (await response.json()) as SafeboxState;
   } catch (error) {
     console.error('API Error:', error);
     return null;
   }
 }
 
-/** Full movement history, newest first, with running balances. */
-export async function getSafeboxMovements(): Promise<
-  SafeboxMovementWithBalance[] | null
-> {
+/** Expected safebox cash and movement totals. */
+export async function getSafeboxSummary(): Promise<SafeboxSummary | null> {
   try {
-    const response = await apiFetch('/api/safebox/movements');
-    const result = (await response.json()) as {
-      data: SafeboxMovementWithBalance[];
-    };
-    return result.data;
+    const response = await apiFetch('/api/safebox');
+    return (await response.json()) as SafeboxSummary;
   } catch (error) {
     console.error('API Error:', error);
     return null;
