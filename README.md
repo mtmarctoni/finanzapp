@@ -25,6 +25,9 @@ shows invented data.
   entry, they come from the last entry with the same name.
 - **Shows where the money goes.** The balance of the month, spending by category,
   trends, the savings rate, and the months in which I spend most.
+- **Says who did what.** Each new entry says who created it, a person or an agent,
+  and what was changed later. For an agent, it also shows what I said and what the
+  agent sent.
 - **Covers the rest.** Recurring bills and salary, a cash ledger with counts, and
   crypto transactions priced through CoinGecko.
 - **Answers questions.** A chat assistant adds entries and answers questions about

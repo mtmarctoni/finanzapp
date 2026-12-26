@@ -108,6 +108,37 @@ The design is in
   (`translate(lower(...))`, `lib/search-text.ts`), and the tag filter uses the
   existing index on `tags`.
 
+## Historial
+
+The window of a record ends with the row "Historial". Closed, it says who
+created the entry and how often it changed, such as "Atlas · 2 cambios".
+Pressed, it opens the list, with the oldest line first.
+
+- **"Tú" is the owner** in the app: the quick-add window, the form, the
+  duplicate button and Recurrentes. **"El Asistente"** is the chat of the app.
+  Anything else comes in with a key, and has the name that the key got in
+  Perfil > Claves API, such as "iPhone" for screenshots or "Atlas" for an agent.
+  The name stays when the key is revoked.
+- **A change** shows each field that reads differently, with its old and its new
+  value: "Plataforma de pago: Revolut → Efectivo". The fields read as in the
+  form, so an entry on the shared account shows the whole payment, not the
+  stored half. A save that changes nothing to read is not in the list.
+- **A confirmation** in Capturas is in the list as "Tú lo confirmaste", and does
+  not count as a change.
+- **An entry of an agent** also shows what the agent was told, what it sent and
+  what FinanzApp filled in; see [agent-api.md](agent-api.md#what-finanzapp-keeps).
+- **An entry from before this list** (it came at the end of December 2026) says
+  only when it was created, because nobody noted who did it. Its later changes
+  are in the list.
+- **Lines stay forever,** also those of a deleted entry. No screen shows those of
+  a deleted entry, but its last values are still in the database.
+
+Each line is a row of the table `entry_changes`: who, how, when, and the whole
+entry before and after. It is stored in the same statement as the entry, so
+there is never one without the other (`lib/entries/repo.ts`). The table is new;
+`finance_entries` did not change. The design is in
+[superpowers/specs/2026-12-26-who-changed-what-design.md](superpowers/specs/2026-12-26-who-changed-what-design.md).
+
 ## Public API
 
 `POST /api/v1/entries` accepts the optional `tags`, `dato_valor` and

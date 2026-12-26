@@ -98,8 +98,10 @@ An entry from an agent also uses `d`, `f`, `a`, `s`, `n` and `t`, and
 | `agente_dudoso`  | `g`  | El agente no estaba seguro | Agent only: the agent was not sure that it understood                                     |
 
 On the row, the shop is the title, and "Comida · Supermercado · Revolut" is
-below it. Every row also says "Desde una captura" or "Desde un agente". A
-capture with no reason shows nothing more than that.
+below it. Every row also says where it comes from: "Desde una captura", or
+"Desde" and the name of the agent, such as "Desde Atlas". An older entry of an
+agent says "Desde un agente", because its name was not kept then.
+A capture with no reason shows nothing more than that.
 
 Two reasons are worded by the entry they are on, on the row and in the
 notification:
