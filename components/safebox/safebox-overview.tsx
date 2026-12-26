@@ -9,7 +9,6 @@ import {
 import { Money } from '@/components/dashboard/money';
 import { formTimeZone } from '@/components/entry-date';
 import { Button } from '@/components/ui/button';
-import { useNow } from '@/hooks/use-now';
 import { BILL_VALUES } from '@/lib/safebox/bills';
 import { countResult } from '@/lib/safebox/replay';
 import type { Bills, SafeboxState } from '@/types/finance';
@@ -23,14 +22,15 @@ const ACTION = 'h-16 flex-col gap-1 px-2 text-[13px]';
 /** What should be there, and the first count until there is one. */
 export function SafeboxOverview({
   state: { amount, bills, rows },
+  now,
   shown,
   onCount,
 }: {
   state: SafeboxState;
+  now: Date;
   shown: boolean;
   onCount: () => void;
 }): React.JSX.Element {
-  const now = useNow();
   const lastCount = rows.find((row) => row.movementType === 'count');
   const result = lastCount && countResult(lastCount);
 

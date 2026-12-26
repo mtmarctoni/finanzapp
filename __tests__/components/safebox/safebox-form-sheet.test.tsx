@@ -41,6 +41,7 @@ const UNCOUNTED = BOX.slice(0, 3);
 /** What the example counted then: one bill of 50 € is missing. */
 const COUNTED = { 200: 3, 100: 1, 50: 1 };
 
+const onOpen = jest.fn();
 const onSaved = jest.fn();
 const scrollIntoView = jest.fn();
 
@@ -49,7 +50,11 @@ const settle = async () => {
 };
 const page = (rows: StoredRow[]) => (
   <>
-    <SafeboxFormSheet rows={replay(rows).rows} onSaved={onSaved} />
+    <SafeboxFormSheet
+      rows={replay(rows).rows}
+      onOpen={onOpen}
+      onSaved={onSaved}
+    />
     <KeyboardShortcuts />
   </>
 );
@@ -236,6 +241,25 @@ describe('Ingresar and Retirar', () => {
     load(BOX);
     expect(answer(/^Antes/)).not.toBeChecked();
     expect(answer(/^Después/)).not.toBeChecked();
+  });
+
+  it('asks again when one more count comes after the answer', async () => {
+    const counts = [count('03', { 50: 5 }), count('26', { 50: 5 })];
+    const load = open('withdrawal', counts);
+    fireEvent.click(answer(/^Antes/));
+    fireEvent.click(answer(/^Después/));
+    // Else "after the first one" would now mean "between the two".
+    load([...counts, count('2026-12-26T16:00:00Z', { 50: 4 })]);
+    expect(answer(/^Entre/)).not.toBeChecked();
+
+    pick({ 50: 1 });
+    await press('Guardar retirada');
+    expect(createSafeboxMovement).not.toHaveBeenCalled();
+    fireEvent.click(answer(/^Entre/));
+    await press('Guardar retirada');
+    expect(sent()).toEqual([
+      expect.objectContaining({ movementDate: '2026-12-26T15:59:59.999Z' }),
+    ]);
   });
 
   it('says that a movement before a count does not change the cash now', async () => {

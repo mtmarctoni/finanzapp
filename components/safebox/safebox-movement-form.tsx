@@ -59,8 +59,8 @@ const formSchema = z.object({
     (day) => day <= dayOf(new Date(), formTimeZone()),
     'La fecha no puede ser futura',
   ),
-  /** What the person answered. Until then `defaultGap` decides. */
-  gap: z.number().optional(),
+  /** What the person answered, and about which counts. */
+  gap: z.object({ about: z.string(), index: z.number() }).optional(),
   note: z.string().trim().max(255, 'Máximo 255 caracteres'),
 });
 
@@ -96,7 +96,9 @@ export function SafeboxMovementForm({
     name: ['day', 'gap'],
   });
   const counts = countsOn(day, rows, zone);
-  const gap = answer ?? defaultGap(counts);
+  // When one more count comes, the old answer would mean something else.
+  const about = counts.map((count) => count.id).join();
+  const gap = answer?.about === about ? answer.index : defaultGap(counts);
   const next =
     gap !== null && daySchema.safeParse(day).success
       ? nextCount(movementInstant(day, gap, counts, now, zone), rows)
@@ -227,7 +229,7 @@ export function SafeboxMovementForm({
                           type="radio"
                           name={field.name}
                           checked={gap === index}
-                          onChange={() => field.onChange(index)}
+                          onChange={() => field.onChange({ about, index })}
                           tabIndex={0} // Safari skips it without this.
                           className="sr-only"
                         />
