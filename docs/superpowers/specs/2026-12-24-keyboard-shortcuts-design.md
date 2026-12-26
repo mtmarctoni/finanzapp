@@ -65,6 +65,7 @@ category reached with Tab saves the record instead of choosing that category.
 | `↵`                         | Presses the first button of the row: opens the record; Confirmar in Capturas; Editar in Cripto                                                                       |
 | `E`, `D`, `⌫` or `Supr`     | Edits, duplicates or deletes the marked row, or the record in the open window                                                                                        |
 | `⌘Z` or `Ctrl+Z`            | Presses Deshacer while that message is on screen                                                                                                                     |
+| `M`                         | Shows or hides the amounts (Caja débil)                                                                                                                              |
 | `⇧←` `⇧→`                   | Previous and next page (Registros, Cripto)                                                                                                                           |
 | `?`                         | Shows all the keys                                                                                                                                                   |
 | `Esc`                       | Closes the open window, and now also the Asistente                                                                                                                   |
