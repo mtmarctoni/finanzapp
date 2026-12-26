@@ -2,23 +2,12 @@
  * @jest-environment node
  */
 /**
- * The cash box against a real Postgres, through the same Neon driver and local
- * proxy the app uses. Opt-in, and only ever against this machine:
- *
- *   SAFEBOX_DB_TEST=1 pnpm exec jest __tests__/integration/safebox-db.test.ts
- *
- * with POSTGRES_URL and POSTGRES_URL_NON_POOLING (both required, both local)
- * and LOCAL_NEON_PROXY_PORT pointing at a throwaway local database
- * (docs/local-database.md). Each run uses a fresh random user id and deletes
- * its rows afterwards. Nothing is replaced: this is the real code.
+ * The cash box on a real Postgres (see real-database.ts). Nothing is replaced:
+ * this is the real code.
  */
 import { randomUUID } from 'node:crypto';
 
-import { neonConfig } from '@neondatabase/serverless';
-
-import { getPool, withClient } from '@/lib/db';
-import { isLocalConnectionString } from '@/lib/db-host.mjs';
-import { configureLocalDatabase } from '@/lib/db-local';
+import { withClient } from '@/lib/db';
 import { NO_BILLS } from '@/lib/safebox/bills';
 import {
   deleteMovement,
@@ -30,22 +19,9 @@ import type { Bills, NewSafeboxMovement } from '@/types/finance';
 
 import { BOX, count, OLD } from '../safebox/rows';
 
-jest.setTimeout(20_000);
+import { describeDb } from './real-database';
 
-/*
- * Both variables must be set and local: `withClient` connects through one
- * and the app's pool through the other, so one local and one remote would
- * split the test across two databases and write to the remote one.
- */
-const pooled = process.env.POSTGRES_URL;
-const url = process.env.POSTGRES_URL_NON_POOLING;
-const enabled =
-  process.env.SAFEBOX_DB_TEST === '1' &&
-  pooled !== undefined &&
-  url !== undefined &&
-  isLocalConnectionString(pooled) &&
-  isLocalConnectionString(url);
-const describeDb = enabled ? describe : describe.skip;
+jest.setTimeout(20_000);
 
 const USER = `safebox-it-${randomUUID()}`;
 const DAY = 86_400_000;
@@ -110,24 +86,13 @@ async function store(
   });
 }
 
-describeDb('the cash box on a real database', () => {
-  beforeAll(() => {
-    configureLocalDatabase(url);
-    // Node's own WebSocket; jest's node environment does not expose it.
-    neonConfig.webSocketConstructor ??= globalThis.WebSocket;
-  });
-
+describeDb('the cash box on a real database', [USER], () => {
   afterEach(async () => {
     await withClient(async (client) => {
       await client.query('DELETE FROM safebox_movements WHERE user_id = $1', [
         USER,
       ]);
     });
-  });
-
-  // An idle connection keeps Jest from ending.
-  afterAll(async () => {
-    await getPool().end();
   });
 
   it('starts with nothing', async () => {

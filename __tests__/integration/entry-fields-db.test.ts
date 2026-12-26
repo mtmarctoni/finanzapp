@@ -2,28 +2,16 @@
  * @jest-environment node
  */
 /**
- * Tags and the dato of an entry against a real Postgres, through the same
- * Neon driver and local proxy the app uses. Opt-in, and only ever against
- * this machine:
- *
- *   ENTRY_FIELDS_DB_TEST=1 pnpm exec jest __tests__/integration/entry-fields-db.test.ts
- *
- * with POSTGRES_URL and POSTGRES_URL_NON_POOLING (both required, both local)
- * and LOCAL_NEON_PROXY_PORT pointing at a throwaway local database
- * (docs/local-database.md). Each run uses a fresh random user id and deletes
- * only that user's rows afterwards.
+ * Tags and the dato of an entry on a real Postgres (see real-database.ts).
  */
 import { randomUUID } from 'node:crypto';
 
-import { neonConfig } from '@neondatabase/serverless';
 import { getServerSession, type Session } from 'next-auth';
 import { NextRequest } from 'next/server';
 
 import { POST as duplicate } from '@/app/api/entries/[id]/duplicate/route';
 import { GET as getEntry } from '@/app/api/entries/[id]/route';
 import { withClient } from '@/lib/db';
-import { isLocalConnectionString } from '@/lib/db-host.mjs';
-import { configureLocalDatabase } from '@/lib/db-local';
 import {
   findEntries,
   insertEntry,
@@ -32,22 +20,9 @@ import {
 } from '@/lib/entries/repo';
 import { getFormOptions } from '@/lib/server-data';
 
-jest.mock('next-auth');
+import { describeDb } from './real-database';
 
-/*
- * Both variables must be set and local: `withClient` connects through one
- * and the app's pool through the other, so one local and one remote would
- * split the test across two databases and write to the remote one.
- */
-const pooled = process.env.POSTGRES_URL;
-const url = process.env.POSTGRES_URL_NON_POOLING;
-const enabled =
-  process.env.ENTRY_FIELDS_DB_TEST === '1' &&
-  pooled !== undefined &&
-  url !== undefined &&
-  isLocalConnectionString(pooled) &&
-  isLocalConnectionString(url);
-const describeDb = enabled ? describe : describe.skip;
+jest.mock('next-auth');
 
 const sessionMock = getServerSession as jest.MockedFunction<
   typeof getServerSession
@@ -141,13 +116,7 @@ async function countedEntries(que: string) {
   return result.entries;
 }
 
-describeDb('entry tags and dato on a real database', () => {
-  beforeAll(() => {
-    configureLocalDatabase(url);
-    // Node's own WebSocket; jest's node environment does not expose it.
-    neonConfig.webSocketConstructor ??= globalThis.WebSocket;
-  });
-
+describeDb('entry tags and dato on a real database', [USER, OTHER_USER], () => {
   afterEach(cleanUp);
 
   it('stores a new tag in the spelling the user already has', async () => {

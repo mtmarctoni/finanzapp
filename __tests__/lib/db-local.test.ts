@@ -6,6 +6,8 @@ import { neonConfig } from '@neondatabase/serverless';
 import { isLocalConnectionString } from '@/lib/db-host.mjs';
 import { configureLocalDatabase, requireLocalDatabase } from '@/lib/db-local';
 
+import { describeDb } from '../integration/real-database';
+
 const LOCAL = 'postgresql://finanzapp:finanzapp_dev@localhost:5432/finanzapp';
 const REMOTE = 'postgresql://u:p@ep-x.c-8.us-east-1.aws.neon.tech/db';
 
@@ -107,5 +109,24 @@ describe('configureLocalDatabase', () => {
     } finally {
       process.env = saved;
     }
+  });
+});
+
+describe('describeDb', () => {
+  const env = { ...process.env };
+  afterEach(() => {
+    process.env = { ...env };
+  });
+
+  // Jest runs afterAll also when beforeAll fails, and that step would connect.
+  it('refuses a remote database before Jest starts any step', () => {
+    Object.assign(process.env, {
+      DB_TEST: '1',
+      POSTGRES_URL: REMOTE,
+      POSTGRES_URL_NON_POOLING: REMOTE,
+    });
+    expect(() => {
+      describeDb('never', [], () => undefined);
+    }).toThrow(/^POSTGRES_URL is not the database on this computer/);
   });
 });
