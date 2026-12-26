@@ -16,6 +16,11 @@ jest.mock('@/components/shortcuts/page-change', () => ({
   ),
 }));
 
+/** The history never arrives here: `record-history.test.tsx` is about it. */
+jest.mock('@/lib/data', () => ({
+  getEntryHistory: jest.fn(async () => await new Promise(() => {})),
+}));
+
 const base: Entry = {
   id: 'e1',
   fecha: '2026-12-01T10:00:00.000Z',
@@ -146,6 +151,20 @@ describe('RecordDetailSheet', () => {
     for (const button of screen.getAllByRole('button')) {
       expect(button).toHaveAttribute('tabindex', '0');
     }
+  });
+
+  it('has the history first of all its buttons', () => {
+    renderSheet({});
+    const names = screen
+      .getAllByRole('button')
+      .map((button) => button.textContent);
+    expect(names).toEqual([
+      'Historial',
+      'Editar',
+      'Duplicar',
+      'Eliminar',
+      'Cerrar',
+    ]);
   });
 
   it('gives no more keys to its buttons once Editar was pressed', async () => {

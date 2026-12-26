@@ -24,6 +24,7 @@ import type { Entry } from '@/types/finance';
 
 import { RecordAmount } from './record-amount';
 import { amountOf, longDate, timeOf } from './record-format';
+import { RecordHistory } from './record-history';
 
 function Field({
   label,
@@ -129,55 +130,58 @@ export function RecordDetailSheet({
           </p>
         </div>
 
-        <dl className="rounded-[20px] border border-hairline bg-surface px-4">
-          <Field label="Plataforma">
-            <span className="inline-flex items-center gap-2">
-              {createElement(paymentIcon(e.plataforma_pago), {
-                className: 'h-4 w-4 text-subtle',
-                'aria-hidden': true,
-              })}
-              {e.plataforma_pago || empty}
-            </span>
-          </Field>
-          <Field label="Quién">{e.quien || 'Yo'}</Field>
-          <Field label="Nota">{e.detalle1 ?? empty}</Field>
-          <Field label="Comercio">{e.detalle2 ?? empty}</Field>
-          {dato && (
-            <Field label="Dato">
-              <span className="num">{dato}</span>
-            </Field>
-          )}
-          {e.pago && (
-            <Field label="Pagos">
-              <span className="num block">{paymentLabel(e.pago)}</span>
-              {remaining !== null && (
-                <span className="num mt-0.5 block text-[13px] font-normal text-subtle">
-                  Quedan {formatCurrency(remaining)}
-                </span>
-              )}
-            </Field>
-          )}
-          {e.tags.length > 0 && (
-            <Field label="Etiquetas">
-              {/* A tag lands on the list filtered by it: close the sheet. */}
-              <span className="flex flex-wrap justify-end gap-1.5">
-                {e.tags.map((tag) => (
-                  <TagChip
-                    key={tag}
-                    tag={tag}
-                    href={tagHref(tag)}
-                    onNavigate={() => onOpenChange(false)}
-                  />
-                ))}
+        <div className="min-w-0 rounded-[20px] border border-hairline bg-surface px-4">
+          <dl>
+            <Field label="Plataforma">
+              <span className="inline-flex items-center gap-2">
+                {createElement(paymentIcon(e.plataforma_pago), {
+                  className: 'h-4 w-4 text-subtle',
+                  'aria-hidden': true,
+                })}
+                {e.plataforma_pago || empty}
               </span>
             </Field>
-          )}
-          {split && (
-            <Field label="Total compartido">
-              <span className="num">{formatCurrency(amount * 2)}</span>
-            </Field>
-          )}
-        </dl>
+            <Field label="Quién">{e.quien || 'Yo'}</Field>
+            <Field label="Nota">{e.detalle1 ?? empty}</Field>
+            <Field label="Comercio">{e.detalle2 ?? empty}</Field>
+            {dato && (
+              <Field label="Dato">
+                <span className="num">{dato}</span>
+              </Field>
+            )}
+            {e.pago && (
+              <Field label="Pagos">
+                <span className="num block">{paymentLabel(e.pago)}</span>
+                {remaining !== null && (
+                  <span className="num mt-0.5 block text-[13px] font-normal text-subtle">
+                    Quedan {formatCurrency(remaining)}
+                  </span>
+                )}
+              </Field>
+            )}
+            {e.tags.length > 0 && (
+              <Field label="Etiquetas">
+                {/* A tag lands on the list filtered by it: close the sheet. */}
+                <span className="flex flex-wrap justify-end gap-1.5">
+                  {e.tags.map((tag) => (
+                    <TagChip
+                      key={tag}
+                      tag={tag}
+                      href={tagHref(tag)}
+                      onNavigate={() => onOpenChange(false)}
+                    />
+                  ))}
+                </span>
+              </Field>
+            )}
+            {split && (
+              <Field label="Total compartido">
+                <span className="num">{formatCurrency(amount * 2)}</span>
+              </Field>
+            )}
+          </dl>
+          <RecordHistory key={e.id} entryId={e.id} />
+        </div>
 
         {confirming ? (
           <div

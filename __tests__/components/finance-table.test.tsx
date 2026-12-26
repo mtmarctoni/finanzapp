@@ -22,6 +22,8 @@ jest.mock('@/lib/data', () => ({
   getFinanceEntries: jest.fn(),
   deleteEntries: jest.fn(),
   duplicateEntry: jest.fn(),
+  // The window of a record asks for it.
+  getEntryHistory: jest.fn(async () => ({ created_at: null, lines: [] })),
 }));
 
 const mockToast = jest.fn(() => ({ dismiss: jest.fn() }));
