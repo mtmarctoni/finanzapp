@@ -33,6 +33,7 @@ import { withClient } from '@/lib/db';
 import { isLocalConnectionString } from '@/lib/db-host.mjs';
 import { configureLocalDatabase } from '@/lib/db-local';
 import {
+  noteRefusedTry,
   promoteCapture,
   updateEntryById,
   type EntryInput,
@@ -449,6 +450,60 @@ describeDb('entries from an agent on a real database', () => {
     const [line] = await lines();
     expect(line.entry_id).toBe(entry.id);
     expect(line.sent).toBe(JSON.stringify(said).slice(0, 4_000));
+  });
+
+  it('notes 100 refused tries a day for each key, and no more', async () => {
+    const refuse = async (id: string, sent = '{"importe":0}') => {
+      await noteRefusedTry({
+        userId: USER,
+        author: { via: 'agent', key: { id, name: 'Atlas' }, sent },
+        reason: 'No se ha guardado nada.',
+      });
+    };
+    const other = randomUUID();
+    const noted = async () => {
+      const kept = await lines();
+      return [KEY, other].map(
+        (id) => kept.filter((line) => line.api_key_id === id).length,
+      );
+    };
+
+    // 99 in groups of eleven: none of them can reach the limit.
+    for (let group = 0; group < 9; group += 1) {
+      await settleAll(
+        Array.from({ length: 11 }, async () => await refuse(KEY)),
+      );
+    }
+    // One after the other: tries at the same moment do not see each other.
+    await refuse(KEY);
+    await refuse(KEY);
+    await refuse(other, `{"comercio":"fa_agent_${'a'.repeat(64)}\0`);
+    expect(await noted()).toEqual([100, 1]);
+
+    const kept = await lines();
+    expect(kept[0]).toEqual({
+      entry_id: null,
+      action: 'refused',
+      api_key_id: KEY,
+      before: null,
+      after: null,
+      sent: '{"importe":0}',
+      reason: 'No se ha guardado nada.',
+    });
+    expect(kept.at(-1)?.sent).toBe('{"comercio":"fa_***');
+    expect(await rows()).toHaveLength(0);
+
+    // A try of yesterday makes room for one of today.
+    await withClient(async (client) => {
+      await client.query(
+        `UPDATE entry_changes SET created_at = now() - interval '25 hours'
+          WHERE id = (SELECT min(id) FROM entry_changes WHERE user_id = $1)`,
+        [USER],
+      );
+    });
+    await refuse(KEY);
+    await refuse(KEY);
+    expect(await noted()).toEqual([101, 1]);
   });
 
   it('marks the second of a spoken entry and its screenshot sent together', async () => {

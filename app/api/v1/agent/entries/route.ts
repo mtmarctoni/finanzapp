@@ -1,5 +1,7 @@
 import { answerAgent, type AgentReply } from '@/lib/agent/http';
 import { saveForAgent, type SaveOutcome } from '@/lib/agent/save';
+import type { AgentAuthor } from '@/lib/entries/author';
+import { noteRefusedTry } from '@/lib/entries/repo';
 import { logger } from '@/lib/logger';
 
 const HTTP_STATUS: Record<SaveOutcome['status'], number> = {
@@ -35,22 +37,43 @@ function toReply(outcome: SaveOutcome): AgentReply {
   return { status, body: outcome };
 }
 
+/** Keep a refused try. The agent gets its answer also when that fails. */
+async function keepRefusal(
+  userId: string,
+  author: AgentAuthor,
+  reason: string,
+): Promise<void> {
+  try {
+    await noteRefusedTry({ userId, author, reason });
+  } catch (error) {
+    logger.warn('[Agent] Refused try not noted', {
+      keyId: author.key.id,
+      error: error instanceof Error ? error.message : 'Unknown error',
+    });
+  }
+}
+
 /** POST /api/v1/agent/entries: saves one purchase or income. */
 export async function POST(request: Request): Promise<Response> {
   return await answerAgent(request, async ({ userId, keyId, keyName }) => {
+    const author: AgentAuthor = {
+      via: 'agent',
+      key: { id: keyId, name: keyName },
+      sent: '',
+    };
     // The text itself is kept beside the entry, so it is read only once.
-    let sent: string;
     let body: unknown;
     try {
-      sent = await request.text();
-      body = JSON.parse(sent);
+      author.sent = await request.text();
+      body = JSON.parse(author.sent);
     } catch {
+      await keepRefusal(userId, author, BROKEN_JSON.body.message);
       return BROKEN_JSON;
     }
 
     const outcome = await saveForAgent({
       userId,
-      author: { via: 'agent', key: { id: keyId, name: keyName }, sent },
+      author,
       body,
       idempotencyKey: request.headers.get('idempotency-key') ?? '',
     });
@@ -60,6 +83,9 @@ export async function POST(request: Request): Promise<Response> {
       ...('entry' in outcome ? { entryId: outcome.entry.id } : {}),
       ...('reasons' in outcome ? { review: outcome.reasons } : {}),
     });
+    if (outcome.status === 'invalid' || outcome.status === 'rate_limited') {
+      await keepRefusal(userId, author, outcome.message);
+    }
     return toReply(outcome);
   });
 }

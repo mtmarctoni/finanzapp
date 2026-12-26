@@ -14,12 +14,14 @@ import {
   type Guide,
 } from '@/lib/agent/schema';
 import { verifyApiKey } from '@/lib/api-keys';
+import { noteRefusedTry } from '@/lib/entries/repo';
 import { logger } from '@/lib/logger';
 
 // The real key check and the real limit per minute run.
 jest.mock('@/lib/api-keys', () => ({ verifyApiKey: jest.fn() }));
 jest.mock('@/lib/agent/lists', () => ({ loadGuide: jest.fn() }));
 jest.mock('@/lib/agent/save', () => ({ saveForAgent: jest.fn() }));
+jest.mock('@/lib/entries/repo', () => ({ noteRefusedTry: jest.fn() }));
 jest.mock('@/lib/logger', () => ({
   logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() },
 }));
@@ -27,6 +29,7 @@ jest.mock('@/lib/logger', () => ({
 const verifyMock = jest.mocked(verifyApiKey);
 const guideMock = jest.mocked(loadGuide);
 const saveMock = jest.mocked(saveForAgent);
+const noteMock = jest.mocked(noteRefusedTry);
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
@@ -180,6 +183,7 @@ beforeEach(() => {
   );
   guideMock.mockResolvedValue(GUIDE);
   saveMock.mockResolvedValue(OUTCOMES.saved);
+  noteMock.mockResolvedValue();
 });
 
 describe('the key', () => {
@@ -280,6 +284,75 @@ describe('a save', () => {
   );
 });
 
+describe('a refused try', () => {
+  const BROKEN = '{"importe": 43.2';
+
+  it.each([
+    ['invalid', JSON.stringify(BODY), 422],
+    ['rate_limited', JSON.stringify(BODY), 429],
+    ['saved', BROKEN, 400],
+  ] as const)(
+    'is noted with what was sent and answered: %s, %s',
+    async (status, text, http) => {
+      saveMock.mockResolvedValue(OUTCOMES[status]);
+      const { response, body } = await save({}, text);
+      expect(response.status).toBe(http);
+      expect(noteMock).toHaveBeenCalledTimes(1);
+      expect(noteMock).toHaveBeenCalledWith({
+        userId: 'user-1',
+        author: {
+          via: 'agent',
+          key: { id: 'fa_agent_1', name: 'Atlas' },
+          sent: text,
+        },
+        reason: body.message,
+      });
+    },
+  );
+
+  it.each(['saved', 'needs_review', 'duplicate'] as const)(
+    'is not one that is %s',
+    async (status) => {
+      saveMock.mockResolvedValue(OUTCOMES[status]);
+      await save();
+      expect(noteMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it('is not a wrong key or an error in FinanzApp', async () => {
+    await save({ 'x-api-key': 'fa_1' });
+    await save({ 'x-api-key': 'fa_agent_revoked' });
+    saveMock.mockRejectedValueOnce(new Error('db down'));
+    await save();
+    expect(noteMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['invalid', JSON.stringify(BODY)],
+    ['rate_limited', JSON.stringify(BODY)],
+    ['saved', BROKEN],
+  ] as const)(
+    'gets the same answer when it cannot be noted: %s, %s',
+    async (status, text) => {
+      saveMock.mockResolvedValue(OUTCOMES[status]);
+      const noted = await save({}, text);
+      noteMock.mockRejectedValueOnce(new Error('db down'));
+      const notNoted = await save({}, text);
+
+      expect(notNoted.response.status).toBe(noted.response.status);
+      expect(notNoted.body).toEqual(noted.body);
+      expect(notNoted.response.headers.get('retry-after')).toBe(
+        noted.response.headers.get('retry-after'),
+      );
+      expect(logger.warn).toHaveBeenCalledTimes(1);
+      expect(logger.warn).toHaveBeenCalledWith(
+        '[Agent] Refused try not noted',
+        { keyId: 'fa_agent_1', error: 'db down' },
+      );
+    },
+  );
+});
+
 describe('trouble', () => {
   it('answers in JSON when the database is down', async () => {
     verifyMock.mockRejectedValueOnce(new Error('db down'));
@@ -316,6 +389,7 @@ describe('trouble', () => {
     expect(body.retryAfter).toBeLessThanOrEqual(60);
     expect(response.headers.get('retry-after')).toBe(String(body.retryAfter));
     expect(saveMock).toHaveBeenCalledTimes(30);
+    expect(noteMock).not.toHaveBeenCalled();
 
     expect((await getGuide()).response.status).toBe(200);
   });
