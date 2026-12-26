@@ -1,0 +1,152 @@
+# Development
+
+How the code is laid out, what the scripts do, and how a change is tested and
+deployed. For the first start, follow
+[Run it locally](../README.md#run-it-locally). The rules for commits and pull
+requests are in [AGENTS.md](../AGENTS.md).
+
+## Stack
+
+- **App:** Next.js 16 with the App Router, React 19 and TypeScript.
+- **Interface:** Tailwind CSS 4, Radix UI primitives and Chart.js.
+- **Database:** PostgreSQL on Neon, through `@vercel/postgres`.
+- **Sign-in:** NextAuth.js 4 with GitHub OAuth. A second way in, the development
+  sign-in with an email and a password, works on your computer and on Vercel
+  Preview, never in production.
+- **AI:** the Vercel AI SDK with free models from Opencode, Groq and OpenRouter.
+  Each provider with a key in the environment takes part. The app sends a text to
+  all of their free models at once and keeps the first good answer in a fixed
+  order. Only Groq reads pictures. When every free model fails, the app asks
+  before it uses a paid one. The code is in `lib/ai/fallback.ts`.
+- **Request limits:** Upstash Redis when it is configured. Without it each server
+  process counts for itself, so a limit is not exact.
+- **Installed app:** a web manifest and icons (`app/manifest.ts`,
+  `app/icon.tsx`). It is installed by hand from the browser and needs a
+  connection; there is no offline mode.
+
+## Folders
+
+```
+app/         routes, pages, API route handlers and layouts
+components/  UI, grouped by feature (ai, analytics, crypto, quick-add, safebox, ...) plus ui/ primitives
+hooks/       client-side hooks
+lib/         server-side data access, repos, AI and API-key logic, client fetch wrappers
+config/      app constants and navigation
+types/       shared TypeScript types
+db/          SQL migrations (db/migrations/) and archived early scripts (db/archive/)
+scripts/     migration runner (scripts/db/), seed and reset scripts, CI helpers and their tests (scripts/ci/)
+__tests__/   Jest unit and component tests
+e2e/         Playwright tests
+docs/        guides, API references and the designs of recent features
+```
+
+`.dependency-cruiser.js` says who may import what. `pnpm depcruise` checks it, also
+in CI. The rules that you meet most often:
+
+- Only code in `app/` may import from `app/`.
+- `components/` and `hooks/` may import only the files of `lib/` that the rule
+  `no-server-side-code-in-client-boundary` lists. The rest of `lib/` runs on the
+  server.
+- API routes (`app/api/`) may not import components, hooks or the client fetch
+  wrappers (`lib/data.ts`, `lib/crypto-data.ts` and `lib/safebox-data.ts`).
+- The folders `ai`, `analytics`, `context`, `crypto` and `recurring` in
+  `components/` may not import each other.
+
+## Scripts
+
+Use pnpm, never npm or npx. `package.json` pins the versions of Node.js and pnpm.
+
+| Script                               | What it does                                                                                                                                                  |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dev` / `build` / `start`            | Next.js dev server, production build, production server                                                                                                       |
+| `lint` / `lint:fix`                  | oxlint, with type-aware rules                                                                                                                                 |
+| `format` / `format:check`            | oxfmt write / check, including import order                                                                                                                   |
+| `typecheck`                          | `tsc --noEmit`                                                                                                                                                |
+| `depcruise` / `depcruise:graph`      | Check the import rules / draw them as `dependency-graph.svg` (needs Graphviz)                                                                                 |
+| `check`                              | typecheck, lint, depcruise and format:check in parallel                                                                                                       |
+| `check:all`                          | format, lint:fix, check, knip, test and audit in sequence                                                                                                     |
+| `knip`                               | Find unused files, exports and dependencies                                                                                                                   |
+| `test` / `test:watch`                | Jest                                                                                                                                                          |
+| `test:ci`                            | Node tests for the CI workflow files (`scripts/ci/*.test.mjs`)                                                                                                |
+| `test:e2e` / `test:e2e:ui`           | Playwright, headless / UI mode                                                                                                                                |
+| `db:start` / `db:stop`               | Start / stop the local Docker Postgres and its proxy                                                                                                          |
+| `db:migrate` / `db:status`           | Apply pending migrations / list applied and pending ones                                                                                                      |
+| `db:seed` (or `seed:dev`)            | Add sample data for the first user in `DEV_CREDENTIALS`                                                                                                       |
+| `db:reset`                           | Drop every table of the local database, build them again and add the sample data                                                                              |
+| `db:baseline`                        | One time only, for a database that was built by hand: note in `schema_migrations` that the existing migrations are already applied                            |
+| `reset:test`                         | Put the entries and recurring records of `test@example.com` back to a known state, for the browser tests                                                      |
+| `captures:check`                     | Let the app read a folder of private screenshots and compare what it finds with the answers you wrote down; every picture uses one read of Groq's daily limit |
+| `setup:hooks`                        | Point `core.hooksPath` at `.githooks`                                                                                                                         |
+| `audit` / `audit:high` / `audit:all` | `pnpm audit` at critical / high / any level                                                                                                                   |
+| `release` / `release:dry`            | semantic-release (run by the Release workflow, not by hand)                                                                                                   |
+
+The scripts that change data refuse a database that is not on this computer, unless
+you pass `--allow-remote`. A database listed in `PROTECTED_DB_HOSTS`, such as
+production, also needs a person who confirms in the terminal. `db:reset` never
+works on a remote database. [local-database.md](local-database.md#commands) has all
+the rules.
+
+## Tests
+
+- **Unit and component tests:** `pnpm test` runs Jest with jsdom on the files in
+  `__tests__/`.
+- **Browser tests:** `pnpm test:e2e` runs Playwright in Chromium, Firefox and
+  WebKit. It starts `pnpm dev` itself, or reuses a server that already runs on
+  port 3000 (never in CI). The tests always sign in as `test@example.com`, so
+  that user must be in `DEV_CREDENTIALS` and `ALLOWED_USERS`. Before a run, put
+  that user's entries back to a known state with
+  `pnpm exec tsx --env-file=.env.local scripts/reset-test-user-data.ts`. The
+  shorter `pnpm reset:test` does the same, but does not read `.env.local`. Set
+  `NEXTAUTH_URL` to test another address than `http://localhost:3000`. The
+  report goes to `playwright-report/`.
+- **Database tests:** the files in `__tests__/integration/` use a real local
+  Postgres. They run only when you ask for them, and CI skips them. The first
+  lines of each file show the command.
+
+## CI
+
+`.github/workflows/ci.yml` runs on every pull request and on every push to
+`main`, in two jobs:
+
+1. **Checks:** secret scan, commit messages (only on pull requests, and not on
+   those of Dependabot), formatting, audit, `test:ci`, import rules, unused code,
+   types, lint, unit tests and a production build.
+2. **Browser tests:** the job starts a throwaway database on the runner, builds
+   the app and tests that production build. It needs no database secrets; see
+   [local-database.md](local-database.md#ci). It sets `VERCEL_ENV=preview`,
+   because a production build offers the development sign-in only on a preview
+   deployment. The Playwright report and the files of failed tests are kept for
+   7 days, as the `playwright-report` artifact of the run.
+
+A pull request that changes only documentation (Markdown files and `docs/`) runs
+the secret scan, commit messages, formatting and the audit, and skips the rest.
+`scripts/ci/change-scope.mjs` decides, and runs everything when it cannot tell.
+Pushes to `main` always run every check.
+
+## Deployment
+
+The app runs on Vercel, connected to this GitHub repository. `vercel.json` sets
+the commands for install and build; everything else is set in the Vercel
+dashboard. `docker-compose.yml` is only for the local database.
+
+- **Production:** `main` deploys to production. Sign-in there is GitHub OAuth
+  only. A deployment does not apply migrations;
+  [local-database.md](local-database.md#production) says how.
+- **Preview:** every pull request gets a private Vercel Preview, which is the
+  owner's test environment. The development sign-in also works there when
+  `DEV_CREDENTIALS` is set (see [.env.example](../.env.example)).
+- **Releases:** every push to `main` runs semantic-release. It makes a new version
+  when a commit message asks for one, for example `feat` or `fix`. See
+  [AGENTS.md](../AGENTS.md#release-versioning).
+
+## The picture in the README
+
+`docs/repository/overview.webp` shows invented entries from a local database. When
+the app looks different, make it again:
+
+1. Fill a local database with invented entries, and start the app on it.
+2. Take a screenshot of Inicio in a window of 1200 x 800.
+3. Take a screenshot of the quick-add window in a window of 390 x 844.
+4. Put both on one dark image of 2400 x 1350, side by side, and save it as WebP.
+
+Never use a screenshot of the real app: the repository is public.
