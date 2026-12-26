@@ -11,6 +11,9 @@ const DAY_MS = 86_400_000;
 /** "a", "a y b", "a, b y c". */
 const LIST = new Intl.ListFormat('es-ES');
 
+/** A space where a line never breaks. */
+const NBSP = '\u00a0';
+
 const isCount = (row: SafeboxRow) => row.movementType === 'count';
 
 /** "3 dic", and "3 dic 2025" in another year than `now`. */
@@ -27,7 +30,7 @@ export function dayText(instant: string, now: Date, zone: string): string {
 
 export function billsText(bills: Bills): string {
   return BILL_VALUES.filter((value) => bills[value] > 0)
-    .map((value) => `${bills[value]} × ${value} €`)
+    .map((value) => [bills[value], '×', value, '€'].join(NBSP))
     .join(', ');
 }
 
@@ -39,7 +42,7 @@ export function differenceText({ amount, bills }: SafeboxDifference): string {
   }
   const part = (values: BillValue[], one: string, more: string) => {
     if (values.length === 0) return [];
-    const items = values.map((v) => `${Math.abs(bills[v])} de ${v} €`);
+    const items = values.map((v) => `${Math.abs(bills[v])} de ${v}${NBSP}€`);
     const isOne = items.length === 1 && items[0].startsWith('1 ');
     return [`${isOne ? one : more} ${LIST.format(items)}`];
   };

@@ -1,40 +1,28 @@
-'use client';
-
 import {
-  AlertTriangle,
   ArrowDownToLine,
   ArrowUpFromLine,
-  RefreshCw,
+  Package,
   Scale,
   Trash2,
-  Vault,
 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import { Money } from '@/components/dashboard/money';
-import { useSafeboxChanged } from '@/components/safebox/safebox-form-sheet';
+import { formTimeZone } from '@/components/entry-date';
 import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
-import {
-  SafeboxRequestError,
-  deleteSafeboxMovement,
-  getSafeboxMovements,
-} from '@/lib/safebox-data';
-import { cn, formatDate } from '@/lib/utils';
-import type {
-  SafeboxMovementType,
-  SafeboxMovementWithBalance,
-} from '@/types/finance';
+import { useNow } from '@/hooks/use-now';
+import { deleteSafeboxMovement, SafeboxRequestError } from '@/lib/safebox-data';
+import { countResult } from '@/lib/safebox/replay';
+import { cn } from '@/lib/utils';
+import type { SafeboxRow } from '@/types/finance';
 
-const TYPE_META: Record<
-  SafeboxMovementType,
-  { label: string; icon: typeof Vault; tileClass: string }
+import { Concealed } from './concealed';
+import { billsText, dayText, differenceText } from './words';
+
+const KINDS: Record<
+  SafeboxRow['movementType'],
+  { label: string; icon: typeof Package; tileClass: string }
 > = {
-  opening: {
-    label: 'Saldo inicial',
-    icon: Vault,
-    tileClass: 'bg-surface-3 text-subtle',
-  },
   deposit: {
     label: 'Ingreso',
     icon: ArrowDownToLine,
@@ -45,6 +33,16 @@ const TYPE_META: Record<
     icon: ArrowUpFromLine,
     tileClass: 'bg-surface-3 text-subtle',
   },
+  count: {
+    label: 'Recuento',
+    icon: Scale,
+    tileClass: 'bg-invest/15 text-invest',
+  },
+  opening: {
+    label: 'Saldo inicial',
+    icon: Package,
+    tileClass: 'bg-surface-3 text-subtle',
+  },
   adjustment: {
     label: 'Ajuste de recuento',
     icon: Scale,
@@ -52,36 +50,54 @@ const TYPE_META: Record<
   },
 };
 
-/** Signed contribution: withdrawals subtract, adjustments carry their sign. */
-function signedAmount(movement: SafeboxMovementWithBalance): number {
-  return movement.movementType === 'withdrawal'
-    ? -movement.amount
-    : movement.amount;
-}
-
-function HistorySkeleton() {
-  return <Skeleton className="h-72 w-full rounded-[20px]" />;
-}
-
-function MovementRow({
-  movement,
-  isFirst,
+/** Every row, newest first. */
+export function SafeboxHistory({
+  rows,
+  shown,
   onDeleted,
 }: {
-  movement: SafeboxMovementWithBalance;
-  isFirst: boolean;
+  rows: SafeboxRow[];
+  shown: boolean;
+  onDeleted: () => void;
+}): React.JSX.Element {
+  return (
+    <section aria-label="Historial de movimientos" className="space-y-3">
+      <h2 className="px-1 text-[17px] font-semibold tracking-[-0.02em]">
+        Historial
+      </h2>
+      <ul className="rounded-[20px] border border-hairline bg-surface px-4">
+        {rows.map((row) => (
+          <HistoryRow
+            key={row.id}
+            row={row}
+            shown={shown}
+            onDeleted={onDeleted}
+          />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function HistoryRow({
+  row,
+  shown,
+  onDeleted,
+}: {
+  row: SafeboxRow;
+  shown: boolean;
   onDeleted: () => void;
 }) {
-  const meta = TYPE_META[movement.movementType];
-  const amount = signedAmount(movement);
+  const { label, icon: Icon, tileClass } = KINDS[row.movementType];
+  const day = dayText(row.movementDate, useNow(), formTimeZone());
+  const bills = shown && row.bills ? billsText(row.bills) : '';
   const [isDeleting, setIsDeleting] = useState(false);
 
   const handleDelete = async () => {
-    if (isDeleting) return;
-    if (!confirm('¿Eliminar este movimiento de la caja fuerte?')) return;
+    if (!confirm('¿Eliminar este movimiento de la caja?')) return;
     setIsDeleting(true);
     try {
-      await deleteSafeboxMovement(movement.id);
+      await deleteSafeboxMovement(row.id);
       onDeleted();
     } catch (error) {
       alert(
@@ -94,140 +110,97 @@ function MovementRow({
   };
 
   return (
-    <li
-      className={cn(
-        'flex min-h-16 items-center gap-3 py-3',
-        !isFirst && 'border-t border-hairline',
-      )}
-    >
+    <li className="flex min-h-16 items-center gap-3 border-t border-hairline py-3 first:border-t-0">
       <span
         aria-hidden
         className={cn(
           'grid h-10 w-10 shrink-0 place-items-center rounded-xl',
-          meta.tileClass,
+          tileClass,
         )}
       >
-        <meta.icon className="h-[18px] w-[18px]" strokeWidth={1.8} />
+        <Icon className="h-[18px] w-[18px]" strokeWidth={1.8} />
       </span>
 
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-[15px] font-semibold">
-          {meta.label}
-        </span>
-        <span className="block truncate text-[13px] text-subtle">
-          {movement.note ?? formatDate(movement.movementDate)}
-          {movement.note && ` · ${formatDate(movement.movementDate)}`}
-        </span>
-      </span>
+      <div className="min-w-0 flex-1 text-[13px] text-subtle">
+        <p className="text-[15px] font-semibold text-foreground">{label}</p>
+        <p>
+          {bills && `${bills} `}
+          <span className="whitespace-nowrap">{bills ? `· ${day}` : day}</span>
+        </p>
+        {shown && row.difference && countResult(row) === 'differs' && (
+          <p className="text-negative">{differenceText(row.difference)}</p>
+        )}
+        {shown && row.note && <p className="break-words">{row.note}</p>}
+      </div>
 
-      <span className="shrink-0 text-right">
-        <span
-          className={cn(
-            'num block text-[15px] font-semibold',
-            amount > 0 && 'text-positive',
-          )}
-        >
-          {amount > 0 ? '+' : ''}
-          <Money amount={amount} />
-        </span>
-        <span className="num block text-[12px] text-faint">
-          Quedan <Money amount={movement.balanceAfter} />
-        </span>
-      </span>
+      <div className="shrink-0 text-right">
+        <Outcome row={row} shown={shown} />
+      </div>
 
-      <button
-        type="button"
+      <Button
+        variant="ghost"
+        size="icon"
         onClick={handleDelete}
         disabled={isDeleting}
-        aria-label={`Eliminar ${meta.label.toLowerCase()} del ${formatDate(movement.movementDate)}`}
-        className="-mr-2 grid h-9 w-9 shrink-0 place-items-center rounded-full text-faint transition-colors hover:bg-surface-2 hover:text-negative disabled:opacity-50"
+        aria-label={`Eliminar ${label.toLowerCase()} del ${day}`}
+        className="-mr-2 h-9 w-9 text-faint hover:text-negative"
       >
-        <Trash2 className="h-4 w-4" />
-      </button>
+        <Trash2 />
+      </Button>
     </li>
   );
 }
 
-export function SafeboxHistory() {
-  const [movements, setMovements] = useState<
-    SafeboxMovementWithBalance[] | null
-  >(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [hasError, setHasError] = useState(false);
+/** The right side of a row: what a movement changed, or if a count matched. */
+function Outcome({ row, shown }: { row: SafeboxRow; shown: boolean }) {
+  const main = 'num block text-[15px] font-semibold';
+  const small = 'num block text-[12px] text-faint';
 
-  const load = useCallback(async () => {
-    const data = await getSafeboxMovements();
-    if (data !== null) {
-      setMovements(data);
-      setHasError(false);
-    } else {
-      setHasError(true);
-    }
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    void getSafeboxMovements()
-      .then((data) => {
-        if (cancelled) return;
-        if (data !== null) {
-          setMovements(data);
-          setHasError(false);
-        } else {
-          setHasError(true);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setIsLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useSafeboxChanged(
-    useCallback(() => {
-      void load();
-    }, [load]),
-  );
-
-  if (isLoading) return <HistorySkeleton />;
-
-  if (hasError || !movements) {
-    return (
-      <div className="flex flex-col items-center gap-4 rounded-[20px] border border-hairline bg-surface px-6 py-10 text-center">
-        <span className="grid h-12 w-12 place-items-center rounded-[14px] bg-surface-3 text-subtle">
-          <AlertTriangle className="h-5 w-5" />
+  if (row.movementType === 'count') {
+    const result = countResult(row);
+    if (result === 'start') {
+      return (
+        <span className={main}>
+          {shown ? <Money amount={row.amount} /> : <Concealed dots={4} />}
         </span>
-        <p className="text-[15px] text-subtle">
-          No se pudo cargar el historial de la caja fuerte.
-        </p>
-        <Button variant="secondary" size="sm" onClick={() => void load()}>
-          <RefreshCw />
-          Reintentar
-        </Button>
-      </div>
+      );
+    }
+    return (
+      <>
+        <span
+          className={cn(
+            main,
+            result === 'match' ? 'text-positive' : 'text-negative',
+          )}
+        >
+          {result === 'match' ? 'Cuadra' : 'No cuadra'}
+        </span>
+        {shown && (
+          <span className={small}>
+            <Money amount={row.amount} />
+          </span>
+        )}
+      </>
     );
   }
 
-  // The overview's empty state covers the no-movements case.
-  if (movements.length === 0) return null;
-
+  // An old adjustment has its own sign.
+  const change = row.movementType === 'withdrawal' ? -row.amount : row.amount;
+  if (!shown) {
+    return (
+      <span className={main}>
+        <Concealed dots={4} />
+      </span>
+    );
+  }
   return (
-    <section aria-label="Historial de movimientos" className="space-y-3">
-      <h2 className="px-1 text-[17px] font-semibold tracking-[-0.02em]">
-        Historial
-      </h2>
-      <ul className="rounded-[20px] border border-hairline bg-surface px-4">
-        {movements.map((movement, index) => (
-          <MovementRow
-            key={movement.id}
-            movement={movement}
-            isFirst={index === 0}
-            onDeleted={() => void load()}
-          />
-        ))}
-      </ul>
-    </section>
+    <>
+      <span className={cn(main, change > 0 && 'text-positive')}>
+        <Money amount={change} signed />
+      </span>
+      <span className={small}>
+        Quedan <Money amount={row.balanceAfter} />
+      </span>
+    </>
   );
 }

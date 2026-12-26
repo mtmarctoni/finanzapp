@@ -306,11 +306,6 @@ export type SafeboxSummary = {
   hasOpening: boolean;
 };
 
-/** A movement annotated with the safebox balance right after it happened. */
-export type SafeboxMovementWithBalance = SafeboxMovement & {
-  balanceAfter: number;
-};
-
 /** How many bills of each value. */
 export type Bills = Record<500 | 200 | 100 | 50, number>;
 
