@@ -63,8 +63,9 @@ Before you change one of these parts, read its document:
 - [docs/agent-api.md](docs/agent-api.md): how a personal agent saves an entry.
 - [docs/public-entry-api.md](docs/public-entry-api.md): how another tool adds an
   entry.
-- [docs/local-database.md](docs/local-database.md): the local database, migrations
-  and production.
+- [docs/database-changes.md](docs/database-changes.md): how to add, change or remove
+  a table or a column, and how that reaches production.
+- [docs/local-database.md](docs/local-database.md): the local database.
 - [docs/development.md](docs/development.md): folders, scripts, tests, CI and
   deployment.
 - [The design of the keyboard shortcuts](docs/superpowers/specs/2026-12-24-keyboard-shortcuts-design.md):
@@ -84,9 +85,10 @@ Before you change one of these parts, read its document:
 - Only `lib/entries/repo.ts` writes entries. Each write there asks who did it, and
   stores a line in `entry_changes` in the same statement. A test fails when
   another file writes entries, or when such a line is missing.
-- A deployment does not apply migrations. They are applied to production by hand:
-  before the merge when the new code does not work without them, else after it.
-  See [docs/local-database.md](docs/local-database.md#production).
+- A migration never takes away what the live version still needs: it runs before the
+  new version goes live. See [docs/database-changes.md](docs/database-changes.md#one-pull-request-or-two).
+- **An agent never approves a database change for the owner,** also not when it is
+  signed in as the owner. After the merge it gives the link of the run and waits.
 
 ---
 

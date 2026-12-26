@@ -34,7 +34,7 @@ lib/         server-side data access, repos, AI and API-key logic, client fetch 
 config/      app constants and navigation
 types/       shared TypeScript types
 db/          SQL migrations (db/migrations/) and archived early scripts (db/archive/)
-scripts/     migration runner (scripts/db/), seed and reset scripts, CI helpers and their tests (scripts/ci/)
+scripts/     changes to the database (scripts/db/change/), seed and reset scripts, CI helpers (scripts/ci/)
 __tests__/   Jest unit and component tests
 e2e/         Playwright tests
 docs/        guides, API references and the designs of recent features
@@ -68,23 +68,22 @@ Use pnpm, never npm or npx. `package.json` pins the versions of Node.js and pnpm
 | `knip`                               | Find unused files, exports and dependencies                                                                                                                   |
 | `test` / `test:watch`                | Jest                                                                                                                                                          |
 | `test:ci`                            | Node tests for the CI workflow files (`scripts/ci/*.test.mjs`)                                                                                                |
+| `test:db`                            | Jest tests on the local database (`__tests__/integration/`)                                                                                                   |
+| `test:change`                        | Node tests for the script that changes a database (`scripts/db/change/test/`); they need only Docker                                                          |
 | `test:e2e` / `test:e2e:ui`           | Playwright, headless / UI mode                                                                                                                                |
 | `db:start` / `db:stop`               | Start / stop the local Docker Postgres and its proxy                                                                                                          |
-| `db:migrate` / `db:status`           | Apply pending migrations / list applied and pending ones                                                                                                      |
+| `db:migrate` / `db:status`           | Run the new migrations on the local database / list every migration and its state                                                                             |
 | `db:seed` (or `seed:dev`)            | Add sample data for the first user in `DEV_CREDENTIALS`                                                                                                       |
 | `db:reset`                           | Drop every table of the local database, build them again and add the sample data                                                                              |
-| `db:baseline`                        | One time only, for a database that was built by hand: note in `schema_migrations` that the existing migrations are already applied                            |
-| `reset:test`                         | Put the entries, recurring records and cash movements of `test@example.com` back to a known state, for the browser tests                                      |
+| `reset:test`                         | Put the entries, recurring records and cash movements of `test@example.com` back to a known state, and give every table a row                                 |
 | `captures:check`                     | Let the app read a folder of private screenshots and compare what it finds with the answers you wrote down; every picture uses one read of Groq's daily limit |
 | `setup:hooks`                        | Point `core.hooksPath` at `.githooks`                                                                                                                         |
 | `audit` / `audit:high` / `audit:all` | `pnpm audit` at critical / high / any level                                                                                                                   |
 | `release` / `release:dry`            | semantic-release (run by the Release workflow, not by hand)                                                                                                   |
 
-The scripts that change data refuse a database that is not on this computer, unless
-you pass `--allow-remote`. A database listed in `PROTECTED_DB_HOSTS`, such as
-production, also needs a person who confirms in the terminal. `db:reset` never
-works on a remote database. [local-database.md](local-database.md#commands) has all
-the rules.
+The scripts that change data work only on the database of this computer. Production
+changes in one way only, after the owner has said yes:
+[database-changes.md](database-changes.md).
 
 ## Tests
 
@@ -94,14 +93,11 @@ the rules.
   WebKit. It starts `pnpm dev` itself, or reuses a server that already runs on
   port 3000 (never in CI). The tests always sign in as `test@example.com`, so
   that user must be in `DEV_CREDENTIALS` and `ALLOWED_USERS`. Before a run, put
-  that user's entries back to a known state with
-  `pnpm exec tsx --env-file=.env.local scripts/reset-test-user-data.ts`. The
-  shorter `pnpm reset:test` does the same, but does not read `.env.local`. Set
+  that user's entries back to a known state with `pnpm reset:test`. Set
   `NEXTAUTH_URL` to test another address than `http://localhost:3000`. The
   report goes to `playwright-report/`.
-- **Database tests:** the files in `__tests__/integration/` use a real local
-  Postgres. They run only when you ask for them, and CI skips them. The first
-  lines of each file show the command.
+- **Database tests:** `pnpm test:db` runs the files in `__tests__/integration/` on the
+  local database. `pnpm test` skips them, because it needs no database.
 
 ## CI
 
@@ -111,17 +107,22 @@ the rules.
 1. **Checks:** secret scan, commit messages (only on pull requests, and not on
    those of Dependabot), formatting, audit, `test:ci`, import rules, unused code,
    types, lint, unit tests and a production build.
-2. **Browser tests:** the job starts a throwaway database on the runner, builds
-   the app and tests that production build. It needs no database secrets; see
-   [local-database.md](local-database.md#ci). It sets `VERCEL_ENV=preview`,
-   because a production build offers the development sign-in only on a preview
-   deployment. The Playwright report and the files of failed tests are kept for
-   7 days, as the `playwright-report` artifact of the run.
+2. **Browser tests:** the job starts a throwaway database on the runner. It tries
+   new migrations on the rows of the version that is live, and runs `test:change` and
+   `test:db`. Then it builds the app and tests that production build. It needs no
+   database secrets; see [local-database.md](local-database.md#ci). It sets
+   `VERCEL_ENV=preview`, because a production build offers the development sign-in
+   only on a preview deployment. The Playwright report and the files of failed tests
+   are kept for 7 days, as the `playwright-report` artifact of the run.
 
 A pull request that changes only documentation (Markdown files and `docs/`) runs
 the secret scan, commit messages, formatting and the audit, and skips the rest.
 `scripts/ci/change-scope.mjs` decides, and runs everything when it cannot tell.
 Pushes to `main` always run every check.
+
+Two more workflows belong to the database: `database.yml` changes production after a
+merge, and `database-preview.yml` keeps the database of the previews up to date. See
+[database-changes.md](database-changes.md).
 
 ## Deployment
 
@@ -130,8 +131,9 @@ the commands for install and build; everything else is set in the Vercel
 dashboard. `docker-compose.yml` is only for the local database.
 
 - **Production:** `main` deploys to production. Sign-in there is GitHub OAuth
-  only. A deployment does not apply migrations;
-  [local-database.md](local-database.md#production) says how.
+  only. A new version goes live when the job `database` is green. With a new
+  migration, that is after the owner has approved it:
+  [database-changes.md](database-changes.md).
 - **Preview:** every pull request gets a private Vercel Preview, which is the
   owner's test environment. The development sign-in also works there when
   `DEV_CREDENTIALS` is set (see [.env.example](../.env.example)).

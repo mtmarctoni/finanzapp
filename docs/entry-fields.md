@@ -178,4 +178,6 @@ design. It has not been done. What is already decided about it:
   copied into every entry they generate, and turns repeated notes into tags
   the owner picks.
 
-The owner runs anything against production themselves.
+It reaches production like every change to the database, after the owner's yes:
+[database-changes.md](database-changes.md). That file is public, so it holds only
+rules and no real note.
