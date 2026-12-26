@@ -3,6 +3,7 @@
 import { createClient } from '@vercel/postgres';
 
 import { withPool } from '@/lib/db';
+import { insertEntryRows } from '@/lib/entries/repo';
 
 export interface RecurringRecord {
   id: string;
@@ -165,36 +166,26 @@ export async function generateFinanceEntries(
     );
     if (recordsToGenerate.length === 0) return { generated: 0 };
 
-    // Generate all new entries for the user in one multi-row INSERT, so the
-    // batch costs a single round trip and lands atomically.
-    const params: unknown[] = [];
-    const rows = recordsToGenerate.map((record) => {
-      const values = [
-        entryDate(year, month, record.dia),
-        record.tipo,
-        record.accion,
-        record.name,
-        record.amount,
-        record.plataforma_pago,
-        record.detalle1,
-        record.detalle2,
-        record.quien || 'Yo',
-        user_id,
-        record.tags,
-      ];
-      const placeholders = values.map((value) => {
-        params.push(value);
-        return Array.isArray(value)
-          ? `$${params.length}::text[]`
-          : `$${params.length}`;
-      });
-      return `(gen_random_uuid(), ${placeholders.join(', ')}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`;
-    });
-    await client.query(
-      `INSERT INTO finance_entries (
-          id, fecha, tipo, accion, que, cantidad, plataforma_pago, detalle1, detalle2, quien, user_id, tags, created_at, updated_at
-        ) VALUES ${rows.join(', ')}`,
-      params,
+    // All new entries in one statement, so the batch costs a single round
+    // trip and lands atomically.
+    await insertEntryRows(
+      recordsToGenerate.map((record) => ({
+        fecha: entryDate(year, month, record.dia),
+        tipo: record.tipo,
+        accion: record.accion,
+        que: record.name,
+        plataforma_pago: record.plataforma_pago,
+        cantidad: record.amount,
+        detalle1: record.detalle1,
+        detalle2: record.detalle2,
+        quien: record.quien || 'Yo',
+        tags: record.tags,
+        dato_valor: null,
+        dato_unidad: null,
+      })),
+      user_id,
+      { via: 'recurring' },
+      client,
     );
     return { generated: recordsToGenerate.length };
   } finally {

@@ -2,7 +2,7 @@
  * @jest-environment node
  */
 
-import { createClient } from '@vercel/postgres';
+import { createClient, createPool } from '@vercel/postgres';
 import { NextRequest } from 'next/server';
 
 import { POST } from '@/app/api/v1/entries/route';
@@ -19,6 +19,7 @@ const mockedAuthenticate =
 const mockedCreateClient = createClient as jest.MockedFunction<
   typeof createClient
 >;
+const mockedCreatePool = createPool as jest.MockedFunction<typeof createPool>;
 
 function mockRequest(
   body: unknown,
@@ -35,10 +36,15 @@ function mockRequest(
 }
 
 describe('POST /api/v1/entries', () => {
-  const mockSql = jest.fn();
+  /** The statement that stores the entries. */
+  const mockInsert = jest.fn();
   const mockQuery = jest.fn();
   const mockConnect = jest.fn();
   const mockEnd = jest.fn();
+  let ownerTags: string[] = [];
+
+  /** The values sent with the statement that stores the entries. */
+  const insertedValues = () => mockInsert.mock.calls[0][1] as unknown[];
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -46,9 +52,12 @@ describe('POST /api/v1/entries', () => {
     mockedCreateClient.mockReturnValue({
       connect: mockConnect,
       query: mockQuery,
-      sql: mockSql,
       end: mockEnd,
     } as unknown as ReturnType<typeof createClient>);
+    // The tag lookup runs on the pool. The app keeps one for all requests.
+    mockedCreatePool.mockReturnValue({
+      query: mockQuery,
+    } as unknown as ReturnType<typeof createPool>);
 
     mockedAuthenticate.mockResolvedValue({
       auth: { userId: 'user-123', keyId: 'key-456', keyName: 'Importador' },
@@ -59,7 +68,12 @@ describe('POST /api/v1/entries', () => {
       },
     });
     jest.spyOn(crypto, 'randomUUID').mockReturnValue('generated-uuid-123');
-    mockQuery.mockResolvedValue({ rows: [] });
+    ownerTags = [];
+    mockQuery.mockImplementation(async (sql: string, params: unknown[]) =>
+      sql.includes('unnest(tags)')
+        ? { rows: ownerTags.map((tag) => ({ tag })) }
+        : await mockInsert(sql, params),
+    );
   });
 
   describe('authentication', () => {
@@ -80,7 +94,7 @@ describe('POST /api/v1/entries', () => {
 
       expect(response.status).toBe(401);
       expect(json.error).toBe('Unauthorized');
-      expect(mockSql).not.toHaveBeenCalled();
+      expect(mockInsert).not.toHaveBeenCalled();
     });
 
     it('returns 429 when rate limit is exceeded', async () => {
@@ -104,7 +118,7 @@ describe('POST /api/v1/entries', () => {
       const response = await POST(request);
 
       expect(response.status).toBe(429);
-      expect(mockSql).not.toHaveBeenCalled();
+      expect(mockInsert).not.toHaveBeenCalled();
     });
   });
 
@@ -200,7 +214,7 @@ describe('POST /api/v1/entries', () => {
 
   describe('successful creation', () => {
     it('creates a single entry with valid data', async () => {
-      mockSql.mockResolvedValue({
+      mockInsert.mockResolvedValue({
         rows: [
           {
             id: 'generated-uuid-123',
@@ -235,46 +249,43 @@ describe('POST /api/v1/entries', () => {
       expect(json.data.cantidad).toBe(2500.5);
       expect(response.headers.get('X-RateLimit-Limit')).toBe('60');
 
-      expect(mockQuery).toHaveBeenNthCalledWith(1, 'BEGIN');
-      expect(mockQuery).toHaveBeenNthCalledWith(2, 'COMMIT');
-      expect(mockSql).toHaveBeenCalledTimes(1);
+      expect(mockQuery).toHaveBeenCalledTimes(1);
+      expect(mockInsert).toHaveBeenCalledTimes(1);
+      expect(insertedValues()).toEqual(
+        expect.arrayContaining(['api', 'Importador', 'key-456']),
+      );
       expect(mockEnd).toHaveBeenCalled();
     });
 
     it('creates a batch of entries', async () => {
-      mockSql
-        .mockResolvedValueOnce({
-          rows: [
-            {
-              id: 'generated-uuid-123',
-              fecha: '2024-01-15T10:30:00Z',
-              tipo: 'Salario',
-              accion: 'Ingreso',
-              que: 'Trabajo',
-              plataforma_pago: 'Transferencia',
-              cantidad: 2500,
-              detalle1: null,
-              detalle2: null,
-              quien: 'Yo',
-            },
-          ],
-        })
-        .mockResolvedValueOnce({
-          rows: [
-            {
-              id: 'generated-uuid-123',
-              fecha: '2024-01-16T10:30:00Z',
-              tipo: 'Comida',
-              accion: 'Gasto',
-              que: 'Supermercado',
-              plataforma_pago: 'Tarjeta',
-              cantidad: 150,
-              detalle1: null,
-              detalle2: null,
-              quien: 'Yo',
-            },
-          ],
-        });
+      mockInsert.mockResolvedValueOnce({
+        rows: [
+          {
+            id: 'generated-uuid-123',
+            fecha: '2024-01-15T10:30:00Z',
+            tipo: 'Salario',
+            accion: 'Ingreso',
+            que: 'Trabajo',
+            plataforma_pago: 'Transferencia',
+            cantidad: 2500,
+            detalle1: null,
+            detalle2: null,
+            quien: 'Yo',
+          },
+          {
+            id: 'generated-uuid-123',
+            fecha: '2024-01-16T10:30:00Z',
+            tipo: 'Comida',
+            accion: 'Gasto',
+            que: 'Supermercado',
+            plataforma_pago: 'Tarjeta',
+            cantidad: 150,
+            detalle1: null,
+            detalle2: null,
+            quien: 'Yo',
+          },
+        ],
+      });
 
       const request = mockRequest({
         entries: [
@@ -304,14 +315,14 @@ describe('POST /api/v1/entries', () => {
       expect(json.success).toBe(true);
       expect(Array.isArray(json.data)).toBe(true);
       expect(json.data).toHaveLength(2);
-      expect(mockQuery).toHaveBeenNthCalledWith(1, 'BEGIN');
-      expect(mockQuery).toHaveBeenNthCalledWith(2, 'COMMIT');
-      expect(mockSql).toHaveBeenCalledTimes(2);
+      // One statement, so both are stored or neither.
+      expect(mockQuery).toHaveBeenCalledTimes(1);
+      expect(insertedValues()).toEqual(expect.arrayContaining([2500, 150]));
       expect(mockEnd).toHaveBeenCalled();
     });
 
     it('auto-corrects stale years (>30 days old) to current year', async () => {
-      mockSql.mockResolvedValue({
+      mockInsert.mockResolvedValue({
         rows: [
           {
             id: 'generated-uuid-123',
@@ -344,11 +355,11 @@ describe('POST /api/v1/entries', () => {
       expect(response.status).toBe(201);
       expect(json.success).toBe(true);
       // Verify it succeeded (the date was corrected in the SQL template)
-      expect(mockSql).toHaveBeenCalledTimes(1);
+      expect(mockInsert).toHaveBeenCalledTimes(1);
     });
 
     it('keeps recent dates (<30 days) unchanged', async () => {
-      mockSql.mockResolvedValue({
+      mockInsert.mockResolvedValue({
         rows: [
           {
             id: 'generated-uuid-123',
@@ -381,11 +392,11 @@ describe('POST /api/v1/entries', () => {
       expect(response.status).toBe(201);
       expect(json.success).toBe(true);
       // Verify it succeeded with the original date
-      expect(mockSql).toHaveBeenCalledTimes(1);
+      expect(mockInsert).toHaveBeenCalledTimes(1);
     });
 
     it("defaults quien to 'Yo' when not provided", async () => {
-      mockSql.mockResolvedValue({
+      mockInsert.mockResolvedValue({
         rows: [
           {
             id: 'generated-uuid-123',
@@ -413,11 +424,11 @@ describe('POST /api/v1/entries', () => {
 
       await POST(request);
 
-      expect(mockSql.mock.calls[0]).toContain('Yo');
+      expect(insertedValues()).toContain('Yo');
     });
 
     it('normalizes AI category aliases to standard categories', async () => {
-      mockSql.mockResolvedValue({
+      mockInsert.mockResolvedValue({
         rows: [
           {
             id: 'generated-uuid-123',
@@ -450,13 +461,11 @@ describe('POST /api/v1/entries', () => {
       expect(response.status).toBe(201);
       expect(json.success).toBe(true);
       // Verify the SQL was called with normalized category
-      const sqlCall = mockSql.mock.calls[0];
-      const sqlString = JSON.stringify(sqlCall);
-      expect(sqlString).toContain('Restaurantes');
+      expect(insertedValues()).toContain('Restaurantes');
     });
 
     it('halves cantidad for Joyntlanda expenses (50/50 split)', async () => {
-      mockSql.mockResolvedValue({
+      mockInsert.mockResolvedValue({
         rows: [
           {
             id: 'generated-uuid-123',
@@ -489,12 +498,11 @@ describe('POST /api/v1/entries', () => {
       expect(response.status).toBe(201);
       expect(json.success).toBe(true);
       // Verify SQL was called with halved amount
-      const sqlCall = JSON.stringify(mockSql.mock.calls[0]);
-      expect(sqlCall).toContain('22.5');
+      expect(insertedValues()).toContain(22.5);
     });
 
     it('keeps full cantidad for non-Joyntlanda payments', async () => {
-      mockSql.mockResolvedValue({
+      mockInsert.mockResolvedValue({
         rows: [
           {
             id: 'generated-uuid-123',
@@ -526,12 +534,11 @@ describe('POST /api/v1/entries', () => {
       expect(response.status).toBe(201);
       expect(json.success).toBe(true);
       // Verify SQL keeps full amount
-      const sqlCall = JSON.stringify(mockSql.mock.calls[0]);
-      expect(sqlCall).toContain('45');
+      expect(insertedValues()).toContain(45);
     });
 
     it('associates entry with authenticated user', async () => {
-      mockSql.mockResolvedValue({ rows: [{ id: 'generated-uuid-123' }] });
+      mockInsert.mockResolvedValue({ rows: [{ id: 'generated-uuid-123' }] });
 
       const request = mockRequest({
         fecha: '2024-01-15T10:30:00Z',
@@ -544,13 +551,11 @@ describe('POST /api/v1/entries', () => {
 
       await POST(request);
 
-      expect(mockSql.mock.calls[0]).toContain('user-123');
+      expect(insertedValues()).toContain('user-123');
     });
 
-    it('rolls back the whole batch when one insert fails', async () => {
-      mockSql
-        .mockResolvedValueOnce({ rows: [{ id: 'generated-uuid-123' }] })
-        .mockRejectedValueOnce(new Error('second insert failed'));
+    it('returns 500 for the whole batch when it cannot be stored', async () => {
+      mockInsert.mockRejectedValueOnce(new Error('second entry refused'));
 
       const request = mockRequest({
         entries: [
@@ -576,7 +581,7 @@ describe('POST /api/v1/entries', () => {
       const response = await POST(request);
 
       expect(response.status).toBe(500);
-      expect(mockQuery).toHaveBeenCalledWith('ROLLBACK');
+      expect(mockQuery).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -611,12 +616,8 @@ describe('POST /api/v1/entries', () => {
     }
 
     it('stores and returns tags and a dato', async () => {
-      mockQuery.mockImplementation(async (sql: string) =>
-        sql.includes('unnest(tags)')
-          ? { rows: [{ tag: 'Viaje Amsterdam' }] }
-          : { rows: [] },
-      );
-      mockSql.mockResolvedValue({
+      ownerTags = ['Viaje Amsterdam'];
+      mockInsert.mockResolvedValue({
         rows: [
           insertedRow({
             tags: ['Viaje Amsterdam'],
@@ -641,11 +642,11 @@ describe('POST /api/v1/entries', () => {
       expect(json.data.dato_valor).toBe('172');
       expect(json.data.dato_unidad).toBe('km');
 
-      const values = mockSql.mock.calls[0].slice(1);
+      const values = insertedValues();
       expect(values).toContainEqual(['Viaje Amsterdam']);
       expect(values).toContain(172);
       expect(values).toContain('km');
-      const sqlText = mockSql.mock.calls[0][0].join('?');
+      const sqlText = mockInsert.mock.calls[0][0];
       expect(sqlText).toContain('tags, dato_valor, dato_unidad');
       expect(sqlText).toMatch(/RETURNING[^]*tags, dato_valor, dato_unidad/);
       expect(tagLookupCalls()).toHaveLength(1);
@@ -653,7 +654,7 @@ describe('POST /api/v1/entries', () => {
     });
 
     it('looks up existing tags once for a whole batch', async () => {
-      mockSql.mockResolvedValue({ rows: [insertedRow()] });
+      mockInsert.mockResolvedValue({ rows: [insertedRow()] });
 
       const response = await POST(
         mockRequest({
@@ -670,7 +671,7 @@ describe('POST /api/v1/entries', () => {
     });
 
     it('returns 201 with empty new fields when none are sent', async () => {
-      mockSql.mockResolvedValue({ rows: [insertedRow()] });
+      mockInsert.mockResolvedValue({ rows: [insertedRow()] });
 
       const response = await POST(mockRequest(base));
       const json = await response.json();
@@ -680,18 +681,18 @@ describe('POST /api/v1/entries', () => {
       expect(json.data.dato_valor).toBeNull();
       expect(json.data.dato_unidad).toBeNull();
       expect(tagLookupCalls()).toHaveLength(0);
-      const values = mockSql.mock.calls[0].slice(1);
+      const values = insertedValues();
       expect(values).toContainEqual([]);
     });
 
     it('skips the tag lookup when every tag is blank', async () => {
-      mockSql.mockResolvedValue({ rows: [insertedRow()] });
+      mockInsert.mockResolvedValue({ rows: [insertedRow()] });
 
       const response = await POST(mockRequest({ ...base, tags: ['', '   '] }));
 
       expect(response.status).toBe(201);
       expect(tagLookupCalls()).toHaveLength(0);
-      expect(mockSql.mock.calls[0].slice(1)).toContainEqual([]);
+      expect(insertedValues()).toContainEqual([]);
     });
 
     const ANY_MESSAGE = expect.any(String);
@@ -737,7 +738,7 @@ describe('POST /api/v1/entries', () => {
       expect(response.status).toBe(400);
       expect(json.error).toBe('Bad Request');
       expect(json.message).toEqual(message);
-      expect(mockSql).not.toHaveBeenCalled();
+      expect(mockInsert).not.toHaveBeenCalled();
     });
 
     it('returns 400 when one entry of a batch has a bad dato', async () => {
@@ -750,7 +751,7 @@ describe('POST /api/v1/entries', () => {
       expect(json.message).toBe(
         'dato_valor and dato_unidad must be sent together',
       );
-      expect(mockSql).not.toHaveBeenCalled();
+      expect(mockInsert).not.toHaveBeenCalled();
     });
 
     it('keeps 422 for errors in the other fields', async () => {
@@ -770,7 +771,7 @@ describe('POST /api/v1/entries', () => {
 
   describe('error handling', () => {
     it('returns 500 when database throws', async () => {
-      mockSql.mockRejectedValue(new Error('DB connection failed'));
+      mockInsert.mockRejectedValue(new Error('DB connection failed'));
 
       const request = mockRequest({
         fecha: '2024-01-15T10:30:00Z',
@@ -786,7 +787,6 @@ describe('POST /api/v1/entries', () => {
 
       expect(response.status).toBe(500);
       expect(json.error).toBe('Internal Server Error');
-      expect(mockQuery).toHaveBeenCalledWith('ROLLBACK');
       expect(mockEnd).toHaveBeenCalled();
     });
   });

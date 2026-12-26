@@ -1,8 +1,8 @@
-import { createClient } from '@vercel/postgres';
 import { getServerSession } from 'next-auth';
 import { type NextRequest, NextResponse } from 'next/server';
 
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';
+import { duplicateEntryById } from '@/lib/entries/repo';
 
 export async function POST(
   _request: NextRequest,
@@ -18,73 +18,16 @@ export async function POST(
   const userId = session.user.id;
 
   try {
-    const client = createClient();
-    await client.connect();
+    const entry = await duplicateEntryById(id, userId, { via: 'duplicate' });
 
-    try {
-      // First, get the entry to duplicate
-      const { rows } = await client.sql`
-        SELECT * FROM finance_entries 
-        WHERE id = ${id} AND user_id = ${userId}
-      `;
-
-      if (rows.length === 0) {
-        return NextResponse.json(
-          { error: 'Entry not found or access denied' },
-          { status: 404 },
-        );
-      }
-
-      const entry = rows[0];
-      const newId = crypto.randomUUID();
-
-      // Create a new entry with the same data but a new ID
-      /* eslint-disable @typescript-eslint/prefer-nullish-coalescing -- tagged SQL template: empty-string entry fields are intentionally normalized to NULL/'Yo' */
-      const result = await client.sql`
-        INSERT INTO finance_entries (
-          id, 
-          fecha, 
-          tipo, 
-          accion, 
-          que, 
-          plataforma_pago, 
-          cantidad, 
-          detalle1, 
-          detalle2, 
-          quien,
-          tags,
-          dato_valor,
-          dato_unidad,
-          user_id,
-          created_at,
-          updated_at
-        )
-        VALUES (
-          ${newId},
-          ${entry.fecha},
-          ${entry.tipo},
-          ${entry.accion},
-          ${entry.que},
-          ${entry.plataforma_pago},
-          ${entry.cantidad},
-          ${entry.detalle1 || null},
-          ${entry.detalle2 || null},
-          ${entry.quien || 'Yo'},
-          ${entry.tags ?? []}::text[],
-          ${entry.dato_valor ?? null}::numeric,
-          ${entry.dato_unidad ?? null},
-          ${userId},
-          NOW(),
-          NOW()
-        )
-        RETURNING *
-      `;
-      /* eslint-enable @typescript-eslint/prefer-nullish-coalescing */
-
-      return NextResponse.json(result.rows[0]);
-    } finally {
-      await client.end();
+    if (!entry) {
+      return NextResponse.json(
+        { error: 'Entry not found or access denied' },
+        { status: 404 },
+      );
     }
+
+    return NextResponse.json(entry);
   } catch (error) {
     console.error('Database Error:', error);
     return NextResponse.json(

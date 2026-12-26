@@ -1,4 +1,3 @@
-import { createClient } from '@vercel/postgres';
 import { type NextRequest, NextResponse } from 'next/server';
 import { ZodError } from 'zod';
 
@@ -11,7 +10,7 @@ import {
 } from '@/lib/api-validation';
 import type { CreateEntryInput } from '@/lib/api-validation';
 import { parseDato } from '@/lib/entries/dato';
-import { listUserTags } from '@/lib/entries/repo';
+import { insertEntryRows, listUserTags } from '@/lib/entries/repo';
 import { normalizeTags } from '@/lib/entries/tags';
 import { logger } from '@/lib/logger';
 
@@ -258,82 +257,34 @@ export async function POST(request: NextRequest) {
   }
 
   // 4. Insert into database
-  const client = createClient();
-  await client.connect();
-
-  devLog(`[${timestamp}] 💾 DB Connection #${requestId}: connected`);
-
   try {
-    await client.query('BEGIN');
-    devLog(`[${timestamp}] 🔃 Transaction #${requestId}: BEGIN`);
-
-    const createdEntries: {
-      id: string;
-      fecha: string;
-      tipo: string;
-      accion: string;
-      que: string;
-      plataforma_pago: string;
-      cantidad: number;
-      detalle1: string | null;
-      detalle2: string | null;
-      quien: string;
-      tags: string[];
-      dato_valor: string | null;
-      dato_unidad: string | null;
-    }[] = [];
-
     // One lookup per request, and only when some entry has a tag, so the
     // stored spelling matches the tags the user already has.
     const existingTags = entriesToCreate.some((entry) => entry.tags.length > 0)
-      ? await listUserTags(auth.userId, client)
+      ? await listUserTags(auth.userId)
       : [];
 
-    for (const [index, entry] of entriesToCreate.entries()) {
-      const id = crypto.randomUUID();
-      devLog(`[${timestamp}] 📝 Insert #${requestId} [${index}]:`, {
-        id,
-        tipo: entry.tipo,
-        accion: entry.accion,
-        que: entry.que,
-        cantidad: entry.cantidad,
-        user_id: auth.userId,
-      });
-
-      // The pg driver sends a JS array as a Postgres array; the template's
-      // types only list scalars.
-      const tags = normalizeTags(entry.tags, existingTags) as unknown as string;
-      const dato = parseDato(entry.dato_valor, entry.dato_unidad);
-
-      const result = await client.sql`
-        INSERT INTO finance_entries (
-          id, fecha, tipo, accion, que, plataforma_pago, cantidad, detalle1, detalle2, quien, user_id,
-          tags, dato_valor, dato_unidad
-        ) VALUES (
-          ${id},
-          ${entry.fecha}::timestamptz,
-          ${entry.tipo},
-          ${entry.accion},
-          ${entry.que},
-          ${entry.plataforma_pago},
-          ${entry.cantidad},
-          ${entry.detalle1 ?? null},
-          ${entry.detalle2 ?? null},
-          ${entry.quien},
-          ${auth.userId},
-          ${tags}::text[],
-          ${dato?.dato_valor ?? null},
-          ${dato?.dato_unidad ?? null}
-        )
-        RETURNING id, fecha, tipo, accion, que, plataforma_pago, cantidad, detalle1, detalle2, quien,
-          tags, dato_valor, dato_unidad
-      `;
-      createdEntries.push(result.rows[0] as (typeof createdEntries)[0]);
-    }
-
-    await client.query('COMMIT');
-    devLog(
-      `[${timestamp}] ✅ Transaction #${requestId}: COMMIT - ${createdEntries.length} entries created`,
+    // One statement: all entries of a batch are stored, or none.
+    const createdEntries = await insertEntryRows(
+      entriesToCreate.map((entry) => {
+        const dato = parseDato(entry.dato_valor, entry.dato_unidad);
+        return {
+          fecha: entry.fecha,
+          tipo: entry.tipo,
+          accion: entry.accion,
+          que: entry.que,
+          plataforma_pago: entry.plataforma_pago,
+          cantidad: entry.cantidad,
+          detalle1: entry.detalle1 ?? null,
+          detalle2: entry.detalle2 ?? null,
+          quien: entry.quien,
+          tags: normalizeTags(entry.tags, existingTags),
+          dato_valor: dato?.dato_valor ?? null,
+          dato_unidad: dato?.dato_unidad ?? null,
+        };
+      }),
+      auth.userId,
+      { via: 'api', key: { id: auth.keyId, name: auth.keyName } },
     );
 
     devLog(`[${timestamp}] 🎉 Response #${requestId}: 201 Created`, {
@@ -349,7 +300,6 @@ export async function POST(request: NextRequest) {
       { status: 201, headers: rateLimitHeaders },
     );
   } catch (error) {
-    await client.query('ROLLBACK').catch(() => undefined);
     console.error(`[${timestamp}] ❌ Error #${requestId}:`, {
       error: error instanceof Error ? error.message : String(error),
       stack: error instanceof Error ? error.stack : undefined,
@@ -360,7 +310,6 @@ export async function POST(request: NextRequest) {
       { status: 500, headers: rateLimitHeaders },
     );
   } finally {
-    await client.end();
     devLog(`[${timestamp}] 🔚 Request #${requestId}: completed\n`);
   }
 }
