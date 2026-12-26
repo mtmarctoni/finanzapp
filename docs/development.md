@@ -74,7 +74,7 @@ Use pnpm, never npm or npx. `package.json` pins the versions of Node.js and pnpm
 | `db:seed` (or `seed:dev`)            | Add sample data for the first user in `DEV_CREDENTIALS`                                                                                                       |
 | `db:reset`                           | Drop every table of the local database, build them again and add the sample data                                                                              |
 | `db:baseline`                        | One time only, for a database that was built by hand: note in `schema_migrations` that the existing migrations are already applied                            |
-| `reset:test`                         | Put the entries and recurring records of `test@example.com` back to a known state, for the browser tests                                                      |
+| `reset:test`                         | Put the entries, recurring records and cash movements of `test@example.com` back to a known state, for the browser tests                                      |
 | `captures:check`                     | Let the app read a folder of private screenshots and compare what it finds with the answers you wrote down; every picture uses one read of Groq's daily limit |
 | `setup:hooks`                        | Point `core.hooksPath` at `.githooks`                                                                                                                         |
 | `audit` / `audit:high` / `audit:all` | `pnpm audit` at critical / high / any level                                                                                                                   |

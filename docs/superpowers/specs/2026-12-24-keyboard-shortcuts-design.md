@@ -34,8 +34,8 @@ category reached with Tab saves the record instead of choosing that category.
 - No command menu, no custom keys, no switch to turn the keys off.
 - No keys for the charts and filters in Análisis.
 - No J/K, no key to tick several rows, no "save and add another".
-- No list keys in the Caja fuerte history: its rows only have a delete button.
-- Cripto, Caja fuerte and Recurrentes keep the browser question before a delete.
+- No list keys in the Caja débil history: its rows only have a delete button.
+- Cripto, Caja débil and Recurrentes keep the browser question before a delete.
 - No new dependency, no database change, no API change.
 
 ## Approaches
@@ -59,12 +59,13 @@ category reached with Tab saves the record instead of choosing that category.
 | `⌘↵` or `Ctrl+↵`            | Saves the form you are in                                                                                                                                            |
 | `N`                         | Opens Nuevo registro; while a record is being saved, it starts the next one                                                                                          |
 | `A`                         | Opens the Asistente                                                                                                                                                  |
-| `G`, then `I R A E F C T P` | Goes to Inicio, Registros, Análisis, rEcurrentes, caja Fuerte, Cripto, capTuras, Perfil                                                                              |
+| `G`, then `I R A E F C T P` | Goes to Inicio, Registros, Análisis, rEcurrentes, F for Caja débil, Cripto, capTuras, Perfil                                                                         |
 | `B` or `/`                  | Goes to the search field (Registros, Recurrentes, Cripto)                                                                                                            |
 | `↓` `↑`                     | Moves through the rows (Registros, Recurrentes, Cripto, Capturas); from the search field, `↓` goes to the first row, and searches first for text that was only typed |
 | `↵`                         | Presses the first button of the row: opens the record; Confirmar in Capturas; Editar in Cripto                                                                       |
 | `E`, `D`, `⌫` or `Supr`     | Edits, duplicates or deletes the marked row, or the record in the open window                                                                                        |
 | `⌘Z` or `Ctrl+Z`            | Presses Deshacer while that message is on screen                                                                                                                     |
+| `M`                         | Shows or hides the amounts (Caja débil)                                                                                                                              |
 | `⇧←` `⇧→`                   | Previous and next page (Registros, Cripto)                                                                                                                           |
 | `?`                         | Shows all the keys                                                                                                                                                   |
 | `Esc`                       | Closes the open window, and now also the Asistente                                                                                                                   |
@@ -100,8 +101,8 @@ Pages need Shift because the plain arrows scroll the wide table sideways.
 ### 3. Saving with ⌘↵
 
 It works in the full form (new and edit), the quick-add window, Recurrentes,
-Cripto and both Caja fuerte forms. In the cash count it first presses Comparar,
-then Guardar ajuste. In "Escribir con IA" it presses Usar IA.
+Cripto and the Caja débil forms. In the cash count it first presses Comparar,
+then Guardar recuento. In "Escribir con IA" it presses Usar IA.
 
 - What you were doing is finished first: the option you moved to is taken, a
   typed tag is added, a new category name is used. Then the form saves.

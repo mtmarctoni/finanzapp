@@ -17,3 +17,8 @@ if (typeof TextEncoder === 'undefined') {
 if (typeof TextDecoder === 'undefined') {
   global.TextDecoder = require('util').TextDecoder;
 }
+
+// The jsdom of Jest 29 has no crypto.randomUUID.
+if (typeof crypto.randomUUID === 'undefined') {
+  crypto.randomUUID = require('crypto').randomUUID;
+}

@@ -1,132 +1,146 @@
 'use client';
 
-import { CheckCircle2 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { useRef, useState } from 'react';
 
-import { Money } from '@/components/dashboard/money';
-import { SaveError } from '@/components/safebox/save-error';
+import { bringIntoView } from '@/components/bring-into-view';
+import { formTimeZone } from '@/components/entry-date';
 import { isTouchScreen } from '@/components/shortcuts/first-field';
 import { SaveHint } from '@/components/shortcuts/save-hint';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { euroInput, INVALID_AMOUNT, readEuros } from '@/lib/entries/amount';
+import { DialogDescription } from '@/components/ui/dialog';
+import { useNow } from '@/hooks/use-now';
 import {
-  SafeboxRequestError,
   createSafeboxMovement,
-  getSafeboxSummary,
+  getSafebox,
+  SafeboxRequestError,
 } from '@/lib/safebox-data';
-import { cn, formatCurrency } from '@/lib/utils';
+import { NO_BILLS } from '@/lib/safebox/bills';
+import { differenceFrom, isMatch } from '@/lib/safebox/replay';
+import type { Bills } from '@/types/finance';
+
+import { BillsInput } from './bills-input';
+import { SaveError } from './save-error';
+import { differenceText, sinceText } from './words';
+
+/** The button that had the cursor is gone. In a field, the cursor stays there. */
+function takeCursor(button: HTMLElement | null) {
+  if (!(document.activeElement instanceof HTMLInputElement)) button?.focus();
+}
 
 /**
- * Physical-count check: the user counts the cash in the safe and types the
- * real amount. A difference never rewrites the ledger silently — it shows
- * the variance and, only on confirmation, appends a signed adjustment with
- * a note so the history keeps explaining the expected balance.
+ * The person counts first, and only then the app says if it matches. So this
+ * form never says how much should be there.
  */
-
 export function SafeboxCountForm({
-  onDone,
+  id,
+  onSaved,
+  onClose,
 }: {
-  onDone: (saved: boolean) => void;
-}) {
-  const [expected, setExpected] = useState<number | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
+  /** Of the row that this form saves. */
+  id: string;
+  onSaved: () => void;
+  onClose: () => void;
+}): React.JSX.Element {
+  const now = useNow();
+  const firstField = useRef<HTMLInputElement>(null);
+  const [bills, setBills] = useState(NO_BILLS);
+  const [isBusy, setIsBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  /** Why these bills do not match. */
+  const [mismatch, setMismatch] = useState<{
+    what: string;
+    since: string;
+  } | null>(null);
+  /** Said after a save that needed no question. */
+  const [result, setResult] = useState<string | null>(null);
 
-  const countedRef = useRef<HTMLInputElement>(null);
-  const [countedRaw, setCountedRaw] = useState('');
-  const [unreadable, setUnreadable] = useState(false);
-  const [compared, setCompared] = useState(false);
-  const [note, setNote] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [serverError, setServerError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    void getSafeboxSummary()
-      .then((summary) => {
-        if (cancelled) return;
-        if (summary) setExpected(summary.balance);
-        else setLoadError(true);
-      })
-      .finally(() => {
-        if (!cancelled) setIsLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  // The window opens before the field exists, so it takes the cursor itself.
-  useEffect(() => {
-    if (!isLoading && !isTouchScreen()) countedRef.current?.focus();
-  }, [isLoading]);
-
-  const counted = countedRaw === '' ? null : readEuros(countedRaw);
-  const varianceCents =
-    expected !== null && counted !== null
-      ? Math.round(counted * 100) - Math.round(expected * 100)
-      : null;
-  const variance = varianceCents !== null ? varianceCents / 100 : null;
-
-  const handleCountedChange = (raw: string) => {
-    setCountedRaw(raw);
-    setUnreadable(false);
-    setCompared(false);
-    setServerError(null);
+  const start = () => {
+    setIsBusy(true);
+    setError(null);
+  };
+  const stop = (reason: string | null) => {
+    setIsBusy(false);
+    setError(reason);
   };
 
-  const handleCompare = () => {
-    if (counted === null || expected === null) return;
-    if (Number.isNaN(counted)) {
-      setUnreadable(true);
-      countedRef.current?.focus();
+  /** True when it is stored. The buttons then stay off: the form is done. */
+  const save = async () => {
+    try {
+      await createSafeboxMovement({ id, movementType: 'count', bills });
+    } catch (reason) {
+      stop(
+        reason instanceof SafeboxRequestError
+          ? reason.message
+          : 'No se pudo guardar el recuento.',
+      );
+      return false;
+    }
+    onSaved();
+    return true;
+  };
+
+  const compare = async () => {
+    start();
+    // Another device may have changed it since the page was loaded.
+    const state = await getSafebox();
+    // The person closed the window meanwhile.
+    if (!firstField.current) return;
+    if (!state) {
+      stop('No se pudo comparar. Inténtalo de nuevo.');
       return;
     }
-    setNote(
-      `Recuento físico: esperados ${formatCurrency(expected)}, contados ${formatCurrency(counted)}.`,
+    const difference = differenceFrom(
+      state.rows.length > 0 ? state : null,
+      bills,
     );
-    setCompared(true);
-  };
-
-  const handleAdjust = async () => {
-    if (variance === null || variance === 0 || !note.trim()) return;
-    setIsSubmitting(true);
-    setServerError(null);
-    try {
-      await createSafeboxMovement({
-        movementType: 'adjustment',
-        amount: variance,
-        note: note.trim(),
-        movementDate: new Date().toISOString(),
+    if (difference && !isMatch(difference)) {
+      setMismatch({
+        what: differenceText(difference),
+        since: sinceText(state.rows, now, formTimeZone()),
       });
-      onDone(true);
-    } catch (error) {
-      setServerError(
-        error instanceof SafeboxRequestError
-          ? error.message
-          : 'No se pudo registrar el ajuste.',
+      stop(null);
+      return;
+    }
+    if (await save()) {
+      setResult(
+        difference ? 'Cuadra. Recuento guardado.' : 'Recuento guardado.',
       );
-    } finally {
-      setIsSubmitting(false);
     }
   };
 
-  if (isLoading) {
-    return <p className="py-6 text-[14px] text-subtle">Cargando…</p>;
-  }
+  const saveAnyway = async () => {
+    start();
+    if (await save()) onClose();
+  };
 
-  if (loadError || expected === null) {
+  const change = (next: Bills) => {
+    // The answer on its way belongs to these numbers.
+    if (isBusy) return;
+    setBills(next);
+    setMismatch(null);
+    setError(null);
+  };
+
+  const countAgain = () => {
+    change(bills);
+    if (isTouchScreen()) return;
+    firstField.current?.focus();
+    firstField.current?.select();
+  };
+
+  if (result) {
     return (
-      <div>
-        <h2 className="text-[20px] font-bold tracking-[-0.02em]">
-          Contar efectivo
-        </h2>
-        <p role="alert" className="mt-3 text-[13px] text-negative">
-          No se pudo cargar el saldo esperado. Inténtalo de nuevo.
+      <div className="mt-3 space-y-5">
+        <p
+          role="status"
+          className="flex items-center gap-3 rounded-[16px] bg-positive/10 px-4 py-3 text-[15px] font-medium"
+        >
+          <CheckCircle2 className="h-5 w-5 shrink-0 text-positive" />
+          {result}
         </p>
-        <div className="mt-5 flex justify-end">
-          <Button variant="secondary" onClick={() => onDone(false)}>
+        <div className="flex justify-end">
+          <Button ref={takeCursor} variant="secondary" onClick={onClose}>
             Cerrar
           </Button>
         </div>
@@ -135,136 +149,79 @@ export function SafeboxCountForm({
   }
 
   return (
-    <div>
-      <h2 className="text-[20px] font-bold tracking-[-0.02em]">
-        Contar efectivo
-      </h2>
-      <p className="mt-1 text-[13px] leading-snug text-subtle">
-        Cuenta el efectivo real de la caja fuerte y comparalo con lo que debería
-        haber según los movimientos registrados.
-      </p>
+    <>
+      <DialogDescription className="text-[13px] leading-snug text-subtle">
+        Cuenta los billetes que hay en la caja. Después la app te dice si
+        cuadra.
+      </DialogDescription>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void compare();
+        }}
+        className="mt-4 space-y-4"
+      >
+        <BillsInput value={bills} onChange={change} firstRef={firstField} />
 
-      <div className="mt-5 space-y-4">
-        <div className="rounded-[16px] border border-hairline bg-surface-2 px-4 py-3">
-          <p className="text-[13px] font-medium text-subtle">
-            Efectivo esperado
-          </p>
-          <p className="num mt-1 text-[24px] font-semibold">
-            <Money amount={expected} tailClassName="text-[0.7em]" />
-          </p>
-        </div>
-
-        <div>
-          <label
-            htmlFor="safebox-counted"
-            className="text-[13px] font-medium text-subtle"
+        {mismatch && (
+          <div
+            ref={bringIntoView}
+            role="alert"
+            className="flex gap-3 rounded-[16px] bg-negative/10 p-3.5"
           >
-            Efectivo contado
-          </label>
-          <Input
-            {...euroInput(countedRaw, handleCountedChange)}
-            ref={countedRef}
-            id="safebox-counted"
-            placeholder="0,00"
-            aria-invalid={unreadable}
-            aria-describedby="safebox-counted-error"
-            className="num mt-1.5"
-          />
-          {unreadable && (
-            <p
-              id="safebox-counted-error"
-              className="mt-1.5 text-[13px] font-medium text-negative"
-            >
-              {INVALID_AMOUNT}
-            </p>
-          )}
-        </div>
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-negative" />
+            <div className="space-y-1 text-[13px] leading-snug text-subtle">
+              <p className="text-[16px] font-semibold text-foreground">
+                {mismatch.what}
+              </p>
+              <p>{mismatch.since}</p>
+              <p className="text-[12px] text-faint">
+                Si lo recuerdas más tarde, anótalo con su fecha.
+              </p>
+            </div>
+          </div>
+        )}
 
-        {!compared && (
-          <div className="flex justify-end">
+        {error && <SaveError message={error} />}
+
+        {mismatch ? (
+          <div key="mismatch" className="flex justify-end gap-2 pt-1">
+            <Button
+              ref={takeCursor}
+              type="button"
+              variant="secondary"
+              onClick={countAgain}
+              disabled={isBusy}
+            >
+              Volver a contar
+            </Button>
+            <Button
+              type="button"
+              data-shortcut="save"
+              onClick={saveAnyway}
+              disabled={isBusy}
+            >
+              {isBusy ? 'Guardando…' : 'Guardar recuento'}
+              {!isBusy && <SaveHint />}
+            </Button>
+          </div>
+        ) : (
+          <div key="count" className="flex justify-end gap-2 pt-1">
             <Button
               type="button"
               variant="secondary"
-              data-shortcut="save"
-              onClick={handleCompare}
-              disabled={counted === null}
+              onClick={onClose}
+              disabled={isBusy}
             >
-              Comparar
+              Cancelar
+            </Button>
+            <Button type="submit" data-shortcut="save" disabled={isBusy}>
+              {isBusy ? 'Comparando…' : 'Comparar'}
+              {!isBusy && <SaveHint />}
             </Button>
           </div>
         )}
-
-        {compared && variance === 0 && (
-          <div className="flex items-center gap-3 rounded-[16px] bg-positive/10 px-4 py-3">
-            <CheckCircle2 className="h-5 w-5 shrink-0 text-positive" />
-            <p className="text-[14px] font-medium">
-              Cuadra perfectamente: no hace falta ningún ajuste.
-            </p>
-          </div>
-        )}
-
-        {compared && variance !== null && variance !== 0 && (
-          <div className="space-y-4">
-            <div className="rounded-[16px] border border-hairline bg-surface-2 px-4 py-3">
-              <p className="text-[13px] font-medium text-subtle">Diferencia</p>
-              <p
-                className={cn(
-                  'num mt-1 text-[24px] font-semibold',
-                  variance > 0 && 'text-positive',
-                )}
-              >
-                <Money amount={variance} signed tailClassName="text-[0.7em]" />
-              </p>
-              <p className="mt-1 text-[12px] leading-snug text-faint">
-                Revisa primero si falta algún movimiento por registrar. Si la
-                diferencia es real, guárdala como ajuste para que el saldo
-                esperado vuelva a cuadrar.
-              </p>
-            </div>
-
-            <div>
-              <label
-                htmlFor="safebox-count-note"
-                className="text-[13px] font-medium text-subtle"
-              >
-                Motivo del ajuste
-              </label>
-              <Input
-                id="safebox-count-note"
-                value={note}
-                onChange={(event) => setNote(event.target.value)}
-                type="text"
-                maxLength={255}
-                className="mt-1.5"
-              />
-            </div>
-
-            {serverError && <SaveError message={serverError} />}
-          </div>
-        )}
-
-        <div className="flex justify-end gap-2 pt-1">
-          <Button
-            variant="secondary"
-            onClick={() => onDone(false)}
-            disabled={isSubmitting}
-          >
-            {compared && variance === 0 ? 'Cerrar' : 'Cancelar'}
-          </Button>
-          {compared && variance !== null && variance !== 0 && (
-            <Button
-              data-shortcut="save"
-              onClick={handleAdjust}
-              disabled={isSubmitting || !note.trim()}
-            >
-              {isSubmitting
-                ? 'Guardando…'
-                : `Guardar ajuste de ${formatCurrency(variance)}`}
-              {!isSubmitting && <SaveHint />}
-            </Button>
-          )}
-        </div>
-      </div>
-    </div>
+      </form>
+    </>
   );
 }

@@ -255,60 +255,53 @@ export type CryptoPortfolioOverview = {
   missingPrices: string[];
 };
 
-/**
- * Safebox movement types
- *
- * - `opening`: the initial cash count that starts the safebox ledger
- * - `deposit`: cash put into the safe (not income)
- * - `withdrawal`: cash taken out of the safe, e.g. into the wallet (not an
- *   expense; later wallet spending is a normal finance entry)
- * - `adjustment`: signed correction after a physical count (counted minus
- *   expected), never zero
- */
-export type SafeboxMovementType =
-  | 'opening'
-  | 'deposit'
-  | 'withdrawal'
-  | 'adjustment';
+/** How many bills of each value. */
+export type Bills = Record<500 | 200 | 100 | 50, number>;
+
+/** Counted minus expected. `bills` is null when only the amount was known before. */
+export type SafeboxDifference = { amount: number; bills: Bills | null };
 
 /**
- * Safebox movement record. Amounts are positive magnitudes for
- * opening/deposit/withdrawal and signed for adjustment.
+ * One row of the cash box.
+ *
+ * - `deposit` and `withdrawal`: cash put in or taken out. Neither is income
+ *   nor an expense: the money only changes its place.
+ * - `count`: the bills that were there at that moment.
+ * - `opening` and `adjustment`: only in rows from before the app knew bills.
+ *   The adjustment is the one with a signed amount.
  */
-export type SafeboxMovement = {
+export type SafeboxRow = {
   id: string;
-  movementType: SafeboxMovementType;
+  movementType: 'opening' | 'deposit' | 'withdrawal' | 'adjustment' | 'count';
   amount: number;
+  /** Null in a row from before the app knew bills. */
+  bills: Bills | null;
   note: string | null;
   movementDate: string;
   createdAt: string;
+  /** The cash right after this row. */
+  balanceAfter: number;
+  /** Only of a count. Null when it is the first row of all. */
+  difference: SafeboxDifference | null;
 };
 
-/** Input for recording a new safebox movement. */
-export type SafeboxMovementInput = {
-  movementType: SafeboxMovementType;
+/** The cash now, and every row, newest first. */
+export type SafeboxState = {
   amount: number;
-  note?: string | null;
-  movementDate: string;
+  bills: Bills | null;
+  rows: SafeboxRow[];
 };
 
 /**
- * Aggregated safebox state. The balance is derived from every movement, so
- * it always matches the history: opening + deposits - withdrawals +
- * adjustments.
+ * What the app writes. Without a date it is now, by the clock of the server.
+ * Each window makes its own id: a save that is sent again is still one row.
  */
-export type SafeboxSummary = {
-  balance: number;
-  totalIn: number;
-  totalOut: number;
-  totalAdjustments: number;
-  movementCount: number;
-  hasOpening: boolean;
-};
-
-/** A movement annotated with the safebox balance right after it happened. */
-export type SafeboxMovementWithBalance = SafeboxMovement & {
-  balanceAfter: number;
+export type NewSafeboxMovement = {
+  id: string;
+  movementType: 'deposit' | 'withdrawal' | 'count';
+  bills: Bills;
+  note?: string | null;
+  movementDate?: string;
 };
 
 /**

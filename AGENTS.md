@@ -40,7 +40,7 @@ with the owner's real data.
 | Capturas          | `/records/captures`              | `components/captures/`, `lib/captures/`                                                          |
 | Análisis          | `/analytics`, `/analytics/tipo`  | `components/analytics/`, `hooks/use-analytics-data.ts`                                           |
 | Recurrentes       | `/recurring`                     | `components/recurring/`, `lib/recurringActions.ts`                                               |
-| Caja fuerte       | `/safebox`                       | `components/safebox/`, `lib/safebox/`                                                            |
+| Caja débil        | `/cash`                          | `components/safebox/`, `lib/safebox/`                                                            |
 | Cripto            | `/investment/crypto`             | `components/crypto/`, `lib/crypto/`                                                              |
 | Perfil            | `/user`                          | `components/api-key-manager.tsx`, `lib/api-keys.ts`                                              |
 | Asistente         | a panel on every page            | `components/ai/ChatWidget.tsx`, `lib/ai/`, `app/api/ai/`                                         |

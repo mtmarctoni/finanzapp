@@ -182,6 +182,8 @@ export function KeyboardShortcuts(): null {
         case 'b':
         case '/':
           return focusSearch();
+        case 'm':
+          return pressButton(findTarget('reveal'));
         case '?':
           openShortcuts();
           return true;

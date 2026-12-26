@@ -1,27 +1,17 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
-import { SafeboxCountForm } from '@/components/safebox/safebox-count-form';
-import {
-  type SafeboxMovementFormMode,
-  SafeboxMovementForm,
-} from '@/components/safebox/safebox-movement-form';
 import { focusFirstField } from '@/components/shortcuts/first-field';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import type { SafeboxRow } from '@/types/finance';
 
-/**
- * The safebox page's widgets fetch on the client, so they talk through
- * window events instead of shared state — the same pattern as the crypto
- * module: one event opens the form sheet, the other tells the overview and
- * the history to reload after a save.
- */
+import { SafeboxCountForm } from './safebox-count-form';
+import { SafeboxMovementForm } from './safebox-movement-form';
 
-export type SafeboxFormMode = SafeboxMovementFormMode | 'count';
+export type SafeboxFormMode = 'deposit' | 'withdrawal' | 'count';
 
 const OPEN_FORM_EVENT = 'finanzapp:safebox-open-form';
-const SAFEBOX_CHANGED_EVENT = 'finanzapp:safebox-changed';
 
 export function openSafeboxForm(mode: SafeboxFormMode) {
   window.dispatchEvent(
@@ -29,63 +19,72 @@ export function openSafeboxForm(mode: SafeboxFormMode) {
   );
 }
 
-function notifySafeboxChanged() {
-  window.dispatchEvent(new Event(SAFEBOX_CHANGED_EVENT));
-}
-
-/** Re-runs `reload` whenever a safebox movement is saved or removed. */
-export function useSafeboxChanged(reload: () => void) {
-  useEffect(() => {
-    window.addEventListener(SAFEBOX_CHANGED_EVENT, reload);
-    return () => window.removeEventListener(SAFEBOX_CHANGED_EVENT, reload);
-  }, [reload]);
-}
-
-const MODE_TITLES: Record<SafeboxFormMode, string> = {
-  opening: 'Saldo inicial',
+const TITLES: Record<SafeboxFormMode, string> = {
   deposit: 'Ingresar efectivo',
   withdrawal: 'Retirar efectivo',
   count: 'Contar efectivo',
 };
 
-/** The page's one form sheet, for movements and the physical count. */
-export function SafeboxFormSheet() {
-  const router = useRouter();
-  const [open, setOpen] = useState(false);
-  const [mode, setMode] = useState<SafeboxFormMode>('deposit');
-  // Remount the form per opening so it always starts clean.
-  const [formKey, setFormKey] = useState(0);
+/** The one window of the page, for its three forms. */
+export function SafeboxFormSheet({
+  rows,
+  onOpen,
+  onSaved,
+}: {
+  rows: SafeboxRow[];
+  /** Loads the rows again. They can be older than a count on another device. */
+  onOpen: () => void;
+  /** Loads the page again. */
+  onSaved: () => void;
+}): React.JSX.Element {
+  // The form stays in here while its window closes. Each opening has its own
+  // id: it starts with an empty form, and it saves one row, also when the
+  // person has to press twice.
+  const [{ id, mode, isOpen }, setForm] = useState<{
+    id: string;
+    mode: SafeboxFormMode;
+    isOpen: boolean;
+  }>({ id: '', mode: 'deposit', isOpen: false });
 
   useEffect(() => {
-    const handler = (event: Event) => {
-      setMode((event as CustomEvent<SafeboxFormMode>).detail);
-      setFormKey((key) => key + 1);
-      setOpen(true);
+    const open = (event: Event) => {
+      const { detail } = event as CustomEvent<SafeboxFormMode>;
+      setForm({ id: crypto.randomUUID(), mode: detail, isOpen: true });
+      onOpen();
     };
-    window.addEventListener(OPEN_FORM_EVENT, handler);
-    return () => window.removeEventListener(OPEN_FORM_EVENT, handler);
-  }, []);
+    window.addEventListener(OPEN_FORM_EVENT, open);
+    return () => window.removeEventListener(OPEN_FORM_EVENT, open);
+  }, [onOpen]);
 
-  const handleDone = (saved: boolean) => {
-    setOpen(false);
-    if (saved) {
-      notifySafeboxChanged();
-      router.refresh();
-    }
-  };
+  // A save can end after its window was closed and the next one was opened.
+  const close = () =>
+    setForm((last) => (last.id === id ? { ...last, isOpen: false } : last));
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={isOpen} onOpenChange={(open) => !open && close()}>
       <DialogContent
-        aria-describedby={undefined}
         onOpenAutoFocus={focusFirstField}
-        className="sm:max-w-md"
+        className="gap-1 sm:max-w-md"
       >
-        <DialogTitle className="sr-only">{MODE_TITLES[mode]}</DialogTitle>
+        <DialogTitle className="text-[20px] font-bold tracking-[-0.02em]">
+          {TITLES[mode]}
+        </DialogTitle>
         {mode === 'count' ? (
-          <SafeboxCountForm key={formKey} onDone={handleDone} />
+          <SafeboxCountForm
+            key={id}
+            id={id}
+            onSaved={onSaved}
+            onClose={close}
+          />
         ) : (
-          <SafeboxMovementForm key={formKey} mode={mode} onDone={handleDone} />
+          <SafeboxMovementForm
+            key={id}
+            id={id}
+            mode={mode}
+            rows={rows}
+            onSaved={onSaved}
+            onClose={close}
+          />
         )}
       </DialogContent>
     </Dialog>
