@@ -1,6 +1,8 @@
-import { sql } from '@vercel/postgres';
+import { db, sql } from '@vercel/postgres';
 
 import { requireLocalDatabase } from '../lib/db-local';
+
+import { fillEveryTable } from './db/every-table';
 
 requireLocalDatabase();
 
@@ -208,6 +210,9 @@ async function resetTestUserData() {
          AND tipo IS NOT NULL AND TRIM(tipo) <> ''
       ON CONFLICT (user_id, name) DO NOTHING
     `;
+
+    const client = await db.connect();
+    await fillEveryTable(client);
 
     console.log('Test user data reset complete.');
   } catch (error) {
