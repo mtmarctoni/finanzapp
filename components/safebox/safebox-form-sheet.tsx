@@ -28,9 +28,12 @@ const TITLES: Record<SafeboxFormMode, string> = {
 /** The one window of the page, for its three forms. */
 export function SafeboxFormSheet({
   rows,
+  onOpen,
   onSaved,
 }: {
   rows: SafeboxRow[];
+  /** Loads the rows again. They can be older than a count on another device. */
+  onOpen: () => void;
   /** Loads the page again. */
   onSaved: () => void;
 }): React.JSX.Element {
@@ -47,10 +50,11 @@ export function SafeboxFormSheet({
     const open = (event: Event) => {
       const { detail } = event as CustomEvent<SafeboxFormMode>;
       setForm({ id: crypto.randomUUID(), mode: detail, isOpen: true });
+      onOpen();
     };
     window.addEventListener(OPEN_FORM_EVENT, open);
     return () => window.removeEventListener(OPEN_FORM_EVENT, open);
-  }, []);
+  }, [onOpen]);
 
   // A save can end after its window was closed and the next one was opened.
   const close = () =>

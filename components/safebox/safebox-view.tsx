@@ -14,24 +14,44 @@ import { SafeboxHistory } from './safebox-history';
 import { SafeboxOverview } from './safebox-overview';
 import { useReveal } from './use-reveal';
 
-/** The whole page. It loads the cash once, and says if the amounts are shown. */
+/** The whole page. It loads the cash, and says if the amounts are shown. */
 export function SafeboxView(): React.JSX.Element {
   // Undefined until the first answer, null when it could not load.
   const [state, setState] = useState<SafeboxState | null>();
+  const [now, setNow] = useState(() => new Date());
   const { shown, show, hide } = useReveal();
 
-  const newest = useRef(0);
-  const load = useCallback(async () => {
-    newest.current += 1;
-    const mine = newest.current;
+  const asked = useRef(0);
+  const answered = useRef(0);
+  const load = useCallback(async (quiet = false) => {
+    asked.current += 1;
+    const mine = asked.current;
     const answer = await getSafebox();
-    // An older answer can come after a newer one.
-    if (mine === newest.current) setState(answer);
+    // An older answer can come after a newer one. And when a load fails that
+    // nobody asked for, the old rows stay.
+    if (mine > answered.current && (answer || !quiet)) {
+      answered.current = mine;
+      setState(answer);
+    }
   }, []);
   const reload = useCallback(() => {
     void load();
   }, [load]);
   useEffect(reload, [reload]);
+
+  // The page can stay open for weeks: it is another day, or another device
+  // saved something.
+  const refresh = useCallback(() => {
+    setNow(new Date());
+    void load(true);
+  }, [load]);
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refresh();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [refresh]);
 
   // The person counts without seeing what should be there.
   const count = () => {
@@ -65,7 +85,12 @@ export function SafeboxView(): React.JSX.Element {
       {state === null && <LoadError onRetry={load} />}
       {state && (
         <div className="space-y-8">
-          <SafeboxOverview state={state} shown={shown} onCount={count} />
+          <SafeboxOverview
+            state={state}
+            now={now}
+            shown={shown}
+            onCount={count}
+          />
           {hasRows && (
             <SafeboxHistory
               rows={state.rows}
@@ -76,7 +101,11 @@ export function SafeboxView(): React.JSX.Element {
         </div>
       )}
 
-      <SafeboxFormSheet rows={state?.rows ?? []} onSaved={reload} />
+      <SafeboxFormSheet
+        rows={state?.rows ?? []}
+        onOpen={refresh}
+        onSaved={reload}
+      />
     </>
   );
 }

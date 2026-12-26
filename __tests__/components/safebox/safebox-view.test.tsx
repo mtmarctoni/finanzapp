@@ -29,6 +29,23 @@ const answers = (...stored: StoredRow[]) =>
 const settle = async () => {
   await act(async () => {});
 };
+/** An answer that waits until the test gives it. */
+function late() {
+  let give: (state: SafeboxState | null) => void = () => {};
+  jest.mocked(getSafebox).mockReturnValueOnce(
+    new Promise((resolve) => {
+      give = resolve;
+    }),
+  );
+  return async (state: SafeboxState | null) =>
+    await act(async () => give(state));
+}
+/** The person goes to another tab or app, or comes back. */
+const goTo = async (visibility: DocumentVisibilityState) => {
+  jest.spyOn(document, 'visibilityState', 'get').mockReturnValue(visibility);
+  fireEvent(document, new Event('visibilitychange'));
+  await settle();
+};
 async function open() {
   render(<SafeboxView />);
   await settle();
@@ -187,18 +204,65 @@ it('loads again after a save', async () => {
 
 it('keeps the newest answer when an older one comes later', async () => {
   await open();
-  let late: (state: SafeboxState) => void = () => {};
-  jest.mocked(getSafebox).mockReturnValueOnce(
-    new Promise((resolve) => {
-      late = resolve;
-    }),
-  );
-  await save();
+  const give = late();
+  await goTo('visible');
   answers(count('26', { 100: 6 }));
   await save();
-  await act(async () => late(replay(NOTED)));
+  await give(replay(NOTED));
   press('Mostrar');
   expect(total()).toHaveTextContent('600,00€');
+});
+
+it('asks about a count that another device saved after the page was loaded', async () => {
+  answers(...NOTED.slice(0, 3));
+  await open();
+  answers(...NOTED);
+  press('Retirar');
+  expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument();
+  await settle();
+  expect(screen.getByRole('radiogroup')).toHaveAccessibleName(
+    'Ese día contaste la caja. ¿Fue antes o después?',
+  );
+});
+
+it('loads again when the person comes back, and knows what day it is', async () => {
+  await open();
+  await goTo('hidden');
+  expect(getSafebox).toHaveBeenCalledTimes(1);
+
+  jest.setSystemTime(Date.parse('2027-01-30T17:00:00Z'));
+  answers(...NOTED, count('2026-12-27T17:00:00Z', { 100: 6 }));
+  await goTo('visible');
+  expect(
+    screen.getByText('Contada hace 34 días. No cuadraba. Toca contar.'),
+  ).toBeInTheDocument();
+});
+
+it('knows what day it is without a connection too', async () => {
+  await open();
+  jest.setSystemTime(Date.parse('2026-12-27T17:00:00Z'));
+  jest.mocked(getSafebox).mockResolvedValue(null);
+  await goTo('visible');
+  expect(screen.getByText('Contada ayer. No cuadraba.')).toBeInTheDocument();
+});
+
+it('keeps the rows when a load fails that nobody asked for', async () => {
+  await open();
+  jest.mocked(getSafebox).mockResolvedValue(null);
+  await goTo('visible');
+  press('Retirar');
+  await settle();
+  expect(screen.getByRole('radiogroup')).toBeInTheDocument();
+  expect(row('26 dic')).toHaveTextContent('No cuadra');
+});
+
+it('shows the first answer also when a newer load fails before it', async () => {
+  const give = late();
+  jest.mocked(getSafebox).mockResolvedValue(null);
+  await open();
+  await goTo('visible');
+  await give(replay(NOTED));
+  expect(row('26 dic')).toHaveTextContent('No cuadra');
 });
 
 it('shows no old amount when it cannot load, and loads with Reintentar', async () => {
