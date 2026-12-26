@@ -1,25 +1,13 @@
 import { sql } from '@vercel/postgres';
 
-import { ALLOW_REMOTE_FLAG, PRODUCTION_FLAG } from './db/guard';
-import { resolveTarget } from './db/target';
+import { requireLocalDatabase } from '../lib/db-local';
 
-// Deletes and rewrites the test user's rows, so it refuses anything but a
-// local database unless --allow-remote is passed, and a PROTECTED_DB_HOSTS
-// database without a confirmed --production run. `sql` connects with POSTGRES_URL, so that is the variable
-// checked.
-const targetChecked = resolveTarget(['POSTGRES_URL'], {
-  allowRemote: process.argv.includes(ALLOW_REMOTE_FLAG),
-  production: process.argv.includes(PRODUCTION_FLAG),
-}).catch((error: unknown) => {
-  console.error((error as Error).message);
-  process.exit(1);
-});
+requireLocalDatabase();
 
 // Test user details
 const TEST_USER_UUID = 'f7a8b9c0-1e2f-3d45-6a7b-1234567890cd';
 
 async function resetTestUserData() {
-  await targetChecked;
   try {
     // An API key needs a row in `users` with the id of the session. On an empty
     // database, as in CI, the test sign-in makes its row with another id.

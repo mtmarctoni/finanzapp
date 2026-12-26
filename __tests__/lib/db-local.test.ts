@@ -3,7 +3,39 @@
  */
 import { neonConfig } from '@neondatabase/serverless';
 
-import { configureLocalDatabase } from '@/lib/db-local';
+import { isLocalConnectionString } from '@/lib/db-host.mjs';
+import { configureLocalDatabase, requireLocalDatabase } from '@/lib/db-local';
+
+const LOCAL = 'postgresql://finanzapp:finanzapp_dev@localhost:5432/finanzapp';
+const REMOTE = 'postgresql://u:p@ep-x.c-8.us-east-1.aws.neon.tech/db';
+
+describe('isLocalConnectionString', () => {
+  it.each([
+    LOCAL,
+    'postgres://u:p@127.0.0.1:5433/db',
+    'postgresql://u:p@[::1]:5432/db',
+    'POSTGRESQL://u:p@LOCALHOST/db',
+    `${LOCAL}?sslmode=disable`,
+  ])('says yes to %s', (address) => {
+    expect(isLocalConnectionString(address)).toBe(true);
+  });
+
+  it.each([
+    REMOTE,
+    'postgresql://u:p@localhost.example.com/db',
+    'postgresql://localhost:p@example.com/db',
+    // The driver would connect to the host in the parameter.
+    `${LOCAL}?host=192.168.1.20`,
+    `${LOCAL}?sslmode=disable&HOST=192.168.1.20`,
+    `${LOCAL}?hostaddr=192.168.1.20`,
+    'mysql://u:p@localhost/db',
+    'postgresql://u:p@/db',
+    'not an address',
+    '',
+  ])('says no to %s', (address) => {
+    expect(isLocalConnectionString(address)).toBe(false);
+  });
+});
 
 describe('configureLocalDatabase', () => {
   const defaults = {
@@ -58,5 +90,22 @@ describe('configureLocalDatabase', () => {
     ) => string;
     expect(wsProxy('localhost', 5432)).toBe('localhost:4545/v2');
     expect(fetchEndpoint('localhost', 5432)).toBe('http://localhost:4545/sql');
+  });
+
+  it('is required by scripts that write rows, for both addresses', () => {
+    const saved = { ...process.env };
+    try {
+      process.env.POSTGRES_URL = LOCAL;
+      process.env.POSTGRES_URL_NON_POOLING = LOCAL;
+      expect(requireLocalDatabase).not.toThrow();
+      process.env.POSTGRES_URL_NON_POOLING = REMOTE;
+      expect(requireLocalDatabase).toThrow(/^POSTGRES_URL_NON_POOLING is not/);
+      process.env.POSTGRES_URL = REMOTE;
+      expect(requireLocalDatabase).toThrow(/^POSTGRES_URL is not/);
+      delete process.env.POSTGRES_URL;
+      expect(requireLocalDatabase).toThrow(/^POSTGRES_URL is not/);
+    } finally {
+      process.env = saved;
+    }
   });
 });

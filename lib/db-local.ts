@@ -38,3 +38,21 @@ export function configureLocalDatabase(
   neonConfig.fetchEndpoint = (host) => `http://${host}:${proxyPort}/sql`;
   return true;
 }
+
+/**
+ * For scripts and tests that write invented rows: throws unless both variables
+ * name the database on this computer. `withClient` connects through one and the
+ * pool of the app through the other, so one remote address would be enough to
+ * write there.
+ */
+export function requireLocalDatabase(): void {
+  for (const variable of ['POSTGRES_URL', 'POSTGRES_URL_NON_POOLING']) {
+    if (!configureLocalDatabase(process.env[variable] ?? '')) {
+      throw new Error(
+        `${variable} is not the database on this computer. This command ` +
+          'writes invented rows, so it runs on no other one. See ' +
+          'docs/local-database.md.',
+      );
+    }
+  }
+}

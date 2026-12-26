@@ -19,6 +19,21 @@ services:
       timeout: 5s
       retries: 30
 
+  # `pnpm db:migrate` and `pnpm db:status`: the same script that changes
+  # production, but here it only reaches the database above.
+  migrate:
+    profiles: [tools]
+    image: postgres:15-alpine
+    entrypoint: [bash, /repo/scripts/db/change/run.sh]
+    environment:
+      DATABASE_URL: postgres://finanzapp:finanzapp_dev@db:5432/finanzapp
+      SHOW_ERRORS: 'yes'
+    volumes:
+      - ./scripts/db/change:/repo/scripts/db/change:ro
+      - ./db/migrations:/repo/db/migrations:ro
+    depends_on:
+      - db
+
   # The app talks to Postgres through @vercel/postgres, whose Neon driver only
   # speaks WebSocket and HTTP, never plain TCP. This proxy accepts both on one
   # port and forwards to `db`, so the app and the db:* scripts run unchanged
