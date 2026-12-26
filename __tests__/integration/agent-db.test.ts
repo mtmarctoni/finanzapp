@@ -2,19 +2,11 @@
  * @jest-environment node
  */
 /**
- * Entries from an agent against a real Postgres, through the same Neon driver
- * and local proxy the app uses. Opt-in, and only ever against this machine:
- *
- *   AGENT_DB_TEST=1 pnpm exec jest __tests__/integration/agent-db.test.ts
- *
- * with POSTGRES_URL and POSTGRES_URL_NON_POOLING (both required, both local)
- * and LOCAL_NEON_PROXY_PORT pointing at a throwaway local database (docs/local-database.md). Each run
- * uses a fresh random user id and deletes its rows afterwards. Only the image
- * model is replaced; everything else, including the lock, is the real code.
+ * Entries from an agent on a real Postgres (see real-database.ts). Only the
+ * model that reads images is replaced; the rest, also the lock, is the real code.
  */
 import { randomUUID } from 'node:crypto';
 
-import { neonConfig } from '@neondatabase/serverless';
 import { getServerSession } from 'next-auth';
 import { NextRequest } from 'next/server';
 
@@ -30,8 +22,6 @@ import { processCapture } from '@/lib/captures/process';
 import { countPendingCaptures, listCaptures } from '@/lib/captures/repo';
 import { STANDARD_CATEGORIES } from '@/lib/categories';
 import { withClient } from '@/lib/db';
-import { isLocalConnectionString } from '@/lib/db-host.mjs';
-import { configureLocalDatabase } from '@/lib/db-local';
 import {
   noteRefusedTry,
   promoteCapture,
@@ -46,6 +36,8 @@ import {
 } from '@/lib/receipts/extract';
 import type { GuardedImage } from '@/lib/receipts/image';
 import { getSummaryStats } from '@/lib/server-data';
+
+import { describeDb } from './real-database';
 
 jest.setTimeout(20_000);
 
@@ -75,21 +67,6 @@ jest.mock('@/lib/receipts/dedupe', () => {
 jest.mock('@/lib/logger', () => ({
   logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() },
 }));
-
-/*
- * Both variables must be set and local: `withClient` connects through one
- * and the app's pool through the other, so one local and one remote would
- * split the test across two databases and write to the remote one.
- */
-const pooled = process.env.POSTGRES_URL;
-const url = process.env.POSTGRES_URL_NON_POOLING;
-const enabled =
-  process.env.AGENT_DB_TEST === '1' &&
-  pooled !== undefined &&
-  url !== undefined &&
-  isLocalConnectionString(pooled) &&
-  isLocalConnectionString(url);
-const describeDb = enabled ? describe : describe.skip;
 
 const readMock = jest.mocked(readPaymentImage);
 const similarMock = jest.mocked(findSimilarReceiptEntry);
@@ -338,13 +315,7 @@ const corrected = (comercio: string, change: Partial<EntryInput> = {}) => ({
   ...change,
 });
 
-describeDb('entries from an agent on a real database', () => {
-  beforeAll(() => {
-    configureLocalDatabase(url);
-    // Node's own WebSocket; jest's node environment does not expose it.
-    neonConfig.webSocketConstructor ??= globalThis.WebSocket;
-  });
-
+describeDb('entries from an agent on a real database', [USER], () => {
   afterEach(async () => {
     similarMock.mockClear();
     await cleanUp();
