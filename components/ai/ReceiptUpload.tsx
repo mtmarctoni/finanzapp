@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { downscaleImageFile } from '@/components/ai/imageDownscale';
 import { Button } from '@/components/ui/button';
+import { formatCurrency } from '@/lib/utils';
 
 type UploadStatus = 'idle' | 'working' | 'error' | 'duplicate';
 
@@ -18,7 +19,8 @@ interface ReceiptPayload {
     que: string;
     /** The shop to show: Comercio, or Qué for an entry that names none. */
     comercio?: string;
-    cantidad: number;
+    /** Postgres NUMERIC arrives as a string. */
+    cantidad: number | string;
   };
   parsedData?: Record<string, unknown>;
   receipt?: {
@@ -82,7 +84,7 @@ export function ReceiptUpload({
       if (data.duplicate && data.entry) {
         setUploadStatus('duplicate');
         setMessage(
-          `Ya tienes esta entrada: ${data.entry.comercio ?? data.entry.que}, ${data.entry.cantidad}.`,
+          `Ya tienes esta entrada: ${data.entry.comercio ?? data.entry.que}, ${formatCurrency(Number(data.entry.cantidad))}.`,
         );
         return;
       }

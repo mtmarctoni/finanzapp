@@ -195,7 +195,7 @@ describe('ReceiptUpload', () => {
         id: 'e-1',
         que: 'Supermercado',
         comercio: 'Mercadona',
-        cantidad: 43.2,
+        cantidad: '6.255',
       },
     });
     render(<ReceiptUpload onParsed={onParsed} />);
@@ -203,7 +203,7 @@ describe('ReceiptUpload', () => {
     fireEvent.click(screen.getByRole('button', { name: /analizar/i }));
 
     expect(
-      await screen.findByText('Ya tienes esta entrada: Mercadona, 43.2.'),
+      await screen.findByText('Ya tienes esta entrada: Mercadona, 6,26 €.'),
     ).toBeInTheDocument();
     expect(onParsed).not.toHaveBeenCalled();
   });

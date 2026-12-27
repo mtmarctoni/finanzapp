@@ -2,7 +2,8 @@
  * @jest-environment node
  */
 /**
- * Tags and the dato of an entry on a real Postgres (see real-database.ts).
+ * Tags, the dato and the amount of an entry on a real Postgres (see
+ * real-database.ts).
  */
 import { randomUUID } from 'node:crypto';
 
@@ -114,6 +115,16 @@ async function countedEntries(que: string) {
     USER,
   );
   return result.entries;
+}
+
+async function storedAmount(id: string): Promise<string> {
+  return await withClient(async (client) => {
+    const result = await client.query(
+      'SELECT cantidad FROM finance_entries WHERE id = $1 AND user_id = $2',
+      [id, USER],
+    );
+    return (result.rows[0] as { cantidad: string }).cantidad;
+  });
 }
 
 describeDb('entry tags and dato on a real database', [USER, OTHER_USER], () => {
@@ -277,6 +288,26 @@ describeDb('entry tags and dato on a real database', [USER, OTHER_USER], () => {
     const options = await getFormOptions({ user: { id: USER } } as Session);
 
     expect(options.comercio.toSorted()).toEqual(['7-Eleven', 'Mercadona']);
+  });
+
+  describe('the amount', () => {
+    // The column takes any number of decimals, and a third of 100 € has many.
+    it.each([
+      ['a third of 100 €', 'Revolut', 100 / 3, '33.33'],
+      ['half of a shared 12.51 €', 'Joyntlanda', 6.255, '6.255'],
+      ['half of a shared third', 'Joyntlanda', 100 / 6, '16.665'],
+    ])(
+      'stores %s in cents, or half a cent when it is shared',
+      async (_name, plataforma_pago, cantidad, expected) => {
+        const entry = { ...BASE, plataforma_pago, cantidad };
+        const id = await insertEntry(entry, USER, APP);
+        expect(await storedAmount(id)).toBe(expected);
+
+        await updateEntryById(id, { ...BASE, cantidad: 1 }, USER, APP);
+        await updateEntryById(id, entry, USER, APP);
+        expect(await storedAmount(id)).toBe(expected);
+      },
+    );
   });
 
   describe('counted payments', () => {

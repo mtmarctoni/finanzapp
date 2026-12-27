@@ -62,9 +62,9 @@ describe('good changes', { concurrency: 8 }, () => {
   });
   test('a short text becomes a long one, a number becomes a big one', async () => {
     await db.passes(
-      `ALTER TABLE recurring_records ALTER COLUMN user_id TYPE TEXT, ALTER COLUMN dia TYPE BIGINT;`,
+      `ALTER TABLE recurring_records ALTER COLUMN name TYPE TEXT, ALTER COLUMN dia TYPE BIGINT;`,
       'Different now column recurring_records.dia: smallint not null -> bigint not null',
-      'column recurring_records.user_id: character varying(255) -> text',
+      'column recurring_records.name: character varying(255) not null -> text not null',
     );
   });
   test('a date becomes a time, a yes becomes a 1, a fixed text becomes a free one', async () => {

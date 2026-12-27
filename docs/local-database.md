@@ -122,18 +122,3 @@ The browser tests use this same setup on the GitHub Actions runner, with
 from an empty database that disappears with the runner. So runs from different pull
 requests never wait on or interfere with each other, and the job needs no database
 secrets (Dependabot pull requests get none).
-
-## Known differences
-
-Production was first built by hand, partly with the scripts in `db/archive/`. So it has
-some rules that the migrations do not build yet:
-
-- An entry and a recurring record belong to a user who exists, and an e-mail belongs
-  to one user.
-- `accion`, `dia` and `frequency` of a recurring record accept only certain values,
-  and its table has eight more indexes.
-- `finance_entries.cantidad` and `recurring_records.amount` keep two decimals. Here
-  they keep all of them.
-
-The first change with the button brings both together. Until then, the trial on a copy
-of production stops every other change.

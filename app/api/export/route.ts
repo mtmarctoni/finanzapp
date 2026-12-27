@@ -36,11 +36,11 @@ export async function GET(request: Request) {
       Acción: entry.accion,
       Qué: entry.que,
       'Plataforma pago': entry.plataforma_pago,
-      Cantidad: entry.cantidad,
+      // NUMERIC arrives as a string; a number keeps the cell numeric.
+      Cantidad: Number(entry.cantidad),
       Nota: entry.detalle1 ?? '',
       Comercio: entry.detalle2 ?? '',
       Etiquetas: entry.tags.join(', '),
-      // NUMERIC arrives as a string; a number keeps the cell numeric.
       Dato: entry.dato_valor === null ? '' : Number(entry.dato_valor),
       Unidad: entry.dato_unidad ?? '',
       // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty-string quien in DB must still fall back to 'Yo' in the export
