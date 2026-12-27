@@ -66,6 +66,9 @@ for file in "${files[@]}"; do
   [[ $file =~ ^[0-9]{8}_[a-z0-9_]+\.sql$ ]] ||
     stop "the name \"$file\" is not like 20270131_add_note.sql"
 done
+# From here on only these copies count, also when somebody edits a file meanwhile.
+cp "${files[@]}" "$work"
+cd "$work"
 sha256sum "${files[@]}" > "$work/files"
 
 sql > "$work/list" <<'SQL' || { show_errors; stop "$(reason)"; }
