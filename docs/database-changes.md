@@ -44,13 +44,57 @@ The version that is live works during the change and for a minute after it. It m
 also work when you go back to it later. So a change never takes away what that
 version needs:
 
-| To do                               | How                                                                                                                                                                                      |
-| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Add a column, a table or an index   | One pull request. A new column is empty or has a default, because the live version still saves entries without it                                                                        |
-| Remove one                          | Two pull requests. First the app stops using it. When that is live, the second one removes it and announces that                                                                         |
-| Rename one, or change what it holds | Two pull requests. The first adds the new column and copies the values. The app reads the new one and writes both. The second copies what is still missing, and then removes the old one |
-| Make a rule stricter                | Two pull requests, unless the live version already follows the rule. First the app follows it, then the rule goes in. The trial says if old rows break it                                |
-| Correct old values                  | One pull request with a file that announces it. The app does not have to change                                                                                                          |
+| To do                               | How                                                                                                                                                       |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Add a column, a table or an index   | One pull request. A new column is empty or has a default, because the live version still saves entries without it                                         |
+| Remove one                          | Two pull requests. First the app stops using it. When that is live, the second one removes it and announces that                                          |
+| Rename one, or change what it holds | Two pull requests, with a trigger between them. See [A column with another name](#a-column-with-another-name)                                             |
+| Make a rule stricter                | Two pull requests, unless the live version already follows the rule. First the app follows it, then the rule goes in. The trial says if old rows break it |
+| Correct old values                  | One pull request with a file that announces it. The app does not have to change                                                                           |
+
+### A column with another name
+
+For a few minutes the old and the new version both save entries, and later you may
+go back to the old one. So both columns stay the same until the second pull
+request. A trigger does that, whichever version saves.
+
+**The first pull request** adds the new column, without a default. The app uses only
+the new one from then on:
+
+```sql
+ALTER TABLE finance_entries ADD COLUMN comercio TEXT;
+UPDATE finance_entries SET comercio = detalle2;
+
+CREATE FUNCTION same_comercio() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    NEW.comercio := coalesce(NEW.comercio, NEW.detalle2);
+  ELSIF NEW.detalle2 IS DISTINCT FROM OLD.detalle2 THEN
+    NEW.comercio := NEW.detalle2;
+  END IF;
+  NEW.detalle2 := NEW.comercio;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER same_comercio BEFORE INSERT OR UPDATE ON finance_entries
+  FOR EACH ROW EXECUTE FUNCTION same_comercio();
+```
+
+**The second one,** when that version is live, takes the old column away:
+
+```sql
+-- removes: finance_entries.detalle2
+-- Stops the file when a value is not in the new column.
+ALTER TABLE finance_entries ADD CHECK (comercio IS NOT DISTINCT FROM detalle2);
+DROP TRIGGER same_comercio ON finance_entries;
+DROP FUNCTION same_comercio();
+ALTER TABLE finance_entries DROP COLUMN detalle2;
+```
+
+On the page, **On purpose** then says that the old column has a value in many rows.
+That is fine here: the file stops when one of them is not in the new column.
+
+If the new column holds something else, for example cents and not euros, every line
+that copies or compares a value also converts it.
 
 ### Announce what changes or goes away
 

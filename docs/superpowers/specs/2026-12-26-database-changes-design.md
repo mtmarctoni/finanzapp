@@ -224,13 +224,13 @@ The version that is live works during the change and for a minute after it. It
 must also work when the owner goes back to it later. So a change never takes away
 what the live version needs:
 
-| To do                               | How                                                                                                                                                                                      |
-| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Add a column, a table or an index   | One pull request. A new column is empty or has a default, because the live version still saves entries without it                                                                        |
-| Remove one                          | Two pull requests. First the app stops using it. When that is live, the second one removes it, with `-- removes:`                                                                        |
-| Rename one, or change what it holds | Two pull requests. The first adds the new column and copies the values. The app reads the new one and writes both. The second copies what is still missing, and then removes the old one |
-| Make a rule stricter                | First the app follows the rule, then the rule goes in. The trial says if old rows break it                                                                                               |
-| Correct old values                  | A file with `-- changes:`. The app does not have to change                                                                                                                               |
+| To do                               | How                                                                                                                                                                                                                         |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Add a column, a table or an index   | One pull request. A new column is empty or has a default, because the live version still saves entries without it                                                                                                           |
+| Remove one                          | Two pull requests. First the app stops using it. When that is live, the second one removes it, with `-- removes:`                                                                                                           |
+| Rename one, or change what it holds | Two pull requests. The first adds the new column, copies the values, and adds a trigger that keeps both the same, whichever version saves. The app uses only the new one. The second removes the trigger and the old column |
+| Make a rule stricter                | First the app follows the rule, then the rule goes in. The trial says if old rows break it                                                                                                                                  |
+| Correct old values                  | A file with `-- changes:`. The app does not have to change                                                                                                                                                                  |
 
 ### 7. Before the merge
 
