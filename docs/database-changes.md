@@ -198,7 +198,7 @@ The preview database did run the old text, so repair it as described
 | During the change      | Nothing. It undoes itself                                                                                  | Nothing                                        |
 | Up to 6 hours after it | [Go back to a minute](#go-back-to-a-minute). Neon puts the whole database back                             | What was saved after that minute               |
 | Up to 30 days after it | [The restore point](#bring-single-rows-back), a branch in Neon with everything from just before the change | Nothing. Only the rows that you want come back |
-| Later, or without Neon | [The daily copy](#bring-single-rows-back), a file outside Neon                                             | What was saved after that copy                 |
+| Later, or without Neon | [The daily copy](#bring-single-rows-back), a file on the owner's computer                                  | What was saved after that copy                 |
 
 ### Go back to a minute
 
