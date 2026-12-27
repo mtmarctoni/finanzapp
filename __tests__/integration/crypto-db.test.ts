@@ -28,8 +28,6 @@ import type { CryptoTransactionFormData } from '@/types/finance';
 
 import { describeDb } from './real-database';
 
-jest.setTimeout(20_000);
-
 const USER = `crypto-it-${randomUUID()}`;
 const ENTRY = randomUUID();
 const SYMBOL = 'CRYPTOIT';

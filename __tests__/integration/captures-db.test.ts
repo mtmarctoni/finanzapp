@@ -274,7 +274,7 @@ describeDb('captures on a real database', [USER], () => {
     expect(outcome.status).toBe('needs_review');
     if (outcome.status !== 'needs_review') return;
     expect(outcome.review).toContain('duplicado');
-  }, 20_000);
+  });
 
   // The shared account stores only the owner's half, so the same payment can
   // sit in the ledger as 21,60 € on one side and 43,20 € on the other.

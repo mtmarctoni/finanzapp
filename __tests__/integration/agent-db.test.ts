@@ -39,8 +39,6 @@ import { getSummaryStats } from '@/lib/server-data';
 
 import { describeDb } from './real-database';
 
-jest.setTimeout(20_000);
-
 jest.mock('next-auth');
 jest.mock('@/lib/receipts/extract', () => ({
   ...jest.requireActual('@/lib/receipts/extract'),
