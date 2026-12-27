@@ -49,10 +49,10 @@ describe('applyJoyntlandaSplit', () => {
     ).toBe(5);
   });
 
-  it('rounds the half to two decimals', () => {
+  it('keeps the half cent, as the form does', () => {
     expect(
-      applyJoyntlandaSplit({ plataforma_pago: 'joyntlanda', cantidad: 9.99 }),
-    ).toBe(5);
+      applyJoyntlandaSplit({ plataforma_pago: 'joyntlanda', cantidad: 12.51 }),
+    ).toBe(6.255);
   });
 
   it('leaves every other payment method untouched', () => {

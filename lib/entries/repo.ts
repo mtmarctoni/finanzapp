@@ -6,7 +6,7 @@ import { keptText } from '@/lib/entries/kept-text';
 import { withPaymentCounts } from '@/lib/entries/payments';
 import { normalizeTags } from '@/lib/entries/tags';
 import { foldSql, searchWords, type TagMatch } from '@/lib/search-text';
-import { escapeLikePattern } from '@/lib/utils';
+import { escapeLikePattern, shouldSplitTransaction } from '@/lib/utils';
 import type { PaymentCount } from '@/types/finance';
 
 /**
@@ -413,7 +413,29 @@ function authorValues(author: Author): (string | null)[] {
   ];
 }
 
-/** The columns of a new entry, stored as they are. */
+/**
+ * The amount to store: whole cents, or half a cent for the owner's half of a
+ * shared payment. The column takes any number of decimals, and the assistant
+ * or another tool can send a third of 100 €.
+ */
+function storedAmount(
+  row: Pick<EntryRow, 'cantidad' | 'plataforma_pago' | 'accion'> & {
+    detalle1?: string | null;
+  },
+): number {
+  // A missing amount stays missing, and the database refuses the entry.
+  if (!Number.isFinite(row.cantidad)) return row.cantidad;
+  const steps = shouldSplitTransaction(
+    row.plataforma_pago,
+    row.detalle1,
+    row.accion,
+  )
+    ? 200
+    : 100;
+  return Math.round(row.cantidad * steps) / steps;
+}
+
+/** The columns of a new entry. All but the amount are stored as they are. */
 export interface EntryRow {
   fecha: string;
   tipo: string;
@@ -452,7 +474,7 @@ export async function insertEntryRows(
     (row, index) => `(
          ${bind(ids[index])}, ${bind(row.fecha)}::timestamptz,
          ${bind(row.tipo)}, ${bind(row.accion)}, ${bind(row.que)},
-         ${bind(row.plataforma_pago)}, ${bind(row.cantidad)},
+         ${bind(row.plataforma_pago)}, ${bind(storedAmount(row))},
          ${bind(row.detalle1)}, ${bind(row.detalle2)}, ${bind(row.quien)}, $1,
          ${bind(row.merchant_id ?? null)}, ${bind(row.content_hash ?? null)},
          ${bind(row.origen ?? 'manual')},
@@ -658,7 +680,7 @@ export async function updateEntryById(
     const params: unknown[] = [];
     // $1 and $2 are the entry and the user.
     const bind = (value: unknown) => `$${params.push(value) + 2}`;
-    const cantidad = `${bind(data.cantidad)}::numeric`;
+    const cantidad = `${bind(storedAmount(data))}::numeric`;
     const assignments = [
       `fecha = ${bind(data.fecha)}::timestamptz`,
       `tipo = ${bind(data.tipo)}`,

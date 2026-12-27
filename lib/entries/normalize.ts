@@ -1,4 +1,5 @@
 import { logger } from '@/lib/logger';
+import { halfOf } from '@/lib/utils';
 
 /**
  * Write-time transforms shared by every path that creates a
@@ -96,7 +97,7 @@ export function applyJoyntlandaSplit(data: {
   cantidad: number;
 }): number {
   if (data.plataforma_pago.trim().toLowerCase() === 'joyntlanda') {
-    const halved = Number((data.cantidad / 2).toFixed(2));
+    const halved = halfOf(data.cantidad);
     logger.info(
       `[Entry Normalize] Joyntlanda split: ${data.cantidad} -> ${halved} (50%)`,
     );

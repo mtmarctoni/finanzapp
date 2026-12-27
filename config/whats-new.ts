@@ -22,6 +22,15 @@ export type Release = {
 export const WHATS_NEW: Release[] = [
   {
     date: '2026-12-28',
+    title: 'Gastos compartidos al céntimo',
+    href: '/records',
+    fixed: [
+      'Un gasto compartido de 12,51 € ya no se guarda como 12,52 €. Los de antes no cambian.',
+      'En el Excel ya puedes sumar la columna Cantidad.',
+    ],
+  },
+  {
+    date: '2026-12-28',
     title: 'Página de novedades',
     added: ['Esta página cuenta qué trae cada versión. La abres desde Perfil.'],
   },

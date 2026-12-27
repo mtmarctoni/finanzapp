@@ -79,7 +79,9 @@ Expected JSON body:
 - `accion`: one of `Ingreso`, `Gasto`, `Inversión`
 - `que`: string, 1 to 255 chars
 - `plataforma_pago`: string, 1 to 255 chars
-- `cantidad`: positive number
+- `cantidad`: positive number, rounded to cents. For `joyntlanda` in
+  `plataforma_pago`, send the whole amount: the app stores half of it, to half a
+  cent (`12.51` is stored as `6.255`).
 
 ### Optional fields
 
@@ -175,7 +177,7 @@ Body:
     "accion": "Ingreso",
     "que": "Final verification call",
     "plataforma_pago": "Webhook",
-    "cantidad": "42.50",
+    "cantidad": "42.5",
     "detalle1": "final-disposable-verification",
     "detalle2": "public-endpoint-doc-pass",
     "quien": "Yo",
@@ -207,7 +209,7 @@ Body:
       "accion": "Ingreso",
       "que": "Trabajo",
       "plataforma_pago": "Transferencia",
-      "cantidad": "2500.50",
+      "cantidad": "2500.5",
       "detalle1": null,
       "detalle2": null,
       "quien": "Yo",

@@ -193,7 +193,7 @@ test.describe('Receipt upload', () => {
             id: 'e-1',
             que: 'Supermercado',
             comercio: 'Mercadona E2E',
-            cantidad: 43.2,
+            cantidad: '43.2',
           },
         },
       });
@@ -209,7 +209,7 @@ test.describe('Receipt upload', () => {
 
     await expect(
       page.getByRole('status').filter({
-        hasText: 'Ya tienes esta entrada: Mercadona E2E, 43.2.',
+        hasText: 'Ya tienes esta entrada: Mercadona E2E, 43,20 €.',
       }),
     ).toBeVisible();
     await expect(page).toHaveURL(/\/dashboard/);

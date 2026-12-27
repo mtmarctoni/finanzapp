@@ -24,7 +24,8 @@ describe('GET /api/export', () => {
         accion: 'Gasto',
         que: 'Gasolina',
         plataforma_pago: 'Tarjeta',
-        cantidad: 60,
+        // Postgres gives a text. A Spanish Excel reads "6.255" as 6255.
+        cantidad: '6.255',
         detalle1: 'Depósito lleno',
         detalle2: 'Repsol',
         quien: '',
@@ -83,6 +84,7 @@ describe('GET /api/export', () => {
       'Quién',
     ]);
     expect(row).toMatchObject({
+      Cantidad: 6.255,
       Nota: 'Depósito lleno',
       Comercio: 'Repsol',
       Etiquetas: 'GSX, Viaje',
