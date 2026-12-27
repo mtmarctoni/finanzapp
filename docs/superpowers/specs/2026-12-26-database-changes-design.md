@@ -262,12 +262,12 @@ agent repairs the preview database by hand.
 
 ### 8. Ways back
 
-| When                   | How to get the data back                                                                                                                                        |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| During the change      | Nothing to do. It undoes itself                                                                                                                                 |
-| Up to 6 hours after it | Neon puts the whole database back to any minute. The address stays the same, and Neon keeps the state from before                                               |
-| Up to 30 days after it | The restore point, a branch in Neon called `before-` and the name of the file. It holds everything as it was just before the change. Copy the rows back from it |
-| Later, or without Neon | The daily copy                                                                                                                                                  |
+| When                   | How to get the data back                                                                                                                                                |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| During the change      | Nothing to do. It undoes itself                                                                                                                                         |
+| Up to 6 hours after it | Neon puts the whole database back to any minute. The address stays the same, and Neon keeps the state from before                                                       |
+| Up to 29 days after it | The restore point, a branch in Neon called `before-` and the name of the file. It holds everything as it was some seconds before the change. Copy the rows back from it |
+| Later, or without Neon | The daily copy                                                                                                                                                          |
 
 **The daily copy.** Once a day a job on the owner's computer copies the whole
 database with the role that can only read. It restores the copy into a throwaway
