@@ -113,6 +113,11 @@ if [ "$mode" = new ]; then
   exit
 fi
 [ "${#new[@]}" -gt 0 ] || { echo 'nothing new'; exit; }
+# After a stop, the counter could be behind its rows, and the app could not save any.
+for name in "${new[@]}"; do
+  ! grep -qiw setval "$name" ||
+    stop "$name uses setval, which Postgres does not undo. See \"Set a counter\" in docs/database-changes.md"
+done
 
 report=on
 if [ "$start" = empty ]; then

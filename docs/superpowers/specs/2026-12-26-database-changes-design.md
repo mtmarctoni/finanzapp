@@ -139,7 +139,9 @@ during a change waited for its end, and was then stored.
 
 A file cannot end the transaction itself (`COMMIT`), and it cannot hold a command
 for `psql` (a line that starts with a backslash). Its text goes to Postgres as one
-block, so both are an error, and the change is undone.
+block, so both are an error, and the change is undone. A file with `setval` does not
+run at all. Postgres does not undo that, so after a stop a counter could be behind
+its rows, and the app could not save any.
 
 ### 3. What a file changes on purpose
 

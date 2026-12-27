@@ -235,6 +235,10 @@ describe('changes that lose something', { concurrency: 8 }, () => {
        DROP TABLE kinds; ALTER TABLE kinds2 RENAME TO kinds;`,
       'Stop the counter of kinds.id is behind its rows, so a new row could not be saved',
     ],
+    'a counter goes back to a number that is in use': [
+      'ALTER SEQUENCE kinds_id_seq RESTART WITH 3;',
+      'Stop the counter of kinds.id is behind its rows, so a new row could not be saved',
+    ],
     'the text of a changed zone': [
       "SET timezone = 'Asia/Tokyo'; ALTER TABLE finance_entries ALTER COLUMN fecha TYPE timestamp;",
     ],
@@ -409,5 +413,22 @@ describe('the recipes of the guide', () => {
       ),
       'B A c d x',
     );
+  });
+
+  test('a counter goes to the next free number', async () => {
+    const files = recipe('Set a counter');
+    assert.equal(files.length, 1);
+    const it = await db.prepare(
+      `ALTER SEQUENCE entry_changes_id_seq RESTART; ${files[0]}`,
+    );
+    const save = async (rows) =>
+      await it.sql(
+        `INSERT INTO entry_changes (user_id, action, via)
+         SELECT 'u', 'refused', 'app' FROM generate_series(1, ${rows}) RETURNING id`,
+      );
+    await save(3);
+    const result = await it.go();
+    assert.equal(result.status, 0, result.output);
+    assert.equal(await save(1), '4');
   });
 });

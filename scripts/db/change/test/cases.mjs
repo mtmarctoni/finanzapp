@@ -29,7 +29,10 @@ const ROWS = `
   CREATE TABLE empty_one (id int);
 `;
 
-/** One line for each table: a sum over all rows, so that nothing can change unseen. */
+/**
+ * One line for each table: a sum over all rows, so that nothing can change unseen.
+ * And the counter, because Postgres does not undo every change of one.
+ */
 const CONTENT = `
   SELECT string_agg(line, ' ' ORDER BY line) FROM (
     SELECT 'entries ' || md5(string_agg(t::text, '|' ORDER BY id)) AS line FROM finance_entries t
@@ -37,6 +40,7 @@ const CONTENT = `
     UNION ALL SELECT 'codes ' || md5(string_agg(t::text, '|' ORDER BY id)) FROM codes t
     UNION ALL SELECT 'kinds ' || md5(string_agg(t::text, '|' ORDER BY id)) FROM kinds t
     UNION ALL SELECT 'list ' || string_agg(name, ' ' ORDER BY name) FROM schema_migrations
+    UNION ALL SELECT format('counter %s %s', last_value, is_called) FROM kinds_id_seq
   ) x;`;
 
 /** The report has this line. Spaces do not count, so the columns may move. */
