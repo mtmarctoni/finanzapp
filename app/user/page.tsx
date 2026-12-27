@@ -1,6 +1,15 @@
 'use client';
 
-import { Check, Copy, LogOut, Moon, ShieldCheck, Sun } from 'lucide-react';
+import {
+  Check,
+  ChevronRight,
+  Copy,
+  LogOut,
+  Moon,
+  ShieldCheck,
+  Sparkle,
+  Sun,
+} from 'lucide-react';
 import { signIn, signOut, useSession } from 'next-auth/react';
 import { useTheme } from 'next-themes';
 import { useState, useSyncExternalStore } from 'react';
@@ -13,6 +22,7 @@ import {
   SettingsIcon,
   SettingsRow,
 } from '@/components/settings/settings-group';
+import { GoLink } from '@/components/shortcuts/page-change';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -161,6 +171,20 @@ export default function UserPage() {
             </p>
           </div>
         </section>
+
+        <SettingsGroup>
+          <GoLink
+            href="/whats-new"
+            tabIndex={0} // Safari skips a link without it.
+            className="flex min-h-14 items-center gap-3 rounded-[20px] px-4 py-2.5 transition-colors hover:bg-surface-2/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          >
+            <SettingsIcon>
+              <Sparkle />
+            </SettingsIcon>
+            <span className="flex-1 text-[15px] font-medium">Novedades</span>
+            <ChevronRight className="h-4 w-4 text-faint" aria-hidden />
+          </GoLink>
+        </SettingsGroup>
 
         <SettingsGroup title="Cuenta">
           <SettingsRow

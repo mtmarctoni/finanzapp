@@ -18,3 +18,13 @@ test('signed-out home visits finish the dashboard redirect before starting login
     page.getByRole('button', { name: 'Continuar con GitHub' }),
   ).toBeVisible();
 });
+
+test('a signed-out visit to Novedades ends on the sign-in page', async ({
+  page,
+}) => {
+  await page.goto('/whats-new');
+  await expect(
+    page.getByRole('button', { name: 'Continuar con GitHub' }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/\/auth\/signin\?callbackUrl=/);
+});
