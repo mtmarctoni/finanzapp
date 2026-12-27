@@ -56,7 +56,7 @@ WITH tables AS (
      AND oid NOT IN (TABLE of_extensions)
   UNION ALL
   SELECT '', 'type', typname, '',
-         coalesce((SELECT string_agg(enumlabel, ', ' ORDER BY enumsortorder)
+         coalesce((SELECT string_agg(quote_literal(enumlabel), ', ' ORDER BY enumsortorder)
                      FROM pg_enum WHERE enumtypid = t.oid),
                   format_type(typbasetype, typtypmod))
     FROM pg_type t
@@ -67,7 +67,7 @@ WITH tables AS (
 )
 SELECT tbl, kind,
        CASE WHEN tbl = '' OR kind = 'table' THEN name ELSE tbl || '.' || name END AS name,
-       shown, replace(detail, 'public.', '') AS detail
+       shown, detail
   FROM things;
 
 -- The columns of every table, each with the type in which it is compared. Types

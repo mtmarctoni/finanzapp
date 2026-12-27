@@ -35,7 +35,7 @@ run() {
 # show, a tab, and the rest.
 structure() {
   inside psql -X -q -A -t -U postgres -d "$1" -f /repo/scripts/db/change/structure.sql \
-    -c "SELECT concat_ws(' ', kind, name, nullif(shown, '')) || E'\t' || translate(detail, E'\n\t', '  ')
+    -c "SELECT concat_ws(' ', kind, name, nullif(shown, '')) || E'\t' || to_json(detail)
           FROM change_structure" | LC_ALL=C sort
 }
 only_in() {
