@@ -96,6 +96,24 @@ describe('which files run', { concurrency: 8 }, () => {
     assert.match(result.stdout, /^STOP: the folder has no files/);
   });
 
+  // Postgres does not undo it. After a stop the counter could be behind its rows,
+  // and then nobody could save a row any more.
+  test('refuses setval before any file runs', async () => {
+    const result = await db.stops(
+      {
+        '20990101_good.sql': 'ALTER TABLE codes ADD COLUMN extra int;',
+        '20990102_counter.sql': "SELECT pg_catalog.SETVAL('kinds_id_seq', 1);",
+      },
+      'STOP: 20990102_counter.sql uses setval, which Postgres does not undo. See "Set a counter" in docs/database-changes.md',
+    );
+    assert.equal(
+      await result.sql(
+        "SELECT count(*) FROM information_schema.columns WHERE table_name = 'codes' AND column_name = 'extra'",
+      ),
+      '0',
+    );
+  });
+
   test('keeps the first file when the second one is stopped', async () => {
     const result = await db.change({
       '20990101_good.sql': 'ALTER TABLE codes ADD COLUMN extra int;',

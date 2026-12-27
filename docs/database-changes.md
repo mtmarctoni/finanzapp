@@ -31,6 +31,8 @@ newest file.
   no `COMMIT` and no `IF NOT EXISTS`.
 - `VACUUM`, `CREATE INDEX CONCURRENTLY` and commands of `psql`, such as `\d`, do
   not work in it.
+- `setval` is refused, because Postgres does not undo it. There is
+  [another way](#set-a-counter).
 - It may take up to 30 seconds. The app waits while it runs.
 - The file and the page about it are public. Never write a real value in it.
 - Give a new table a row in `scripts/db/every-table.ts`, and a new column a value.
@@ -198,7 +200,7 @@ one stays.
 | `Stop  the file announces ... but ...`                             | Correct the announcement                                                                                                         |
 | `undone:` and a code in brackets, such as `(error 23502)`          | The words before the code say which kind of row does not fit. Correct these rows in the file first, or give the column a default |
 | `undone: error ...` and only a code                                | Look the code up in the [list of Postgres](https://www.postgresql.org/docs/15/errcodes-appendix.html), or see the whole message  |
-| `the counter of ... is behind its rows`                            | The file built a table again, and the numbers of new rows would start at 1. Set the counter with `setval` in the file            |
+| `the counter of ... is behind its rows`                            | The file built a table again, and the numbers of new rows would start at 1. [Set the counter](#set-a-counter) in the file        |
 | `it took too long`                                                 | The file ran for more than 30 seconds. Make it smaller, or split it                                                              |
 | `a table was in use for too long`                                  | Something else held a table for ten seconds. Start it again                                                                      |
 | `no connection to the database, or it ended`                       | Start it again                                                                                                                   |
@@ -224,6 +226,19 @@ SHOW_ERRORS=yes scripts/db/change/trial.sh ~/path/to/the-newest-copy.dump
 ```
 
 Never paste the answer where others can read it.
+
+### Set a counter
+
+A counter gives every new row its number. When a file builds a table again, the
+counter starts at 1, and a new row would get a number that is in use. This sets it
+to the next free one:
+
+```sql
+DO $$ BEGIN
+  EXECUTE format('ALTER TABLE entry_changes ALTER COLUMN id RESTART WITH %s',
+                 (SELECT coalesce(max(id), 0) + 1 FROM entry_changes));
+END $$;
+```
 
 ### Correct a file that production refused
 
