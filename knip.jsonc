@@ -3,10 +3,9 @@
   "ignoreDependencies": [
     // lint-staged is invoked from .githooks/pre-commit, which is outside knip's dependency-graph scope
     "lint-staged",
-    // The semantic-release plugins are resolved by string name at runtime
+    // These semantic-release plugins are resolved by string name at runtime
     // from release.config.mjs, so they appear unreferenced. All are required;
     // dropping any one breaks releases.
-    "@semantic-release/commit-analyzer",
     "@semantic-release/release-notes-generator",
     "@semantic-release/github",
   ],

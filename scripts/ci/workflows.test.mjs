@@ -131,6 +131,19 @@ test('human PR commitlint keeps the full commit range without running on bots or
   );
 });
 
+test('a pull request that makes a release needs its entry in Novedades', () => {
+  const steps = ci.jobs.quality.steps;
+  const position = (command) =>
+    steps.findIndex((step) => step.run?.startsWith(command));
+  const check = position('node scripts/ci/whats-new.mjs');
+  assert.ok(check > position('pnpm install'), 'It needs the release tool');
+  assert.ok(steps[check].run.endsWith(' "$BASE_SHA" "$HEAD_SHA"'));
+  // It reads the same commits as commitlint, for the same pull requests.
+  const commitlint = steps[position('pnpm exec commitlint')];
+  assert.equal(steps[check].if, commitlint.if);
+  assert.deepEqual(steps[check].env, commitlint.env);
+});
+
 test('required E2E check evaluates failed prerequisites instead of being silently skipped', () => {
   const e2e = ci.jobs['e2e-tests'];
   assert.equal(e2e.needs, 'quality');

@@ -56,6 +56,14 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: pnpm exec commitlint --from "$BASE_SHA" --to "$HEAD_SHA" --verbose
+      - name: Check the entry in Novedades
+        # A branch that makes a release says in config/whats-new.ts what it
+        # brings. Updates by Dependabot make no release.
+        if: github.event_name == 'pull_request' && github.actor != 'dependabot[bot]'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/ci/whats-new.mjs "$BASE_SHA" "$HEAD_SHA"
       - name: Check formatting
         run: pnpm format:check
       - name: Audit for vulnerabilities
