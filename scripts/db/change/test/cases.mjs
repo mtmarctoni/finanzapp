@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { after, before } from 'node:test';
 
-import { startPostgres } from './postgres.mjs';
+import { startPostgres, stopPostgres } from './postgres.mjs';
 
 /** The file that a test adds. */
 export const NEW = '20990101_new.sql';
@@ -90,7 +90,6 @@ async function startCases(more) {
     prepare,
     change,
     untouched,
-    stop: async () => await pg.stop(),
     /** The files run, and the report has these lines. */
     async passes(files, ...lines) {
       const result = await change(files);
@@ -115,6 +114,6 @@ export function databaseWithRows(more = '') {
   before(async () => {
     Object.assign(db, await startCases(more));
   });
-  after(async () => await db.stop?.());
+  after(stopPostgres);
   return db;
 }

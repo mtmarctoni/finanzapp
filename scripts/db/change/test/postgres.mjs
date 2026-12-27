@@ -7,6 +7,7 @@ const change = fileURLToPath(new URL('..', import.meta.url));
 const migrations = fileURLToPath(
   new URL('../../../../db/migrations', import.meta.url),
 );
+const box = `finanzapp-change-test-${process.pid}`;
 
 async function docker(args, input = '') {
   return await new Promise((resolve, reject) => {
@@ -30,8 +31,10 @@ async function must(running) {
   return result.stdout.trim();
 }
 
+/** Works also when the start failed halfway. */
+export const stopPostgres = async () => await docker(['rm', '-f', box]);
+
 export async function startPostgres() {
-  const box = `finanzapp-change-test-${process.pid}`;
   const volumes = [
     '-v',
     `${change}:/change:ro`,
@@ -105,6 +108,5 @@ export async function startPostgres() {
         await must(sh(`cat > '${path}/${name}'`, { input: text }));
       }
     },
-    stop: async () => await docker(['rm', '-f', box]),
   };
 }
