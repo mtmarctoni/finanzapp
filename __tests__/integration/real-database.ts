@@ -24,6 +24,9 @@ export function describeDb(
   const wanted = process.env.DB_TEST === '1';
   // Not in beforeAll: Jest would still run afterAll, and that connects.
   if (wanted) requireLocalDatabase();
+  // Most calls of the app open a connection of their own. Through the local
+  // proxy that takes 0.1 seconds, or 0.2 on GitHub, and one test makes many.
+  jest.setTimeout(20_000);
   const group = wanted ? describe : describe.skip;
   group(name, () => {
     beforeAll(async () => {

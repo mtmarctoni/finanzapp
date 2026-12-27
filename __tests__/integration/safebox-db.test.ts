@@ -21,8 +21,6 @@ import { BOX, count, OLD } from '../safebox/rows';
 
 import { describeDb } from './real-database';
 
-jest.setTimeout(20_000);
-
 const USER = `safebox-it-${randomUUID()}`;
 const DAY = 86_400_000;
 
