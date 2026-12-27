@@ -9,8 +9,9 @@ a change to the database reaches production is in
 
 `docker-compose.yml` defines three services:
 
-- `db`: `postgres:16-alpine`, user `finanzapp`, password `finanzapp_dev`,
-  database `finanzapp`, data in the `pgdata` volume.
+- `db`: `postgres:15-alpine`, the version of production, with user `finanzapp`,
+  password `finanzapp_dev` and database `finanzapp`. The data is in the volume
+  `pgdata15`.
 - `neon-proxy`: a small proxy in front of `db`. The app reaches Postgres through
   `@vercel/postgres`, whose Neon driver only speaks WebSocket and HTTP, never a
   plain TCP connection. The proxy accepts both on port 4444 and forwards to
