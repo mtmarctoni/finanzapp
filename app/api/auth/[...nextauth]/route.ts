@@ -13,6 +13,7 @@ import GithubProvider, { type GithubProfile } from 'next-auth/providers/github';
 type Provider = NonNullable<AuthOptions['providers']>[number];
 
 import { createUser, getUserByEmail } from '@/lib/actions';
+import { insertUser } from '@/lib/users/repo';
 
 // Extend the default session type to include id
 interface Session extends DefaultSession {
@@ -201,7 +202,10 @@ export const authOptions: AuthOptions = {
         }
         const existingUser = await getUserByEmail(user.email ?? '');
         if (!existingUser) {
-          await createUser({
+          // The session has this id (see `jwt`), and an entry can only belong
+          // to a user in the table.
+          await insertUser({
+            id: user.id,
             name: user.name ?? '',
             email: user.email ?? '',
           });
