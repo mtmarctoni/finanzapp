@@ -104,9 +104,11 @@ changes in one way only, after the owner has said yes:
 `.github/workflows/ci.yml` runs on every pull request and on every push to
 `main`, in two jobs:
 
-1. **Checks:** secret scan, commit messages (only on pull requests, and not on
-   those of Dependabot), formatting, audit, `test:ci`, import rules, unused code,
-   types, lint, unit tests and a production build.
+1. **Checks:** secret scan, commit messages and the entry in
+   [Novedades](../AGENTS.md#every-release-needs-an-entry-in-novedades) (both only
+   on pull requests, and not on those of Dependabot), formatting, audit,
+   `test:ci`, import rules, unused code, types, lint, unit tests and a production
+   build.
 2. **Browser tests:** the job starts a throwaway database on the runner. It tries
    new migrations on the rows of the version that is live, and runs `test:change` and
    `test:db`. Then it builds the app and tests that production build. It needs no
@@ -116,7 +118,8 @@ changes in one way only, after the owner has said yes:
    are kept for 7 days, as the `playwright-report` artifact of the run.
 
 A pull request that changes only documentation (Markdown files and `docs/`) runs
-the secret scan, commit messages, formatting and the audit, and skips the rest.
+the secret scan, commit messages, the entry in Novedades, formatting and the
+audit, and skips the rest.
 `scripts/ci/change-scope.mjs` decides, and runs everything when it cannot tell.
 Pushes to `main` always run every check.
 
