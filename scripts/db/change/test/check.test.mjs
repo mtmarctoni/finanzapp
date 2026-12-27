@@ -1,7 +1,21 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 
 import { has, databaseWithRows } from './cases.mjs';
+
+const GUIDE = readFileSync(
+  new URL('../../../../docs/database-changes.md', import.meta.url),
+  'utf8',
+);
+
+/** The SQL in one part of the guide, one text for each block. */
+const recipe = (heading) =>
+  [
+    ...(GUIDE.split(`\n### ${heading}\n`)[1] ?? '')
+      .split(/\n##+ /)[0]
+      .matchAll(/```sql\n(.*?)```/gs),
+  ].map(([, sql]) => sql);
 
 const db = databaseWithRows();
 
@@ -336,5 +350,64 @@ describe('files that do not run', { concurrency: 8 }, () => {
   test('no command for psql ran', async () => {
     await db.stops('\\! touch /tmp/touched-again\n', 'undone: error 42601');
     assert.notEqual((await db.pg.sh('ls /tmp/touched*')).status, 0);
+  });
+});
+
+describe('the recipes of the guide', () => {
+  // Between the two files, two versions of the app can save entries. The old one
+  // knows only detalle2, the new one only comercio.
+  test('a column gets another name, and no value is lost', async () => {
+    const files = recipe('A column with another name');
+    assert.equal(files.length, 2);
+    const it = await db.prepare(files[0]);
+    const added = await it.go();
+    assert.equal(added.status, 0, added.output);
+
+    const save = async (id, column, value) =>
+      await it.sql(
+        `INSERT INTO finance_entries (id, fecha, tipo, accion, que, plataforma_pago, cantidad, user_id, ${column})
+         VALUES ('${id}', now(), 'Comida', 'Gasto', 'Prueba', 'Tarjeta', 1, 'u', '${value}')`,
+      );
+    const correct = async (id, column, value) =>
+      await it.sql(
+        `UPDATE finance_entries SET ${column} = '${value}' WHERE id = '${id}'`,
+      );
+    await save('by-old', 'detalle2', 'a');
+    await save('by-new', 'comercio', 'b');
+    await correct('e1', 'detalle2', 'c');
+    await correct('e2', 'comercio', 'd');
+    // Each one corrects what the other one saved.
+    await correct('by-old', 'comercio', 'A');
+    await correct('by-new', 'detalle2', 'B');
+    assert.equal(
+      await it.sql(
+        'SELECT count(*) FROM finance_entries WHERE comercio IS DISTINCT FROM detalle2',
+      ),
+      '0',
+    );
+
+    await db.pg.sh(`cat > /${it.database}/20990102_second.sql`, {
+      input: files[1],
+    });
+    // One value is not in the new column. So the old column stays.
+    const trigger = (state) =>
+      `ALTER TABLE finance_entries ${state} TRIGGER same_comercio;`;
+    await it.sql(
+      `${trigger('DISABLE')} UPDATE finance_entries SET comercio = NULL WHERE id = 'e3'; ${trigger('ENABLE')}`,
+    );
+    const stopped = await it.go();
+    assert.ok(
+      has(stopped, 'undone: a row breaks a new rule (error 23514)'),
+      stopped.output,
+    );
+    await correct('e3', 'comercio', 'x');
+    const removed = await it.go();
+    assert.equal(removed.status, 0, removed.output);
+    assert.equal(
+      await it.sql(
+        "SELECT string_agg(comercio, ' ' ORDER BY id) FROM finance_entries WHERE id IN ('by-new', 'by-old', 'e1', 'e2', 'e3')",
+      ),
+      'B A c d x',
+    );
   });
 });
