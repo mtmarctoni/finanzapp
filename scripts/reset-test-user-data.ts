@@ -11,8 +11,7 @@ const TEST_USER_UUID = 'f7a8b9c0-1e2f-3d45-6a7b-1234567890cd';
 
 async function resetTestUserData() {
   try {
-    // An API key needs a row in `users` with the id of the session. On an empty
-    // database, as in CI, the test sign-in makes its row with another id.
+    // An entry and an API key belong to a user in the table `users`.
     await sql`
       INSERT INTO users (id, name, email)
       VALUES (${TEST_USER_UUID}, 'Test User', 'test@example.com')

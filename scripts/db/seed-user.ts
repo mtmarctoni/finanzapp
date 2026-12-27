@@ -4,8 +4,7 @@
  * The dev Credentials provider puts the `id` of the matching DEV_CREDENTIALS
  * entry into the session (app/api/auth/[...nextauth]/route.ts), and every
  * query filters on that id. Seeding the same id is what makes the data show
- * up after a local sign-in. The email matters too: sign-in looks the user up
- * by email and creates a second users row with a random id if none matches.
+ * up after a local sign-in.
  */
 export interface SeedUser {
   id: string;

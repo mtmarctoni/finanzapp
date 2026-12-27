@@ -7,16 +7,17 @@ export interface UserRecord {
 }
 
 /**
- * Insert a new user. Returns the generated id.
+ * Insert a new user. Returns the id: the given one, or a new one.
  *
  * Caller responsibility: ensure the email/name pair is allowlisted (the
- * NextAuth signIn callback handles this for the OAuth flow).
+ * NextAuth signIn callback handles this).
  */
 export async function insertUser(formData: {
+  id?: string;
   name: string;
   email: string;
 }): Promise<string> {
-  const id = crypto.randomUUID();
+  const id = formData.id ?? crypto.randomUUID();
   await withClient(async (client) => {
     await client.sql`
       INSERT INTO users (id, name, email)
