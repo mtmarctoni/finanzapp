@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   cpSync,
   mkdtempSync,
@@ -157,6 +158,28 @@ describe('the trial on a copy of production', { concurrency: 4 }, () => {
     );
     const whole = await it.trial({ SHOW_ERRORS: 'yes' });
     assert.match(whole.output, /rule users\.other_name.*secret-word/);
+  });
+
+  test('sees one other character in a type or a rule', async () => {
+    const ran = `CREATE TYPE size AS ENUM ('a, b', 'c');
+      ALTER TABLE users ADD CONSTRAINT dot CHECK (name <> 'x'),
+                        ADD CONSTRAINT tab CHECK (name <> 'a b');`;
+    const sum = createHash('sha256').update(ran).digest('hex');
+    const it = await production(
+      { '20990100_ran.sql': ran, [NEW]: 'SELECT 1;' },
+      `CREATE TYPE size AS ENUM ('a', 'b, c');
+       ALTER TABLE users ADD CONSTRAINT dot CHECK (name <> 'public.x'),
+                         ADD CONSTRAINT tab CHECK (name <> E'a\\tb');
+       INSERT INTO schema_migrations (name, checksum) VALUES ('20990100_ran.sql', '${sum}');`,
+    );
+    const result = await it.trial();
+    assert.equal(result.status, 1);
+    for (const part of ['type size', 'rule users.dot', 'rule users.tab']) {
+      assert.ok(
+        result.page.includes(`only in production: ${part}\n`),
+        result.page,
+      );
+    }
   });
 
   test('refuses a file that changed after it ran', async () => {
