@@ -419,4 +419,23 @@ test.describe('Keyboard', () => {
     await expect(amount).toBeFocused();
     await expect(amount).toHaveValue('23,5');
   });
+
+  test('opens Novedades from Perfil', async ({ page }) => {
+    await page.goto('/dashboard');
+    await expect(async () => {
+      await page.keyboard.press('g'); // pressed again until the page listens
+      await page.keyboard.press('p');
+      await expect(page).toHaveURL('/user', { timeout: 1000 });
+    }).toPass();
+    const row = page.getByRole('link', { name: 'Novedades' });
+    await expect(row).toBeVisible();
+    await page.keyboard.press('Tab');
+    await expect(row).toBeFocused();
+    await page.keyboard.press('Enter');
+
+    await expect(page).toHaveURL('/whats-new');
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Novedades' }),
+    ).toBeVisible();
+  });
 });
