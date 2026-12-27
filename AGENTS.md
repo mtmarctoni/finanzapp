@@ -43,6 +43,7 @@ with the owner's real data.
 | Caja débil        | `/cash`                          | `components/safebox/`, `lib/safebox/`                                                                                   |
 | Cripto            | `/investment/crypto`             | `components/crypto/`, `lib/crypto/`                                                                                     |
 | Perfil            | `/user`                          | `components/api-key-manager.tsx`, `lib/api-keys.ts`                                                                     |
+| Novedades         | `/whats-new`                     | `config/whats-new.ts`, `components/whats-new.tsx`                                                                       |
 | Asistente         | a panel on every page            | `components/ai/ChatWidget.tsx`, `lib/ai/`, `app/api/ai/`                                                                |
 | Atajos de teclado | a window on every page (`?`)     | `components/shortcuts/`                                                                                                 |
 
@@ -147,6 +148,24 @@ matter how large. PR #122 is the reference case: its many restyle commits are
 plain `feat`, and only `feat(shell)`, which replaced the navbar, made the app
 dark-only and sent `/` to the dashboard, carries the `BREAKING CHANGE` footer
 that makes it a major release.
+
+### Every release needs an entry in Novedades
+
+The page Novedades (`/whats-new`) tells the owner what each release brought. A
+branch that makes a release therefore adds one entry at the top of
+`config/whats-new.ts`. CI stops the pull request without it. Try it with
+`node scripts/ci/whats-new.mjs origin/main HEAD`.
+
+- Write plain Spanish for a person who has never seen the code. Say what they see
+  or can do now, not how it works.
+- Write one to five short lines, under `added`, `improved` or `fixed`. When
+  nothing changes on screen, write one line that ends with "En pantalla no cambia
+  nada."
+- Give `href` when the release is about one screen.
+- `date` is the day of the merge. Correct it when the merge comes on a later day.
+- Name no agent, no real amount and not the address of the app. The repository is
+  public.
+- On a conflict with another branch, keep both entries.
 
 ## Conventional Commit Convention
 
