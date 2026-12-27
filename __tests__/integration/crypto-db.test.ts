@@ -8,7 +8,8 @@
  */
 import { randomUUID } from 'node:crypto';
 
-import { aggregateHoldings, listUserSymbols } from '@/lib/crypto/holdings';
+import { listUserSymbols } from '@/lib/crypto/holdings';
+import { computePortfolio } from '@/lib/crypto/portfolio';
 import { getPricesForSymbols } from '@/lib/crypto/prices';
 import {
   deleteTransactionById,
@@ -30,7 +31,9 @@ import { describeDb } from './real-database';
 
 const USER = `crypto-it-${randomUUID()}`;
 const ENTRY = randomUUID();
-const SYMBOL = 'CRYPTOIT';
+// Invented coins, so nobody asks for their price over the network.
+const COIN = 'CRYPTOIT';
+const OTHER_COIN = 'CRYPTOIT2';
 
 const EXCHANGE = {
   recordId: ENTRY,
@@ -64,7 +67,9 @@ describeDb('crypto', [USER], () => {
   afterEach(async () => {
     await run('DELETE FROM crypto_transactions WHERE user_id = $1', [USER]);
     await run('DELETE FROM crypto_wallets WHERE user_id = $1', [USER]);
-    await run('DELETE FROM crypto_prices WHERE symbol = $1', [SYMBOL]);
+    await run('DELETE FROM crypto_prices WHERE symbol = ANY($1)', [
+      [COIN, OTHER_COIN],
+    ]);
   });
 
   afterAll(async () => {
@@ -105,36 +110,55 @@ describeDb('crypto', [USER], () => {
     expect(await listUsedWallets(USER)).toEqual(['Banco', 'Casa']);
   });
 
-  it('adds up what is left', async () => {
-    await insertTransaction(
-      {
-        ...EXCHANGE,
-        transactionType: 'deposit',
-        amount: 2,
-        priceAtTransaction: 100,
-        fee: 0,
-      },
-      USER,
+  it('adds up what is left, as the Cripto page shows it', async () => {
+    const exchange = {
+      ...EXCHANGE,
+      cryptoSymbol: COIN,
+      toCryptoSymbol: OTHER_COIN,
+      feeCrypto: COIN,
+    };
+    const deposit = {
+      ...exchange,
+      transactionType: 'deposit',
+      amount: 2,
+      priceAtTransaction: 100,
+      fee: 0,
+      transactionDate: '2026-12-19T12:00:00.000Z',
+    } satisfies CryptoTransactionFormData;
+    await insertTransaction(deposit, USER);
+    await insertTransaction(exchange, USER);
+    await run(
+      'INSERT INTO crypto_prices (symbol, price_eur) VALUES ($1, 120), ($2, 10)',
+      [COIN, OTHER_COIN],
     );
-    await insertTransaction(EXCHANGE, USER);
-    expect(await aggregateHoldings(USER)).toEqual([
+
+    // Two coins cost 200. Half a coin becomes the other one, a quarter is the fee.
+    expect((await computePortfolio(USER)).positions).toMatchObject([
       {
-        symbol: 'BTC',
-        totalAmount: 1.25,
-        totalInvested: 200,
-        averagePrice: 160,
+        symbol: COIN,
+        amount: 1.25,
+        costBasis: 125,
+        realizedPL: -25,
+        currentValue: 150,
+      },
+      {
+        symbol: OTHER_COIN,
+        amount: 9.25,
+        costBasis: 50,
+        realizedPL: 0,
+        currentValue: 92.5,
       },
     ]);
-    expect(await listUserSymbols(USER)).toEqual(['BTC', 'ETH']);
+    expect(await listUserSymbols(USER)).toEqual([COIN, OTHER_COIN]);
   });
 
   it('reads a price that it knows', async () => {
     await run(
       'INSERT INTO crypto_prices (symbol, price_eur) VALUES ($1, 1.5)',
-      [SYMBOL],
+      [COIN],
     );
-    expect(await getPricesForSymbols([SYMBOL])).toMatchObject([
-      { symbol: SYMBOL, priceEur: 1.5, stale: false, priceKnown: true },
+    expect(await getPricesForSymbols([COIN])).toMatchObject([
+      { symbol: COIN, priceEur: 1.5, stale: false, priceKnown: true },
     ]);
   });
 });
