@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { setTimeout as sleep } from 'node:timers/promises';
 
 import { databaseWithRows } from './cases.mjs';
 
@@ -8,18 +7,47 @@ const entry = (id) => `
   INSERT INTO finance_entries (id, fecha, tipo, accion, que, plataforma_pago, cantidad, user_id)
   VALUES ('${id}', now(), 'Comida', 'Gasto', 'Prueba', 'Tarjeta', 1, 'u');`;
 
+const SLEEPS = "wait_event = 'PgSleep'";
+const WAITS_FOR_A_TABLE = "wait_event_type = 'Lock'";
+
+// Nothing here waits for a number of seconds, because a busy computer needs more
+// of them. A session goes on when it sees what another one does. After a minute it
+// gives up, and the test fails.
+const until = (state, database = 'current_database()') => `
+  DO $u$ BEGIN
+    FOR i IN 1..3000 LOOP
+      IF EXISTS (SELECT FROM pg_stat_activity
+                  WHERE datname = ${database} AND pid <> pg_backend_pid() AND ${state}) THEN
+        RETURN;
+      END IF;
+      PERFORM pg_sleep(0.02);
+      PERFORM pg_stat_clear_snapshot();
+    END LOOP;
+    RAISE EXCEPTION 'no session got there';
+  END $u$;`;
+
 const db = databaseWithRows();
 
+/** Goes on when a session of this test sleeps. It looks from another database, so no session sees it. */
+const sleeps = async (it) =>
+  await db.pg.sql('postgres', until(SLEEPS, `'${it.database}'`));
+
+/** Ends every session of this test, and says how many. */
+const end = async (it) =>
+  await db.pg.sql(
+    'postgres',
+    `SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE datname = '${it.database}'`,
+  );
+
 describe('while the app is in use', { concurrency: 8 }, () => {
+  // This change ends only when the entry waits for it.
   test('an entry saved during a change waits, and is stored', async () => {
     const it = await db.prepare(
-      'ALTER TABLE codes ADD COLUMN extra int; SELECT pg_sleep(3);',
+      `ALTER TABLE codes ADD COLUMN extra int; ${until(WAITS_FOR_A_TABLE)}`,
     );
     const running = it.go();
-    await sleep(1500);
-    const start = Date.now();
+    await sleeps(it);
     await it.sql(entry('during'));
-    assert.ok(Date.now() - start > 500, 'it did not wait');
     const result = await running;
     assert.equal(result.status, 0, result.output);
     assert.equal(
@@ -33,9 +61,9 @@ describe('while the app is in use', { concurrency: 8 }, () => {
   test('an entry that is being saved goes first', async () => {
     const it = await db.prepare('ALTER TABLE codes ADD COLUMN extra int;');
     const saving = it.sql(
-      `BEGIN;${entry('before')} SELECT pg_sleep(3); UPDATE codes SET note = 'x'; COMMIT;`,
+      `BEGIN; ${entry('before')} ${until(SLEEPS)} UPDATE codes SET note = 'x'; COMMIT;`,
     );
-    await sleep(1000);
+    await sleeps(it);
     const result = await it.go();
     assert.equal(result.status, 0, result.output);
     await saving;
@@ -50,21 +78,19 @@ describe('while the app is in use', { concurrency: 8 }, () => {
   test('a table that stays busy stops the change', async () => {
     const it = await db.prepare('ALTER TABLE codes ADD COLUMN extra int;');
     const reading = it.sql(
-      'BEGIN; SELECT count(*) FROM finance_entries; SELECT pg_sleep(5); COMMIT;',
+      'BEGIN; SELECT count(*) FROM finance_entries; SELECT pg_sleep(120);',
     );
-    await sleep(1000);
+    await sleeps(it);
     const result = await it.go({ BUSY_SECONDS: 2 });
     assert.equal(result.status, 1);
     assert.match(result.stdout, /^ {2}undone: .*in use.*55P03/m);
     assert.equal(await it.content(), db.untouched);
-    await reading;
+    await Promise.all([assert.rejects(reading), end(it)]);
   });
 
   test('a file that takes too long is undone, because the app waits for it', async () => {
     const it = await db.prepare('DELETE FROM codes; SELECT pg_sleep(20);');
-    const start = Date.now();
     const result = await it.go({ FILE_SECONDS: 2 });
-    assert.ok(Date.now() - start < 10_000, 'it ran on');
     assert.equal(result.status, 1);
     assert.match(result.stdout, /^ {2}undone: .*too long.*57014/m);
     assert.equal(await it.content(), db.untouched);
@@ -82,12 +108,8 @@ describe('while the app is in use', { concurrency: 8 }, () => {
   test('a connection that ends during a change leaves nothing behind', async () => {
     const it = await db.prepare('DELETE FROM codes; SELECT pg_sleep(20);');
     const running = it.go();
-    await sleep(2000);
-    const ended = await db.pg.sql(
-      'postgres',
-      `SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE datname = '${it.database}'`,
-    );
-    assert.equal(ended, '1');
+    await sleeps(it);
+    assert.equal(await end(it), '1');
     const result = await running;
     assert.equal(result.status, 1);
     assert.match(result.stdout, /^ {2}undone: no connection/m);
