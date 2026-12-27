@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Makes a restore point in Neon: a branch that holds everything as it is now.
-# Neon removes it after 30 days. When this fails, the change must not run.
+# Neon removes it after almost 30 days. When this fails, the change must not run.
 #
 #   restore-point.sh NAME
 #

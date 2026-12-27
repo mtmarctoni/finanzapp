@@ -175,8 +175,18 @@ approves. It gives you the link and waits.
 Look at **On purpose** first. It names all old data that the file changes or
 removes. If it says 100% and you expected a few rows, press **Reject**.
 
+Press **Reject** also in these two cases:
+
+- Something goes away, and the version that is live still uses it. That can be so
+  after you went back to an older version.
+- The page is some days old and announces something. It shows the rows of the day of
+  the trial. [Start it again](#when-it-stops), and you get a new page.
+
+What happens then:
+
 - **After a yes** come the restore point, the change and the new version, in a few
-  minutes.
+  minutes. Save nothing in the app until then. The restore point is made some seconds
+  before the change, so it does not have what is saved in between.
 - **After a no** nothing changes, and the old version stays live. The file is still
   on `main`, so the next merge asks again. To end that, take the file out with a
   pull request.
@@ -218,8 +228,9 @@ together, so a file that ran does not run again.
 ### See the whole message
 
 The page is public. So it shows only the code of an error, and only the names of
-things that differ. The rest can hold a real value. To see it, run the same trial on your own computer with the newest daily
-copy. It needs only Docker, and it does not connect to production:
+things that differ. The rest can hold a real value. To see it, run the same trial
+on your own computer with the newest daily copy. It needs only Docker, and it does
+not connect to production:
 
 ```bash
 SHOW_ERRORS=yes scripts/db/change/trial.sh ~/path/to/the-newest-copy.dump
@@ -252,12 +263,12 @@ The preview database did run the old text, so repair it as described
 
 ## Ways back
 
-| When                   | What to use                                                                                                | What you lose                                  |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| During the change      | Nothing. It undoes itself                                                                                  | Nothing                                        |
-| Up to 6 hours after it | [Go back to a minute](#go-back-to-a-minute). Neon puts the whole database back                             | What was saved after that minute               |
-| Up to 30 days after it | [The restore point](#bring-single-rows-back), a branch in Neon with everything from just before the change | Nothing. Only the rows that you want come back |
-| Later, or without Neon | [The daily copy](#bring-single-rows-back), a file on the owner's computer                                  | What was saved after that copy                 |
+| When                   | What to use                                                                                                        | What you lose                                  |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------- |
+| During the change      | Nothing. It undoes itself                                                                                          | Nothing                                        |
+| Up to 6 hours after it | [Go back to a minute](#go-back-to-a-minute). Neon puts the whole database back                                     | What was saved after that minute               |
+| Up to 29 days after it | [The restore point](#bring-single-rows-back), a branch in Neon with everything from some seconds before the change | Nothing. Only the rows that you want come back |
+| Later, or without Neon | [The daily copy](#bring-single-rows-back), a file on the owner's computer                                          | What was saved after that copy                 |
 
 ### Go back to a minute
 
@@ -334,7 +345,10 @@ outside the repository.
 7. Delete the dumps, the private folder and the compute of step 1.
 
 If Neon is gone, restore the newest daily copy into an empty Postgres 15 somewhere
-else, as in step 2. Then put its address into Vercel and deploy again.
+else, as in step 2. Then replace the address in every place that has the old one:
+Vercel, both environments in GitHub, and the daily copy. Deploy again. The restore
+point works only with Neon, so `restore-point.sh` needs another way before the next
+change.
 
 ## Keys and settings
 
