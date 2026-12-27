@@ -267,18 +267,16 @@ agent repairs the preview database by hand.
 | Up to 30 days after it | The restore point, a branch in Neon called `before-` and the name of the file. It holds everything as it was just before the change. Copy the rows back from it |
 | Later, or without Neon | The daily copy                                                                                                                                                  |
 
-**The daily copy.** Once a day a job copies the whole database with the role that
-can only read. It restores the copy into a throwaway database and compares the
-number of rows in every table. Only then does it keep the copy. When a day fails,
-GitHub sends an e-mail.
+**The daily copy.** Once a day a job on the owner's computer copies the whole
+database with the role that can only read. It restores the copy into a throwaway
+database and compares the number of rows in every table. Only then does it keep the
+copy, one file a day. None is deleted, because a year of copies is small.
 
-The copies live in a private GitHub repository of the owner, one file a day, and
-none is deleted. _This place is a proposal; the owner decides._ It works while the
-computer is off, and a year of copies is small. The job lives in that repository
-too, with its own copy of the reading key. Whoever gets into the owner's
-GitHub account could read them. But that person could also press the button, so it
-is one door to guard, not two. The alternative is a daily job on the owner's Mac.
-It gives the data to nobody else, but it runs only while the Mac is on.
+The owner chose this place on 2026-12-27. It gives the data to nobody else. But
+there is no copy while the computer is off. So the job tries every hour, and the
+copy of the day is made soon after the computer is on again. After three days
+without one it shows a message. The other choice was a private GitHub repository:
+that works every day, but whoever gets into that account could read the data.
 
 A recipe in the documents says how to use each way back, step by step.
 
@@ -292,8 +290,8 @@ Once, in production, with the owner's yes:
 
 An agent does this like the last two changes: a backup, a trial on a copy on the
 owner's computer, one transaction, and a comparison of all rows before and after.
-The command `baseline` runs on the copy. It refuses as long as something is missing.
-The list that it writes there then goes to production.
+On the copy the file described below runs too. After it, the copy must have the
+structure of the files. So the list cannot name a file that left something out.
 
 The preview database has its list already, and its test user has the id that the
 test sign-in uses. When the app itself made that user, it had another one, and the
@@ -355,11 +353,11 @@ this design is not that yes.
 
 1. The setting in Vercel: only Production has the connection of production (yes).
 2. The one-time step of part 9 on production (yes).
-3. The daily copy (yes, and the place).
+3. The daily copy (yes).
 4. Pull request 1: the script, the check, the two workflows, CI, the documents, and
-   the database tests that add their users. The old commands go away here; step 2 is
-   the last one that needs `baseline`. The keys go into GitHub before the merge
-   (yes). After the merge Vercel starts to wait for `database` (yes).
+   the database tests that add their users. The old commands go away here. The keys
+   go into GitHub before the merge (yes). After the merge Vercel starts to wait for
+   `database` (yes).
 5. Pull request 2: the file that brings all databases together, and Postgres 15.
    This is the first change with the button. It needs the tests of step 4 on `main`,
    because its own CI runs them with the new rules.
@@ -397,8 +395,8 @@ cannot hurt:
   its pages offers that only to some accounts. Otherwise the workflow deletes
   restore points that are older.
 - **The role that can only read, on Neon.** The rehearsal had it on a plain
-  Postgres 15, with `GRANT pg_read_all_data`. If Neon refuses that, the role gets
-  the right to read table by table, also for future tables.
+  Postgres 15. It may read table by table, also tables that come later, as the
+  documents of Neon describe it.
 - **The new password.** Vercel says that it takes over the new one after a reset.
   But the live version keeps the old one until it is deployed again. In between the
   app cannot read anything, so both happen right after each other.
