@@ -96,6 +96,27 @@ describe('while the app is in use', { concurrency: 8 }, () => {
     assert.equal(await it.content(), db.untouched);
   });
 
+  // The first file goes on when the second one is edited.
+  test('the list has the text that ran, also when somebody edits a file meanwhile', async () => {
+    const it = await db.prepare({
+      '20990101_first.sql': until("query LIKE '%edited%'"),
+      '20990102_second.sql': 'CREATE TABLE before_the_edit (id int);',
+    });
+    const running = it.go();
+    await sleeps(it);
+    const file = `/${it.database}/20990102_second.sql`;
+    await db.pg.sh(`cp ${file} /tmp/old.sql && echo 'SELECT 1;' > ${file}`);
+    await it.sql('SELECT pg_sleep(1) AS edited');
+    const result = await running;
+    assert.equal(result.status, 0, result.output);
+    assert.notEqual(
+      await it.sql("SELECT to_regclass('public.before_the_edit')"),
+      '',
+    );
+    await db.pg.sh(`mv /tmp/old.sql ${file}`);
+    assert.equal((await it.go()).stdout.trim(), 'nothing new');
+  });
+
   // When the computer that runs the change is gone, nobody ends the connection.
   test('a change that nobody goes on with ends by itself', async () => {
     const it = await db.prepare(
