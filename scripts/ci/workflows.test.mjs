@@ -202,6 +202,18 @@ test('E2E builds its own local database and reads no secrets', () => {
   assert.match(compose.services['neon-proxy'].image, /@sha256:[0-9a-f]{64}$/);
 });
 
+test('every place names the Postgres of production', () => {
+  // What was tried must be what runs. All files of the repository count, so a
+  // new place cannot be forgotten.
+  const { stdout } = spawnSync(
+    'git',
+    ['grep', '-ohE', 'postgres:[0-9]+[a-z0-9.-]*'],
+    { cwd: new URL('../..', import.meta.url), encoding: 'utf8' },
+  );
+  const images = new Set(stdout.trim().split('\n'));
+  assert.deepEqual([...images], ['postgres:15-alpine']);
+});
+
 test('E2E tries new migrations on old rows, and tests a fresh database', () => {
   const e2e = ci.jobs['e2e-tests'];
   const commands = e2e.steps.map((step) => step.run).filter(Boolean);

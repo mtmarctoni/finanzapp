@@ -2,7 +2,8 @@
 # docs/local-database.md for the full workflow.
 services:
   db:
-    image: postgres:16-alpine
+    # The version of production, as everywhere in this repository.
+    image: postgres:15-alpine
     environment:
       POSTGRES_USER: finanzapp
       POSTGRES_PASSWORD: finanzapp_dev
@@ -12,7 +13,7 @@ services:
       # network. Override the port with LOCAL_POSTGRES_PORT when 5432 is taken.
       - '127.0.0.1:${LOCAL_POSTGRES_PORT:-5432}:5432'
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - pgdata15:/var/lib/postgresql/data
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U finanzapp -d finanzapp']
       interval: 2s
@@ -51,6 +52,11 @@ services:
     depends_on:
       db:
         condition: service_healthy
+        # On its start the proxy writes a table into the database, and it reads
+        # that table for every connection. A new database needs a new start.
+        restart: true
 
 volumes:
-  pgdata:
+  # One version of Postgres cannot open the data of another one, so the name has
+  # the version in it.
+  pgdata15:
