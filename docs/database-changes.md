@@ -282,7 +282,8 @@ Use this when much is wrong and it happened a short time ago.
    **Postgres database** and **Backup & Restore**. Below **From history**, choose the
    minute before the change. Look at the rows of that minute with **Time Travel
    Assist**. Then press **Next** and **Restore**. The address stays the same. Neon
-   keeps the state of now as a branch with `_old_` in its name.
+   keeps the state of now as a branch with `_old_` in its name. An API key that you
+   revoked after that minute works again: revoke it once more in Perfil > Claves API.
 3. **Then the code.** Production has forgotten the file, but `main` still has it. Take
    the change out with a pull request before you merge anything else. Otherwise the
    next merge asks for the same change again.
@@ -347,18 +348,36 @@ outside the repository.
 
 ### Start again in a new database
 
-Use this when the project in Neon is gone. Make a new one with Postgres 15, and
-restore the newest daily copy into it. With its address in `DATABASE_URL`:
+Use this when the project in Neon is gone. The app gets the new address last, because
+the copy can be older than the app.
 
-```bash
-docker run --rm -i -e DATABASE_URL postgres:15-alpine \
-  sh -c 'pg_restore -d "$DATABASE_URL" --no-owner --no-privileges --exit-on-error' \
-  < copy.dump
-```
+1. **Restore the newest daily copy** into a new project in Neon. Choose Postgres 15,
+   because the scripts cannot copy a newer one. With its address in `DATABASE_URL`,
+   without `-pooler`:
 
-Make the [role that can only read](#keys-and-settings) again. Then replace the old
-address in every place: Vercel, both environments in GitHub, and the daily copy.
-GitHub also needs a key and the id of the new project. Deploy the app again.
+   ```bash
+   docker run --rm -i -e DATABASE_URL postgres:15-alpine \
+     sh -c 'pg_restore -d "$DATABASE_URL" --no-owner --no-privileges --exit-on-error' \
+     < copy.dump
+   ```
+
+2. **Revoke every API key,** in the SQL editor of Neon. Otherwise a key that you
+   revoked after the copy works again:
+
+   ```sql
+   UPDATE api_keys SET is_active = false;
+   ```
+
+3. **Make the role that can only read** again, see
+   [Keys and settings](#keys-and-settings).
+4. **Replace the old address** in both environments in GitHub and in the daily copy.
+   GitHub also needs a key and the id of the new project.
+5. **Run the changes that are newer than the copy.** Press **Run workflow** on the page
+   of the workflow **Database**. If it finds one, approve it
+   [as after a merge](#after-the-merge-the-page-and-the-button). Without this step the
+   app can go live and miss a table: its check is still green from the old database.
+6. **Then the app.** Put the new address into Vercel and deploy again. In Perfil >
+   Claves API, make a new key for the iPhone and for each agent.
 
 Another Postgres than Neon takes the copy in the same way, but the app cannot use it
 yet: `@vercel/postgres` speaks only with Neon. So the app first needs another driver,
