@@ -4,10 +4,29 @@ import { GoLink } from '@/components/shortcuts/page-change';
 import type { Release } from '@/config/whats-new';
 import { cn } from '@/lib/utils';
 
+/**
+ * The kinds of change, the most important first. None is lime, green, red or
+ * periwinkle: in the app these mean main button, income, expense, investment.
+ */
 const GROUPS = [
-  { key: 'added', label: 'Nuevo', icon: Sparkle },
-  { key: 'improved', label: 'Mejoras', icon: TrendingUp },
-  { key: 'fixed', label: 'Arreglos', icon: Wrench },
+  {
+    key: 'added',
+    label: 'Nuevo',
+    icon: Sparkle,
+    color: 'text-amber-700 dark:text-amber-400',
+  },
+  {
+    key: 'improved',
+    label: 'Mejoras',
+    icon: TrendingUp,
+    color: 'text-blue-700 dark:text-blue-400',
+  },
+  {
+    key: 'fixed',
+    label: 'Arreglos',
+    icon: Wrench,
+    color: 'text-violet-700 dark:text-violet-400',
+  },
 ] as const;
 
 /** "27 dic". */
@@ -45,6 +64,7 @@ function ReleaseItem({
   isNewDay: boolean;
 }) {
   const { date, title, href } = release;
+  const groups = GROUPS.filter(({ key }) => release[key]);
   return (
     <li className="relative pb-7 pl-7 last:pb-0 sm:pl-[116px]">
       <span
@@ -54,10 +74,9 @@ function ReleaseItem({
       <span
         aria-hidden
         className={cn(
-          'absolute left-[3px] top-1.5 h-[11px] w-[11px] rounded-full border-2 sm:left-[90px]',
-          isLatest
-            ? 'border-foreground bg-foreground ring-4 ring-hairline-strong'
-            : 'border-surface-4',
+          'absolute left-[3px] top-1.5 h-[11px] w-[11px] rounded-full border-2 border-current sm:left-[90px]',
+          groups[0]?.color,
+          isLatest && 'bg-current ring-4 ring-current/25',
         )}
       />
 
@@ -100,27 +119,24 @@ function ReleaseItem({
         )}
       </div>
 
-      {GROUPS.map(({ key, label, icon: Icon }) => {
-        const lines = release[key];
-        if (!lines) return null;
-        return (
-          // What is new stands out. Improvements and fixes stay quiet.
-          <div
-            key={key}
-            className={cn('mt-2.5', key !== 'added' && 'text-subtle')}
+      {groups.map(({ key, label, icon: Icon, color }) => (
+        <div key={key} className="mt-2.5">
+          <h3
+            className={cn(
+              'flex items-center gap-1.5 text-[13px] font-semibold',
+              color,
+            )}
           >
-            <h3 className="flex items-center gap-1.5 text-[13px] font-semibold">
-              <Icon aria-hidden className="h-3.5 w-3.5" />
-              {label}
-            </h3>
-            <ul className="mt-1 list-disc space-y-1 pl-5 text-[15px] marker:text-faint">
-              {lines.map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
-          </div>
-        );
-      })}
+            <Icon aria-hidden className="h-3.5 w-3.5" />
+            {label}
+          </h3>
+          <ul className="mt-1 list-disc space-y-1 pl-5 text-[15px] text-foreground/80 marker:text-faint">
+            {release[key]?.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </div>
+      ))}
     </li>
   );
 }
