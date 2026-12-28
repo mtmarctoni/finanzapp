@@ -263,12 +263,13 @@ The preview database did run the old text, so repair it as described
 
 ## Ways back
 
-| When                   | What to use                                                                                                        | What you lose                                  |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------- |
-| During the change      | Nothing. It undoes itself                                                                                          | Nothing                                        |
-| Up to 6 hours after it | [Go back to a minute](#go-back-to-a-minute). Neon puts the whole database back                                     | What was saved after that minute               |
-| Up to 29 days after it | [The restore point](#bring-single-rows-back), a branch in Neon with everything from some seconds before the change | Nothing. Only the rows that you want come back |
-| Later, or without Neon | [The daily copy](#bring-single-rows-back), a file on the owner's computer                                          | What was saved after that copy                 |
+| When                             | What to use                                                                                                        | What you lose                                  |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------- |
+| During the change                | Nothing. It undoes itself                                                                                          | Nothing                                        |
+| Up to 6 hours after it           | [Go back to a minute](#go-back-to-a-minute). Neon puts the whole database back                                     | What was saved after that minute               |
+| Up to 29 days after it           | [The restore point](#bring-single-rows-back), a branch in Neon with everything from some seconds before the change | Nothing. Only the rows that you want come back |
+| Later                            | [The daily copy](#bring-single-rows-back), a file on the owner's computer                                          | What was saved after that copy                 |
+| When the project in Neon is gone | [A new database](#start-again-in-a-new-database) with the newest daily copy                                        | What was saved after that copy                 |
 
 ### Go back to a minute
 
@@ -344,11 +345,24 @@ outside the repository.
 
 7. Delete the dumps, the private folder and the compute of step 1.
 
-If Neon is gone, restore the newest daily copy into an empty Postgres 15 somewhere
-else, as in step 2. Then replace the address in every place that has the old one:
-Vercel, both environments in GitHub, and the daily copy. Deploy again. The restore
-point works only with Neon, so `restore-point.sh` needs another way before the next
-change.
+### Start again in a new database
+
+Use this when the project in Neon is gone. Make a new one with Postgres 15, and
+restore the newest daily copy into it. With its address in `DATABASE_URL`:
+
+```bash
+docker run --rm -i -e DATABASE_URL postgres:15-alpine \
+  sh -c 'pg_restore -d "$DATABASE_URL" --no-owner --no-privileges --exit-on-error' \
+  < copy.dump
+```
+
+Make the [role that can only read](#keys-and-settings) again. Then replace the old
+address in every place: Vercel, both environments in GitHub, and the daily copy.
+GitHub also needs a key and the id of the new project. Deploy the app again.
+
+Another Postgres than Neon takes the copy in the same way, but the app cannot use it
+yet: `@vercel/postgres` speaks only with Neon. So the app first needs another driver,
+for example `pg`. And `restore-point.sh` needs another way before the next change.
 
 ## Keys and settings
 
