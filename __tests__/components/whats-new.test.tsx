@@ -31,6 +31,11 @@ function renderReleases() {
     .map((title) => title.closest('li') as HTMLElement);
 }
 
+/** The classes that give an element its color, such as `text-blue-700`. */
+function colorOf(element: Element | null) {
+  return element?.className.match(/\S*text-[a-z]+-\d+/g)?.join(' ');
+}
+
 describe('Novedades: the releases', () => {
   it('shows the lines of a release under New, Improvements and Fixes', () => {
     const [first, second] = renderReleases();
@@ -49,6 +54,21 @@ describe('Novedades: the releases', () => {
     expect(
       within(second).getByRole('heading', { level: 3, name: 'Mejoras' }),
     ).toBeInTheDocument();
+  });
+
+  it('colors each kind of change, and the dot like the first kind of its release', () => {
+    const [first, second, third] = renderReleases().map((item) => ({
+      dot: colorOf(item.querySelector('[aria-hidden].rounded-full')),
+      labels: within(item).getAllByRole('heading', { level: 3 }).map(colorOf),
+    }));
+    const added = first.labels[0];
+    const improved = second.labels[0];
+    const fixed = third.labels[0];
+
+    expect(new Set([added, improved, fixed]).size).toBe(3);
+    expect(first).toEqual({ dot: added, labels: [added, fixed] });
+    expect(second).toEqual({ dot: improved, labels: [improved] });
+    expect(third).toEqual({ dot: fixed, labels: [fixed] });
   });
 
   it('opens the screen that a release is about, when there is one', () => {
