@@ -195,19 +195,6 @@ export type CryptoTransactionFormData = {
 };
 
 /**
- * Summary of crypto holdings
- */
-export type CryptoHoldingsSummary = {
-  symbol: string;
-  totalAmount: number;
-  totalInvested: number;
-  averagePrice: number;
-  currentValue?: number; // Will be populated when we add price API
-  profitLoss?: number;
-  profitLossPercent?: number;
-};
-
-/**
  * Current market price for a crypto symbol, as resolved by the price
  * service (CoinGecko with a Postgres cache).
  */
