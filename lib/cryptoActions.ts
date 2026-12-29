@@ -20,7 +20,7 @@
 
 import { revalidatePath } from 'next/cache';
 
-import { aggregateHoldings, listUserSymbols } from '@/lib/crypto/holdings';
+import { listUserSymbols } from '@/lib/crypto/holdings';
 import {
   type CryptoTransactionFilter,
   type PaginatedCryptoTransactions,
@@ -37,7 +37,6 @@ import {
   listWallets,
 } from '@/lib/crypto/wallets';
 import type {
-  CryptoHoldingsSummary,
   CryptoTransaction,
   CryptoTransactionFormData,
   CryptoWallet,
@@ -124,14 +123,8 @@ export async function createCryptoWallet(
 }
 
 // ============================================
-// CRYPTO HOLDINGS / OPTIONS
+// CRYPTO OPTIONS
 // ============================================
-
-export async function getCryptoHoldings(session: {
-  user: { id: string };
-}): Promise<CryptoHoldingsSummary[]> {
-  return await aggregateHoldings(session.user.id);
-}
 
 export async function getCryptoSymbols(session: {
   user: { id: string };
