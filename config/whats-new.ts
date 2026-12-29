@@ -21,7 +21,7 @@ export type Release = {
  */
 export const WHATS_NEW: Release[] = [
   {
-    date: '2026-12-28',
+    date: '2026-12-29',
     title: 'Gastos compartidos al céntimo',
     href: '/records',
     fixed: [
