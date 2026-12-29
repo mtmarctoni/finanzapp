@@ -65,6 +65,6 @@ step level, after the guard that requires the quality job to have succeeded.
 
 ## Left for later
 
-- The `CI_POSTGRES_URL` and `CI_POSTGRES_URL_NON_POOLING` secrets (Actions and
-  Dependabot) and the hosted CI database are no longer used and can be deleted
-  once this has run on `main`.
+- Done on 2026-12-29: the `CI_POSTGRES_URL` and `CI_POSTGRES_URL_NON_POOLING`
+  secrets are deleted. The hosted database behind them stays, because every
+  preview uses it.
