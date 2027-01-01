@@ -9,6 +9,7 @@ import { RhythmFields } from '@/components/recurring/rhythm-fields';
 import type { PaymentFormData } from '@/components/recurring/types';
 import { formProblems, ownPart } from '@/components/recurring/utils';
 import { moveWithArrows } from '@/components/shortcuts/move-with-arrows';
+import { GoLink } from '@/components/shortcuts/page-change';
 import { SaveHint } from '@/components/shortcuts/save-hint';
 import { TagInput } from '@/components/tag-input';
 import { Button } from '@/components/ui/button';
@@ -23,6 +24,8 @@ interface RecordFormProps {
   formData: PaymentFormData;
   /** The payment as it is stored. Null: a new one. */
   payment: PaymentRecord | null;
+  /** "Se repite": another payment with this name and kind. */
+  namesake?: PaymentRecord;
   loading: boolean;
   /** Why the last save failed. */
   error: string | null;
@@ -128,6 +131,7 @@ function Switch({
 export function RecordForm({
   formData,
   payment,
+  namesake,
   loading,
   error,
   onChange,
@@ -268,6 +272,18 @@ export function RecordForm({
             <FieldNote>
               Los pagos de antes de 2027 se cuentan por el nombre. Con otro
               nombre dejan de contar.
+            </FieldNote>
+          )}
+          {namesake && (
+            <FieldNote>
+              Ya hay un pago que se llama{' '}
+              <GoLink
+                href={`/recurring/all?pago=${namesake.id}`}
+                className="rounded-sm font-medium text-foreground underline decoration-faint underline-offset-4 transition-colors hover:decoration-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                «{namesake.name}»
+              </GoLink>
+              .
             </FieldNote>
           )}
         </Field>

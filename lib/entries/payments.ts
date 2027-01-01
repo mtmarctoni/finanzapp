@@ -1,5 +1,7 @@
 import { withPool, type Queryable } from '@/lib/db';
 import { toCents } from '@/lib/entries/payment-label';
+import type { Rhythm } from '@/lib/recurring/rhythm';
+import { rhythmWords } from '@/lib/recurring/words';
 import type { PaymentCount } from '@/types/finance';
 
 export { paymentLabel, paymentRemaining } from '@/lib/entries/payment-label';
@@ -153,5 +155,57 @@ export async function withPaymentCounts<T extends { id: string }>(
   return entries.map((entry) => ({
     ...entry,
     pago: counts.get(entry.id) ?? null,
+  }));
+}
+
+/** The payment that each of `entryIds` is linked to, keyed by entry id. */
+async function findRecurring(
+  entryIds: readonly string[],
+  userId: string,
+  db?: Queryable,
+): Promise<Map<string, { id: string; texto: string }>> {
+  const run = async (executor: Queryable) => {
+    // A line has no user of its own: the payment and the entry both say whose
+    // it is.
+    const result = await executor.query(
+      `SELECT d.entry_id, r.id, r.every_n, r.unit,
+              r.first_dates::text[] AS first_dates
+         FROM recurring_due_dates d
+         JOIN recurring_records r ON r.id = d.record_id
+         JOIN finance_entries e ON e.id = d.entry_id
+        WHERE r.user_id = $1 AND e.user_id = $1
+          AND d.entry_id = ANY($2::text[])`,
+      [userId, [...entryIds]],
+    );
+    return new Map(
+      (result.rows as (Rhythm & { entry_id: string; id: string })[]).map(
+        (row) => [row.entry_id, { id: row.id, texto: rhythmWords(row) }],
+      ),
+    );
+  };
+  return db ? await run(db) : await withPool(run);
+}
+
+/** `entries` with `recurrente` on each. When the query fails it is null on all, as with the count. */
+export async function withRecurring<T extends { id: string }>(
+  entries: readonly T[],
+  userId: string,
+  db?: Queryable,
+): Promise<(T & { recurrente: { id: string; texto: string } | null })[]> {
+  let payments = new Map<string, { id: string; texto: string }>();
+  if (entries.length > 0) {
+    try {
+      payments = await findRecurring(
+        entries.map((entry) => entry.id),
+        userId,
+        db,
+      );
+    } catch (error) {
+      console.error('Failed to read the payments of entries:', error);
+    }
+  }
+  return entries.map((entry) => ({
+    ...entry,
+    recurrente: payments.get(entry.id) ?? null,
   }));
 }

@@ -23,6 +23,8 @@ export type Entry = {
   dato_unidad: string | null;
   /** Payment count, when the entry belongs to a counted recurring record. */
   pago?: PaymentCount | null;
+  /** The payment of Recurrentes that it belongs to. `texto`: "Cada año, 14 mar". */
+  recurrente?: { id: string; texto: string } | null;
   created_at: string;
   updated_at: string;
 };

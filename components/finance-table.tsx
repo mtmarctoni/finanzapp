@@ -26,6 +26,7 @@ import {
 import { RecordList } from '@/components/records/record-list';
 import { RecordsEmpty } from '@/components/records/records-empty';
 import { useIsDesktop } from '@/components/records/use-is-desktop';
+import { PaymentFormDialog } from '@/components/recurring/payment-form-dialog';
 import { useGoTo } from '@/components/shortcuts/page-change';
 import {
   RecordListSkeleton,
@@ -122,6 +123,11 @@ export default function FinanceTable({
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [detail, setDetail] = useState<Entry | null>(null);
+  /** The entry in the form of "Se repite". It stays while that form fades out. */
+  const [repeated, setRepeated] = useState<Entry | null>(null);
+  const [repeating, setRepeating] = useState(false);
+  /** What had the focus when the window of an entry opened: its row. */
+  const openerRef = useRef<Element | null>(null);
   const [confirmingBulk, setConfirmingBulk] = useState(false);
   // Kept after the dialog closes, so its title does not change while it fades out.
   const [bulkIds, setBulkIds] = useState<string[]>([]);
@@ -320,6 +326,11 @@ export default function FinanceTable({
     return `${entry.que} · ${sign}${amount} · ${date}`;
   };
 
+  const openDetail = (entry: Entry) => {
+    openerRef.current = document.activeElement;
+    setDetail(entry);
+  };
+
   const handleDelete = (id: string) => {
     setSelectedIds((prev) => prev.filter((i) => i !== id));
     setDetail(null);
@@ -368,13 +379,34 @@ export default function FinanceTable({
   if (isDesktop === null) return <TableSkeleton />;
 
   const sheet = (
-    <RecordDetailSheet
-      entry={detail}
-      onOpenChange={(open) => !open && setDetail(null)}
-      onDuplicate={handleDuplicate}
-      onDelete={handleDelete}
-      busy={detail !== null && isBusy(detail.id)}
-    />
+    <>
+      <RecordDetailSheet
+        entry={detail}
+        onOpenChange={(open) => !open && setDetail(null)}
+        onDuplicate={handleDuplicate}
+        onRepeat={(entry) => {
+          setDetail(null);
+          setRepeated(entry);
+          setRepeating(true);
+        }}
+        onDelete={handleDelete}
+        busy={detail !== null && isBusy(detail.id)}
+      />
+      <PaymentFormDialog
+        open={repeating}
+        onOpenChange={setRepeating}
+        payment={null}
+        fromEntry={repeated ?? undefined}
+        onSaved={reload}
+        onCloseAutoFocus={(event) => {
+          // The window that the form came from is gone, and its button with it.
+          const row = openerRef.current;
+          if (!(row instanceof HTMLElement) || !row.isConnected) return;
+          event.preventDefault();
+          row.focus();
+        }}
+      />
+    </>
   );
 
   const pagination = hasPagination ? (
@@ -398,7 +430,7 @@ export default function FinanceTable({
             <RecordList
               entries={visibleEntries}
               grouped={sortBy === 'fecha'}
-              onOpen={setDetail}
+              onOpen={openDetail}
             />
           </div>
         )}
@@ -540,7 +572,7 @@ export default function FinanceTable({
                       selected={selectedIds.includes(entry.id)}
                       busy={isBusy(entry.id)}
                       onToggle={() => toggleOne(entry.id)}
-                      onOpen={() => setDetail(entry)}
+                      onOpen={() => openDetail(entry)}
                       onEdit={() =>
                         goTo(editHref(entry.id, window.location.search))
                       }

@@ -1,13 +1,13 @@
 'use client';
 
-import { Copy, Pencil, Trash2 } from 'lucide-react';
+import { Copy, Pencil, Repeat, Trash2 } from 'lucide-react';
 import { createElement, useState, useTransition } from 'react';
 
 import {
   CategoryTile,
   paymentIcon,
 } from '@/components/quick-add/category-icon';
-import { useGoTo } from '@/components/shortcuts/page-change';
+import { GoLink, useGoTo } from '@/components/shortcuts/page-change';
 import { TagChip, tagHref } from '@/components/tag-chip';
 import { Button } from '@/components/ui/button';
 import {
@@ -53,12 +53,14 @@ export function RecordDetailSheet({
   entry,
   onOpenChange,
   onDuplicate,
+  onRepeat,
   onDelete,
   busy,
 }: {
   entry: Entry | null;
   onOpenChange: (open: boolean) => void;
   onDuplicate: (id: string) => void;
+  onRepeat: (entry: Entry) => void;
   onDelete: (id: string) => void;
   busy?: boolean;
 }) {
@@ -159,6 +161,17 @@ export function RecordDetailSheet({
                 )}
               </Field>
             )}
+            {e.recurrente && (
+              <Field label="Pago recurrente">
+                <GoLink
+                  href={`/recurring/all?pago=${e.recurrente.id}`}
+                  onClick={() => onOpenChange(false)}
+                  className="rounded-sm underline decoration-faint underline-offset-4 transition-colors hover:decoration-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {e.recurrente.texto}
+                </GoLink>
+              </Field>
+            )}
             {e.tags.length > 0 && (
               <Field label="Etiquetas">
                 {/* A tag lands on the list filtered by it: close the sheet. */}
@@ -218,7 +231,12 @@ export function RecordDetailSheet({
             </div>
           </div>
         ) : (
-          <div className="mt-4 grid grid-cols-3 gap-2">
+          <div
+            className={cn(
+              'mt-4 grid gap-2',
+              e.recurrente ? 'grid-cols-3' : 'grid-cols-4',
+            )}
+          >
             <SheetAction
               data-shortcut="edit"
               label="Editar"
@@ -238,6 +256,11 @@ export function RecordDetailSheet({
             >
               <Copy />
             </SheetAction>
+            {!e.recurrente && (
+              <SheetAction label="Se repite" onClick={() => onRepeat(e)}>
+                <Repeat />
+              </SheetAction>
+            )}
             <SheetAction
               data-shortcut="delete"
               label="Eliminar"

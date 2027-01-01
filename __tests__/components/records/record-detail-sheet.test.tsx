@@ -44,6 +44,7 @@ function renderSheet(
   entry: Partial<Entry>,
   onOpenChange = jest.fn(),
   beside: React.ReactNode = null,
+  onRepeat = jest.fn(),
 ) {
   render(
     <>
@@ -52,6 +53,7 @@ function renderSheet(
         entry={{ ...base, ...entry }}
         onOpenChange={onOpenChange}
         onDuplicate={jest.fn()}
+        onRepeat={onRepeat}
         onDelete={jest.fn()}
       />
     </>,
@@ -162,6 +164,7 @@ describe('RecordDetailSheet', () => {
       'Historial',
       'Editar',
       'Duplicar',
+      'Se repite',
       'Eliminar',
       'Cerrar',
     ]);
@@ -194,6 +197,43 @@ describe('RecordDetailSheet', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Editar entrada e1' }));
     expect(mockGoTo).toHaveBeenLastCalledWith('/edit/e1?volver=%3Fpage%3D2');
     window.history.pushState(null, '', '/');
+  });
+
+  it('offers "Se repite"', () => {
+    const onRepeat = jest.fn();
+    renderSheet({}, undefined, null, onRepeat);
+    expect(
+      screen.queryByText('Pago recurrente', { selector: 'dt' }),
+    ).not.toBeInTheDocument();
+
+    const repeat = screen.getByRole('button', { name: 'Se repite' });
+    expect(repeat.parentElement?.children).toHaveLength(4);
+    expect(repeat).not.toHaveAttribute('data-shortcut');
+    fireEvent.click(repeat);
+    expect(onRepeat.mock.calls).toEqual([[base]]);
+  });
+
+  it('names the payment instead when there is one', () => {
+    const onOpenChange = jest.fn();
+    renderSheet(
+      { recurrente: { id: 'r1', texto: 'Cada año, 14 mar' } },
+      onOpenChange,
+    );
+
+    expect(
+      screen.queryByRole('button', { name: 'Se repite' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Eliminar' }).parentElement?.children,
+    ).toHaveLength(3);
+
+    const link = within(field('Pago recurrente')).getByRole('link', {
+      name: 'Cada año, 14 mar',
+    });
+    expect(link).toHaveAttribute('href', '/recurring/all?pago=r1');
+    expect(link).toHaveAttribute('data-go-link');
+    fireEvent.click(link);
+    expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
   it('asks before a delete, with no button that a second delete key presses', () => {

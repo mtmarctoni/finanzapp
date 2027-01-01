@@ -8,7 +8,12 @@
 import { randomUUID } from 'node:crypto';
 
 import { withClient } from '@/lib/db';
-import { insertEntry } from '@/lib/entries/repo';
+import { withRecurring } from '@/lib/entries/payments';
+import {
+  duplicateEntryById,
+  findEntries,
+  insertEntry,
+} from '@/lib/entries/repo';
 import { toRecord } from '@/lib/recurring/record';
 import {
   createPayment,
@@ -355,6 +360,46 @@ describeDb('the payments of Recurrentes', [USER, OTHER_USER], () => {
       first_dates: ['2027-02-22'],
       lines: [{ due_date: '2027-01-20', entry_id, found: true }],
     });
+  });
+
+  it('names the payment of each entry, and none for its copy', async () => {
+    const entry_id = await saveEntry('2026-03-14T12:00:00.000Z');
+    const id = await create({
+      every_n: 12,
+      first_dates: ['2026-03-14'],
+      entry_id,
+    });
+    await duplicateEntryById(entry_id, USER, { via: 'app' });
+
+    const { entries } = await findEntries({ page: 1, itemsPerPage: 10 }, USER);
+    expect(entries).toHaveLength(2);
+    for (const entry of entries) {
+      expect(entry.recurrente).toEqual(
+        entry.id === entry_id ? { id, texto: 'Cada año, 14 mar' } : null,
+      );
+    }
+  });
+
+  it('never names the payment of another user', async () => {
+    const entry_id = await saveEntry('2027-01-31T12:00:00.000Z', OTHER_USER);
+    await create({ entry_id }, OTHER_USER);
+    expect(await withRecurring([{ id: entry_id }], USER)).toEqual([
+      { id: entry_id, recurrente: null },
+    ]);
+
+    // A line that joins two users names nothing for either of them.
+    const own = await saveEntry('2027-01-31T12:00:00.000Z');
+    const foreign = await create({}, OTHER_USER);
+    await query(
+      `INSERT INTO recurring_due_dates (record_id, due_date, entry_id)
+       VALUES ($1, '2027-01-31', $2)`,
+      [foreign, own],
+    );
+    for (const user of [USER, OTHER_USER]) {
+      expect(await withRecurring([{ id: own }], user)).toEqual([
+        { id: own, recurrente: null },
+      ]);
+    }
   });
 
   it('refuses the entry of another user, and one that has a link', async () => {

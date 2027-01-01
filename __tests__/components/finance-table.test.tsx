@@ -717,6 +717,55 @@ describe('FinanceTable', () => {
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
   });
 
+  it.each(['Guardar', 'Esc'])(
+    'is back on the row after the form (%s)',
+    async (way) => {
+      const originalFetch = global.fetch;
+      global.fetch = jest.fn(
+        async (_url: string, init?: RequestInit) =>
+          ({
+            ok: true,
+            status: 200,
+            json: async () => (init ? { id: 'r1' } : []),
+          }) as Response,
+      ) as typeof fetch;
+      try {
+        render(<FinanceTable />);
+        const row = await screen.findByRole('button', { name: 'Supermercado' });
+        row.focus();
+        fireEvent.click(row);
+        fireEvent.click(
+          await screen.findByRole('button', { name: 'Se repite' }),
+        );
+
+        const form = await screen.findByRole('dialog', {
+          name: 'Nuevo recurrente',
+        });
+        expect(screen.getAllByRole('dialog')).toEqual([form]);
+        expect(within(form).getByLabelText('Nombre')).toHaveValue(
+          'Supermercado',
+        );
+
+        if (way === 'Guardar') {
+          fireEvent.click(
+            within(form).getByRole('button', { name: /Añadir registro/ }),
+          );
+        } else {
+          fireEvent.keyDown(form, { key: 'Escape' });
+        }
+        await waitFor(() =>
+          expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+        );
+        await waitFor(() => expect(row).toHaveFocus());
+        expect(getFinanceEntries).toHaveBeenCalledTimes(
+          way === 'Guardar' ? 2 : 1,
+        );
+      } finally {
+        global.fetch = originalFetch;
+      }
+    },
+  );
+
   it('restores the row and reports it when the server delete fails', async () => {
     jest.useFakeTimers();
     jest.spyOn(console, 'error').mockImplementation(() => undefined);

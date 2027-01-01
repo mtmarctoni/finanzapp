@@ -120,6 +120,7 @@ test.describe('Keyboard', () => {
       /^Historial/,
       /^Editar/,
       /^Duplicar/,
+      'Se repite',
       'Eliminar',
       'Cerrar',
       /^Historial/,
