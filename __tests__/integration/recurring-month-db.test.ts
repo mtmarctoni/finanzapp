@@ -16,6 +16,8 @@ import {
   updateEntryById,
   type EntryInput,
 } from '@/lib/entries/repo';
+import type * as Follow from '@/lib/recurring/follow';
+import { followEntry } from '@/lib/recurring/follow';
 import { readMonth } from '@/lib/recurring/load-month';
 import { createPayment, listPayments } from '@/lib/recurring/repo';
 import { changeRow, saveMonth, undoMonth } from '@/lib/recurring/save-month';
@@ -32,6 +34,11 @@ import { describeDb } from './real-database';
 jest.mock('@/lib/entries/repo', () => {
   const actual = jest.requireActual<typeof EntriesRepo>('@/lib/entries/repo');
   return { ...actual, insertEntryRows: jest.fn(actual.insertEntryRows) };
+});
+
+jest.mock('@/lib/recurring/follow', () => {
+  const actual = jest.requireActual<typeof Follow>('@/lib/recurring/follow');
+  return { followEntry: jest.fn(actual.followEntry) };
 });
 
 const USER = `recurring-month-it-${randomUUID()}`;
@@ -721,5 +728,131 @@ describeDb('a month of Recurrentes', [USER, OTHER_USER], () => {
     );
     expect(await entriesOf(OTHER_USER)).toHaveLength(1);
     expect(await entriesOf(USER)).toHaveLength(1);
+  });
+
+  describe('the payment follows its newest entry', () => {
+    /** Corrects an entry in Registros, as the edit form does. */
+    const correct = async (
+      id: string,
+      fields: Partial<EntryInput>,
+      userId = USER,
+    ) => {
+      await updateEntryById(
+        id,
+        {
+          fecha: '2027-01-12T00:00:00.000Z',
+          tipo: 'Casa',
+          accion: 'Gasto',
+          que: 'Luz',
+          plataforma_pago: 'Banco',
+          cantidad: 48,
+          ...fields,
+        },
+        userId,
+        APP,
+      );
+    };
+
+    it.each([
+      ['a corrected amount', { cantidad: 51.37 }, 51.37],
+      ['0 €', { cantidad: 0 }, 48],
+      ['only another Nota', { detalle1: 'enero' }, 48],
+    ])('the payment of 48 € after %s', async (_name, fields, amount) => {
+      await pay();
+      const { undo } = await save();
+      await correct(undo.entries[0], fields);
+      expect(await amountOf('Luz')).toBe(amount);
+      expect(await entriesOf(USER)).toMatchObject([
+        { cantidad: String({ cantidad: 48, ...fields }.cantidad) },
+      ]);
+    });
+
+    it('keeps an amount of the form when only the Nota changes', async () => {
+      const id = await pay();
+      const { undo } = await save();
+      await query('UPDATE recurring_records SET amount = 60 WHERE id = $1', [
+        id,
+      ]);
+      await correct(undo.entries[0], { detalle1: 'enero' });
+      expect(await amountOf('Luz')).toBe(60);
+    });
+
+    it('changes nothing for an older month', async () => {
+      await pay();
+      const { undo } = await save('2027-01');
+      await save('2027-02');
+      await correct(undo.entries[0], { cantidad: 51.37 });
+      expect(await amountOf('Luz')).toBe(48);
+    });
+
+    it('follows the newest entry when a later due date is skipped', async () => {
+      const record_id = await pay();
+      const { undo } = await save('2027-01');
+      await changeRow(
+        { action: 'skip', record_id, due_date: '2027-02-12' },
+        USER,
+      );
+      await correct(undo.entries[0], { cantidad: 51.37 });
+      expect(await amountOf('Luz')).toBe(51.37);
+    });
+
+    it('takes the euros of an entry that waited with 0 €', async () => {
+      const id = await pay();
+      const entryId = await enter('2027-01-12', { cantidad: 0 });
+      await link(id, '2027-01-12', entryId, true);
+      await correct(entryId, { cantidad: 43.2 });
+      expect(await amountOf('Luz')).toBe(43.2);
+    });
+
+    it('does not show the double when an entry leaves the shared account', async () => {
+      await pay({
+        name: 'Súper compartido',
+        plataforma_pago: 'Joyntlanda',
+        importe: 200,
+      });
+      const { undo } = await save();
+      await correct(undo.entries[0], {
+        plataforma_pago: 'Tarjeta',
+        cantidad: 200,
+      });
+      expect(await amountOf('Súper compartido')).toBe(100);
+
+      // A new whole amount is stored as the half of the payment.
+      await correct(undo.entries[0], {
+        plataforma_pago: 'Tarjeta',
+        cantidad: 210,
+      });
+      expect(await amountOf('Súper compartido')).toBe(105);
+    });
+
+    it('changes nothing for an entry without a link, or of another user', async () => {
+      await pay();
+      const loose = await enter('2027-01-12');
+      await correct(loose, { cantidad: 51.37 });
+      expect(await amountOf('Luz')).toBe(48);
+      await deleteEntriesByIds([loose], USER, APP);
+
+      const { undo } = await save();
+      await correct(undo.entries[0], { cantidad: 51.37 }, OTHER_USER);
+      expect(await amountOf('Luz')).toBe(48);
+      expect(await entriesOf(USER)).toMatchObject([{ cantidad: '48' }]);
+    });
+
+    it('leaves both as they were when the payment cannot be stored', async () => {
+      await pay();
+      const { undo } = await save();
+      jest.mocked(followEntry).mockRejectedValueOnce(new Error('no payment'));
+      await expect(
+        correct(undo.entries[0], { cantidad: 51.37 }),
+      ).rejects.toThrow('no payment');
+      expect(await entriesOf(USER)).toMatchObject([{ cantidad: '48' }]);
+      expect(await amountOf('Luz')).toBe(48);
+      expect(
+        await query(
+          `SELECT 1 FROM entry_changes WHERE user_id = $1 AND action = 'changed'`,
+          [USER],
+        ),
+      ).toEqual([]);
+    });
   });
 });

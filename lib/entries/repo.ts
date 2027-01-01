@@ -5,6 +5,7 @@ import { parseDato } from '@/lib/entries/dato';
 import { keptText } from '@/lib/entries/kept-text';
 import { withPaymentCounts } from '@/lib/entries/payments';
 import { normalizeTags } from '@/lib/entries/tags';
+import { followEntry, type ChangedEntry } from '@/lib/recurring/follow';
 import { foldSql, searchWords, type TagMatch } from '@/lib/search-text';
 import { escapeLikePattern, shouldSplitTransaction } from '@/lib/utils';
 import type { PaymentCount } from '@/types/finance';
@@ -608,9 +609,10 @@ export function isUniqueViolation(error: unknown): boolean {
 
 /**
  * Change one entry of a user and note it. `conditions` and `assignments` are
- * SQL; `b` is the entry before. Returns whether there was such an entry. No
- * line when nothing of it changes, and `confirmed` when only `origen` does:
- * the owner looked at an entry that waited, and it was right.
+ * SQL; `b` is the entry before. Returns the entry before and after, or null when
+ * there is no such entry. No line when nothing of it changes, and `confirmed`
+ * when only `origen` does: the owner looked at an entry that waited, and it was
+ * right.
  *
  * `FOR UPDATE` first: of two changes at once, the second reads what the first
  * one stored, so its line starts there.
@@ -626,7 +628,7 @@ async function changeEntry(
     params: readonly unknown[];
   },
   author: Author,
-): Promise<boolean> {
+): Promise<{ old: ChangedEntry; new: ChangedEntry } | null> {
   const params = [change.entryId, change.userId, ...change.params];
   // What an agent sends is kept only for an entry that it saves.
   const [via, name, keyId] = authorValues(author)
@@ -660,15 +662,20 @@ async function changeEntry(
          FROM pair
         WHERE old IS DISTINCT FROM new
      )
-     SELECT id FROM after`,
+     SELECT old, new FROM pair`,
     params,
   );
-  return result.rows.length > 0;
+  return (
+    (result.rows as { old: ChangedEntry; new: ChangedEntry }[]).at(0) ?? null
+  );
 }
 
 /**
  * Save the edit form. Editing an entry that waits for the owner is the owner
  * reviewing it: it stops waiting, unless its euros are still not known (0 €).
+ *
+ * In one transaction, because the payment of Recurrentes that this entry belongs
+ * to takes its new amount: both are stored or neither.
  */
 export async function updateEntryById(
   entryId: string,
@@ -677,44 +684,56 @@ export async function updateEntryById(
   author: Author,
 ): Promise<void> {
   await withClient(async (client) => {
-    const params: unknown[] = [];
-    // $1 and $2 are the entry and the user.
-    const bind = (value: unknown) => `$${params.push(value) + 2}`;
-    const cantidad = `${bind(storedAmount(data))}::numeric`;
-    const assignments = [
-      `fecha = ${bind(data.fecha)}::timestamptz`,
-      `tipo = ${bind(data.tipo)}`,
-      `accion = ${bind(data.accion)}`,
-      `que = ${bind(data.que)}`,
-      `plataforma_pago = ${bind(data.plataforma_pago)}`,
-      `cantidad = ${cantidad}`,
-      /* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty string must be stored as NULL, not '' */
-      `detalle1 = ${bind(data.detalle1 || null)}`,
-      /* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty string must be stored as NULL, not '' */
-      `detalle2 = ${bind(data.detalle2 || null)}`,
-      /* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty string must fall back to 'Yo', not be stored as '' */
-      `quien = ${bind(data.quien || 'Yo')}`,
-      `origen = CASE
-                  WHEN b.origen LIKE ${bind(PENDING_ORIGEN_PATTERN)}
-                       AND ${cantidad} > 0
-                  THEN split_part(b.origen, '_revisar', 1)
-                  ELSE b.origen END`,
-    ];
+    await client.query('BEGIN');
+    try {
+      const params: unknown[] = [];
+      // $1 and $2 are the entry and the user.
+      const bind = (value: unknown) => `$${params.push(value) + 2}`;
+      const cantidad = `${bind(storedAmount(data))}::numeric`;
+      const assignments = [
+        `fecha = ${bind(data.fecha)}::timestamptz`,
+        `tipo = ${bind(data.tipo)}`,
+        `accion = ${bind(data.accion)}`,
+        `que = ${bind(data.que)}`,
+        `plataforma_pago = ${bind(data.plataforma_pago)}`,
+        `cantidad = ${cantidad}`,
+        /* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty string must be stored as NULL, not '' */
+        `detalle1 = ${bind(data.detalle1 || null)}`,
+        /* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty string must be stored as NULL, not '' */
+        `detalle2 = ${bind(data.detalle2 || null)}`,
+        /* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty string must fall back to 'Yo', not be stored as '' */
+        `quien = ${bind(data.quien || 'Yo')}`,
+        `origen = CASE
+                    WHEN b.origen LIKE ${bind(PENDING_ORIGEN_PATTERN)}
+                         AND ${cantidad} > 0
+                    THEN split_part(b.origen, '_revisar', 1)
+                    ELSE b.origen END`,
+      ];
 
-    // Left out of the input, the stored tags and dato stay as they are.
-    if (data.tags !== undefined) {
-      const tags = await resolveTags(data.tags, userId, client);
-      assignments.push(`tags = ${bind(tags)}::text[]`);
-    }
-    if (data.dato_valor !== undefined || data.dato_unidad !== undefined) {
-      const [datoValor, datoUnidad] = resolveDato(data);
-      assignments.push(
-        `dato_valor = ${bind(datoValor)}::numeric`,
-        `dato_unidad = ${bind(datoUnidad)}`,
+      // Left out of the input, the stored tags and dato stay as they are.
+      if (data.tags !== undefined) {
+        const tags = await resolveTags(data.tags, userId, client);
+        assignments.push(`tags = ${bind(tags)}::text[]`);
+      }
+      if (data.dato_valor !== undefined || data.dato_unidad !== undefined) {
+        const [datoValor, datoUnidad] = resolveDato(data);
+        assignments.push(
+          `dato_valor = ${bind(datoValor)}::numeric`,
+          `dato_unidad = ${bind(datoUnidad)}`,
+        );
+      }
+
+      const pair = await changeEntry(
+        client,
+        { entryId, userId, assignments, params },
+        author,
       );
+      if (pair) await followEntry(pair.old, pair.new, userId, client);
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
     }
-
-    await changeEntry(client, { entryId, userId, assignments, params }, author);
   });
 }
 
@@ -801,7 +820,7 @@ export async function promoteCapture(
   userId: string,
   author: Author,
 ): Promise<boolean> {
-  return await withClient(
+  const pair = await withClient(
     async (client) =>
       await changeEntry(
         client,
@@ -815,4 +834,5 @@ export async function promoteCapture(
         author,
       ),
   );
+  return pair !== null;
 }
