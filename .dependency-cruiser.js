@@ -147,6 +147,8 @@ module.exports = {
           // Pure math of the cash box: the bills, and what should be there.
           '^lib/safebox/bills\\.ts$',
           '^lib/safebox/replay\\.ts$',
+          // Pure rules of Recurrentes: no db or server import.
+          '^lib/recurring/(rhythm|words|amount|plan|sums)\\.ts$',
           // Typedefs re-exported from types/.
           '^lib/definitions\\.ts$',
           // Client-side fetch wrappers (talk to /api/*).
