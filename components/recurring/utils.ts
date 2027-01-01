@@ -1,3 +1,4 @@
+import { amountOf, flowOf } from '@/components/records/record-format';
 import type { PaymentFormData, Repeat } from '@/components/recurring/types';
 import { readEuros } from '@/lib/entries/amount';
 import { isShared, storedOf, wholeOf } from '@/lib/recurring/amount';
@@ -8,11 +9,13 @@ import {
   firstDates,
   LAST_DAY,
   MAX_EVERY,
+  rhythmDays,
   type DateField,
   type Rhythm,
 } from '@/lib/recurring/rhythm';
 import { comesOn, longDay, nextDay, rhythmWords } from '@/lib/recurring/words';
 import { formatCurrency } from '@/lib/utils';
+import type { Entry } from '@/types/finance';
 import type { PaymentInput, PaymentRecord } from '@/types/recurring';
 
 /* ─── The list ───────────────────────────────────────────────────────────── */
@@ -124,6 +127,59 @@ export function formOf(payment: PaymentRecord | null): PaymentFormData {
   };
 }
 
+const ACCION = {
+  income: 'Ingreso',
+  expense: 'Gasto',
+  invest: 'Inversión',
+} as const;
+
+/**
+ * "Se repite": a new payment, filled in from an entry. It counts from the day of
+ * the entry, which is its UTC day, as in the link that the server stores.
+ */
+export function formFromEntry(entry: Entry): PaymentFormData {
+  const empty = formOf(null);
+  const [date, otherDate] = empty.dates;
+  const first = new Date(entry.fecha).toISOString().slice(0, 10);
+  return followRhythm({
+    ...empty,
+    name: entry.que,
+    accion: ACCION[flowOf(entry.accion)],
+    tipo: entry.tipo,
+    detalle1: entry.detalle1 ?? '',
+    detalle2: entry.detalle2 ?? '',
+    quien: entry.quien || 'Yo',
+    importe: wholeOf(amountOf(entry), entry),
+    plataforma_pago: entry.plataforma_pago || 'any',
+    tags: entry.tags,
+    dates: [{ ...date, first }, otherDate],
+  });
+}
+
+/**
+ * The form of "Se repite" after a change. "Próximo pago" is the first day of the
+ * rhythm after the entry, until the owner types another one.
+ */
+export function followRhythm(form: PaymentFormData): PaymentFormData {
+  const [date, otherDate] = form.dates;
+  const { first, value } = date;
+  const rhythm = readRhythm(form);
+  if (!rhythm || first === null) return form;
+
+  const from = first < FIRST_DAY ? FIRST_DAY : first;
+  // The longest rhythm is 60 weeks or months.
+  const to = `${String(Number(from.slice(0, 4)) + 6)}-12-31`;
+  const shown =
+    rhythmDays({ ...rhythm, first_dates: [first] }, from, to).find(
+      (day) => day > first,
+    ) ?? '';
+  const untouched = value === date.shown;
+  return {
+    ...form,
+    dates: [{ first, shown, value: untouched ? shown : value }, otherDate],
+  };
+}
+
 /** The rhythm in the form. Null while the number of "Otro…" is none from 1 to 60. */
 function readRhythm(
   form: PaymentFormData,
@@ -140,12 +196,13 @@ function readRhythm(
 function readDates(form: PaymentFormData, payment: PaymentRecord | null) {
   const rhythm = readRhythm(form);
   const fields = form.repeat === 'twice' ? form.dates : [form.dates[0]];
+  // A new payment has a first date only from its entry, and any rhythm keeps it.
   const sameRhythm =
-    payment !== null &&
-    rhythm?.every_n === payment.every_n &&
-    rhythm.unit === payment.unit;
+    payment === null ||
+    (rhythm?.every_n === payment.every_n && rhythm.unit === payment.unit);
   const first_dates = firstDates(fields, sameRhythm);
-  const kept = sameRhythm ? payment.first_dates : [];
+  const stored = payment?.first_dates ?? fields.map(({ first }) => first ?? '');
+  const kept = sameRhythm ? stored : [];
   const problems = first_dates.map((day) =>
     dateProblem(
       { every_n: 1, unit: 'month', first_dates: [day], ends_on: null },

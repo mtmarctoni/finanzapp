@@ -284,13 +284,31 @@ describe('findEntries / compileFilter', () => {
     query
       .mockResolvedValueOnce({ rows: [{ count: 1 }] })
       .mockResolvedValueOnce({ rows: [{ id: 'entry-1', que: 'Hipoteca' }] })
+      .mockRejectedValueOnce(new Error('boom'))
+      .mockResolvedValueOnce({ rows: [] });
+
+    const result = await findEntries({ page: 1, itemsPerPage: 10 }, 'user-1');
+
+    expect(query).toHaveBeenCalledTimes(4);
+    expect(result.entries).toEqual([
+      { id: 'entry-1', que: 'Hipoteca', pago: null, recurrente: null },
+    ]);
+    expect(errorSpy).toHaveBeenCalled();
+    errorSpy.mockRestore();
+  });
+
+  it('still returns the entries when their payments cannot be read', async () => {
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    query
+      .mockResolvedValueOnce({ rows: [{ count: 1 }] })
+      .mockResolvedValueOnce({ rows: [{ id: 'entry-1', que: 'Hipoteca' }] })
+      .mockResolvedValueOnce({ rows: [] })
       .mockRejectedValueOnce(new Error('boom'));
 
     const result = await findEntries({ page: 1, itemsPerPage: 10 }, 'user-1');
 
-    expect(query).toHaveBeenCalledTimes(3);
     expect(result.entries).toEqual([
-      { id: 'entry-1', que: 'Hipoteca', pago: null },
+      { id: 'entry-1', que: 'Hipoteca', pago: null, recurrente: null },
     ]);
     expect(errorSpy).toHaveBeenCalled();
     errorSpy.mockRestore();

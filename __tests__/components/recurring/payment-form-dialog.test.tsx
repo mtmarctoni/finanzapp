@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 
 import { PaymentFormDialog } from '@/components/recurring/payment-form-dialog';
+import type { Entry } from '@/types/finance';
 import type { PaymentRecord } from '@/types/recurring';
 
 import { payment } from './payment';
@@ -8,6 +9,11 @@ import { payment } from './payment';
 const mockToast = jest.fn();
 jest.mock('@/hooks/use-toast', () => ({
   useToast: () => ({ toast: mockToast }),
+}));
+jest.mock('@/components/shortcuts/page-change', () => ({
+  GoLink: ({ children, ...props }: React.ComponentProps<'a'>) => (
+    <a {...props}>{children}</a>
+  ),
 }));
 // jsdom cannot open the list of Radix.
 jest.mock('@/components/ui/select', () => ({
@@ -52,19 +58,24 @@ const onSaved = jest.fn();
 
 /** What the server answers to a save. */
 let answer: { ok: boolean; status: number; body: unknown };
+/** The payments that are there already. Null: they cannot be read. */
+let payments: PaymentRecord[] | null;
 
 beforeEach(() => {
   jest.clearAllMocks();
   answer = { ok: true, status: 200, body: { id: 'r1' } };
-  fetchMock.mockImplementation(async (url: string) =>
-    url === '/api/options'
-      ? { ok: true, json: async () => ({ tipo: ['Ocio'], tags: [] }) }
-      : {
-          ok: answer.ok,
-          status: answer.status,
-          json: async () => answer.body,
-        },
-  );
+  payments = [];
+  fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+    if (url === '/api/options') {
+      return { ok: true, json: async () => ({ tipo: ['Ocio'], tags: [] }) };
+    }
+    if (!init) return { ok: payments !== null, json: async () => payments };
+    return {
+      ok: answer.ok,
+      status: answer.status,
+      json: async () => answer.body,
+    };
+  });
   global.fetch = fetchMock;
 });
 
@@ -102,7 +113,9 @@ const save = async () =>
     );
   });
 const saves = () =>
-  fetchMock.mock.calls.filter(([url]) => url === '/api/recurring');
+  fetchMock.mock.calls.filter(
+    ([url, init]) => url === '/api/recurring' && init,
+  );
 const sent = () => JSON.parse(saves()[0][1].body);
 
 /** A new payment with everything but its date. */
@@ -393,4 +406,196 @@ it('limits each text to what can be stored', async () => {
   ] as const) {
     expect(field(label)).toHaveAttribute('maxlength', String(length));
   }
+});
+
+describe('from an entry', () => {
+  const insurance: Entry = {
+    id: 'e1',
+    fecha: '2026-03-14T00:00:00.000Z',
+    tipo: 'Coche',
+    accion: 'Gasto',
+    que: 'Seguro coche',
+    plataforma_pago: 'Banco',
+    cantidad: 420,
+    detalle1: 'Póliza anual',
+    detalle2: 'Aseguradora Ejemplo',
+    quien: 'Marta',
+    tags: ['coche'],
+    dato_valor: null,
+    dato_unidad: null,
+    created_at: '2026-03-14T00:00:00.000Z',
+    updated_at: '2026-03-14T00:00:00.000Z',
+  };
+
+  async function openFrom(entry: Partial<Entry> = {}) {
+    await act(async () => {
+      render(
+        <PaymentFormDialog
+          open
+          onOpenChange={onOpenChange}
+          payment={null}
+          fromEntry={{ ...insurance, ...entry }}
+          onSaved={onSaved}
+        />,
+      );
+    });
+  }
+
+  it('fills in the payment from the entry', async () => {
+    await openFrom();
+    expect(field('Se repite')).toHaveDisplayValue('Cada mes');
+    expect(field('Próximo pago')).toHaveValue('2027-01-14');
+
+    repeat('Cada año');
+    expect(field('Próximo pago')).toHaveValue('2027-03-14');
+    expect(
+      screen.getByText(
+        'Vendrá el 14 mar 2027, el 14 mar 2028, el 14 mar 2029…',
+      ),
+    ).toBeVisible();
+
+    await save();
+    expect(saves()[0][1].method).toBe('POST');
+    expect(sent()).toEqual({
+      name: 'Seguro coche',
+      accion: 'Gasto',
+      tipo: 'Coche',
+      detalle1: 'Póliza anual',
+      detalle2: 'Aseguradora Ejemplo',
+      quien: 'Marta',
+      importe: 420,
+      active: true,
+      plataforma_pago: 'Banco',
+      tags: ['coche'],
+      cuenta_pagos: false,
+      plan_total: null,
+      every_n: 12,
+      unit: 'month',
+      first_dates: ['2026-03-14'],
+      ends_on: null,
+      entry_id: 'e1',
+    });
+    expect(onSaved).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends another day when it was typed', async () => {
+    await openFrom();
+    type('Próximo pago', '2027-03-20');
+    repeat('Cada año');
+    expect(field('Próximo pago')).toHaveValue('2027-03-20');
+    await save();
+
+    expect(sent()).toMatchObject({
+      every_n: 12,
+      first_dates: ['2027-03-20'],
+      entry_id: 'e1',
+    });
+  });
+
+  it('sends the day that was typed when only another rhythm showed it', async () => {
+    await openFrom();
+    repeat('Cada año');
+    type('Próximo pago', '2027-01-14');
+    await save();
+    expect(sent()).toMatchObject({ first_dates: ['2027-01-14'] });
+  });
+
+  it('works the day out again for each number of "Otro…"', async () => {
+    await openFrom();
+    repeat('Otro…');
+    // Every 14 days from Saturday 14 March 2026.
+    expect(field('Próximo pago')).toHaveValue('2027-01-02');
+    type('Cada cuántas semanas o meses', '');
+    type('Cada cuántas semanas o meses', '3');
+    fireEvent.change(field('Semanas o meses'), { target: { value: 'month' } });
+    expect(field('Próximo pago')).toHaveValue('2027-03-14');
+    await save();
+    expect(sent()).toMatchObject({
+      every_n: 3,
+      unit: 'month',
+      first_dates: ['2026-03-14'],
+    });
+  });
+
+  it('asks for the other day of the month, and keeps the day of the entry', async () => {
+    await openFrom();
+    repeat('2 veces al mes');
+    expect(field('Y el otro')).toHaveValue('');
+    type('Y el otro', '2027-01-28');
+    await save();
+    expect(sent()).toMatchObject({
+      first_dates: ['2026-03-14', '2027-01-28'],
+    });
+  });
+
+  it('takes the UTC day, as the link does, and the day after it', async () => {
+    await openFrom({ fecha: '2027-01-31T23:30:00.000Z' });
+    expect(field('Próximo pago')).toHaveValue('2027-02-28');
+    await save();
+    expect(sent()).toMatchObject({ first_dates: ['2027-01-31'] });
+  });
+
+  it('takes the whole amount of a shared entry', async () => {
+    await openFrom({
+      plataforma_pago: 'Joyntlanda',
+      // The API gives a text.
+      cantidad: '100' as unknown as number,
+    });
+    expect(field('Importe')).toHaveValue('200');
+    await save();
+    expect(sent()).toMatchObject({ importe: 200 });
+  });
+
+  it('can save an entry without a shop, a note, a platform or tags', async () => {
+    await openFrom({
+      detalle1: null,
+      detalle2: null,
+      plataforma_pago: '',
+      quien: '',
+      tags: [],
+    });
+    await save();
+    expect(sent()).toMatchObject({
+      detalle1: '',
+      detalle2: '',
+      plataforma_pago: 'any',
+      quien: 'Yo',
+      tags: [],
+    });
+  });
+
+  it('asks for the amount of an entry of 0 €', async () => {
+    await openFrom({ cantidad: 0 });
+    await save();
+    expect(field('Importe')).toHaveFocus();
+    expect(saves()).toEqual([]);
+  });
+
+  it('says that the name is there already, and still saves', async () => {
+    payments = [
+      payment({ id: 'r1', name: 'Seguro coche', accion: 'Ingreso' }),
+      payment({ id: 'r2', name: 'SEGURO COCHE' }),
+    ];
+    await openFrom();
+    const link = screen.getByRole('link', { name: '«SEGURO COCHE»' });
+    expect(link).toHaveAttribute('href', '/recurring/all?pago=r2');
+    expect(link.parentElement).toHaveTextContent(
+      'Ya hay un pago que se llama «SEGURO COCHE».',
+    );
+
+    type('Nombre', 'Seguro viaje');
+    expect(screen.queryByText(/Ya hay un pago/)).not.toBeInTheDocument();
+    type('Nombre', 'Seguro coche');
+    await save();
+    expect(sent()).toMatchObject({ name: 'Seguro coche', entry_id: 'e1' });
+  });
+
+  it('works without the list of payments', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    payments = null;
+    await openFrom();
+    expect(screen.queryByText(/Ya hay un pago/)).not.toBeInTheDocument();
+    await save();
+    expect(saves()).toHaveLength(1);
+  });
 });

@@ -3,7 +3,7 @@ import { withClient, withPool, type Queryable } from '@/lib/db';
 import type { AgentAuthor, Author } from '@/lib/entries/author';
 import { parseDato } from '@/lib/entries/dato';
 import { keptText } from '@/lib/entries/kept-text';
-import { withPaymentCounts } from '@/lib/entries/payments';
+import { withPaymentCounts, withRecurring } from '@/lib/entries/payments';
 import { normalizeTags } from '@/lib/entries/tags';
 import { followEntry, type ChangedEntry } from '@/lib/recurring/follow';
 import { foldSql, searchWords, type TagMatch } from '@/lib/search-text';
@@ -68,6 +68,8 @@ export interface Entry {
   dato_unidad: string | null;
   /** Payment count, when the entry belongs to a counted recurring record. */
   pago?: PaymentCount | null;
+  /** The payment of Recurrentes that it belongs to, in the list of Registros. */
+  recurrente?: { id: string; texto: string } | null;
 }
 
 export interface PaginatedEntries {
@@ -292,12 +294,13 @@ export async function findEntries(
       [...params, itemsPerPage, offset],
     );
 
+    const counted = await withPaymentCounts(
+      entriesResult.rows as Entry[],
+      userId,
+      pool,
+    );
     return {
-      entries: await withPaymentCounts(
-        entriesResult.rows as Entry[],
-        userId,
-        pool,
-      ),
+      entries: await withRecurring(counted, userId, pool),
       total,
       totalPages: Math.ceil((total || 0) / itemsPerPage),
     };
