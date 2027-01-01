@@ -39,7 +39,7 @@ with the owner's real data.
 | Registros         | `/records`, `/new`, `/edit/[id]` | `components/finance-table.tsx`, `components/finance-form.tsx`, `components/records/`, `lib/entries/`, `app/api/export/` |
 | Capturas          | `/records/captures`              | `components/captures/`, `lib/captures/`                                                                                 |
 | Análisis          | `/analytics`, `/analytics/tipo`  | `components/analytics/`, `hooks/use-analytics-data.ts`                                                                  |
-| Recurrentes       | `/recurring`                     | `components/recurring/`, `lib/recurringActions.ts`                                                                      |
+| Recurrentes       | `/recurring`, `/recurring/all`   | `components/recurring/`, `lib/recurring/`                                                                               |
 | Caja débil        | `/cash`                          | `components/safebox/`, `lib/safebox/`                                                                                   |
 | Cripto            | `/investment/crypto`             | `components/crypto/`, `lib/crypto/`                                                                                     |
 | Perfil            | `/user`                          | `components/api-key-manager.tsx`, `lib/api-keys.ts`                                                                     |
@@ -59,6 +59,8 @@ Three folders have no screen of their own:
 Before you change one of these parts, read its document:
 
 - [docs/entry-fields.md](docs/entry-fields.md): what each field of an entry means.
+- [docs/recurring-payments.md](docs/recurring-payments.md): when a payment of
+  Recurrentes comes, which entry belongs to it, and what its save checks.
 - [docs/screenshot-capture.md](docs/screenshot-capture.md): how a bank screenshot
   becomes an entry, and how the app picks its category and payment method.
 - [docs/agent-api.md](docs/agent-api.md): how a personal agent saves an entry.

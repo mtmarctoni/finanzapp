@@ -44,7 +44,7 @@ Qué, Categoría, Plataforma, Quién, the amount and the date are unchanged.
   reads a comma or a dot as the decimal mark, so thousands are typed without
   a separator: "1750", not "1.750", which is read as 1,75. Under the field
   the form shows how it read the value, such as "= 1,75 kWh", before saving.
-- **Recurring records** have tags too, copied to each entry they generate.
+- **The payments of Recurrentes** have tags too, copied to each entry that they save.
 
 The schema change is one migration,
 `db/migrations/20261208_add_entry_tags_dato_and_payment_counting.sql`. It only
@@ -52,15 +52,22 @@ adds columns with defaults.
 
 ## Counted payments
 
-A recurring record has a "Contar pagos" switch, off by default, and an
+A payment of Recurrentes has a "Contar pagos" switch, off by default, and an
 optional "Total del plan". When the switch is on, every entry that belongs to
-the record shows its payment number and the total paid so far, for example
+the payment shows its number and the total paid so far, for example
 "Pago 12 · 424,80 € de 1.750,00 €". Without a plan total it shows
 "Pago 39 · 19.222,47 € pagados".
 
-- **Which entries count.** An entry belongs to the record when its Qué is
-  exactly the record's name and its action (Gasto, Ingreso, Inversión) is the
-  record's. A refund filed as an Ingreso under the same Qué is not a payment.
+- **An entry with a link counts only for its payment,** also when one of the two
+  gets another name. Recurrentes stores the link when it saves or confirms an
+  entry; see [recurring-payments.md](recurring-payments.md).
+- **An entry without a link counts by its name:** its Qué is exactly the name of
+  the payment, and its action (Gasto, Ingreso, Inversión) is the same. A refund
+  filed as an Ingreso under the same Qué does not count. Neither does an entry
+  that the owner refused with "No es este".
+- **A counted payment has a name of its own.** The form does not let two payments
+  of the same kind share it. Old ones can still do so. Then an entry without a
+  link counts once, for the one with the larger total.
 - **The number** is the entry's place among those entries, ordered by date.
 - **The total** adds the amounts up to and including the entry. An entry
   stored as the owner's half of a shared "joyntlanda" payment counts as the
@@ -156,8 +163,8 @@ what was typed in them, with the new fields empty:
   bill or the total paid on the mortgage.
 - No stored amount changed.
 
-One thing this already allows: once "Contar pagos" is on for a recurring
-record, its old entries show the computed number and total next to the
+One thing this already allows: once "Contar pagos" is on for a payment of
+Recurrentes, its old entries show the computed number and total next to the
 hand-typed counter, so the two can be compared on real data.
 
 ## Pending: moving the old entries

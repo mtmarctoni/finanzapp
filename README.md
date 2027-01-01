@@ -28,8 +28,10 @@ shows invented data.
 - **Says who did what.** Each new entry says who created it, a person or an agent,
   and what was changed later. For an agent, it also shows what I said and what the
   agent sent.
-- **Covers the rest.** Recurring bills and salary, a cash ledger with counts, and
-  crypto transactions priced through CoinGecko.
+- **Knows what comes each month.** It shows what comes in for sure, what goes out and
+  what is left. I correct an amount and save all of it with one press.
+- **Covers the rest.** A cash ledger with counts, and crypto transactions priced
+  through CoinGecko.
 - **Answers questions.** A chat assistant adds entries and answers questions about
   them, for example what I spent on food in May.
 - **Works on a phone and on a computer.** It installs on the phone like an app. On

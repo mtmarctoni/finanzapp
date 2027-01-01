@@ -66,7 +66,8 @@ category reached with Tab saves the record instead of choosing that category.
 | `E`, `D`, `⌫` or `Supr`     | Edits, duplicates or deletes the marked row, or the record in the open window                                                                                        |
 | `⌘Z` or `Ctrl+Z`            | Presses Deshacer while that message is on screen                                                                                                                     |
 | `M`                         | Shows or hides the amounts (Caja débil)                                                                                                                              |
-| `⇧←` `⇧→`                   | Previous and next page (Registros, Cripto)                                                                                                                           |
+| `Espacio`                   | Ticks or unticks the marked row (Recurrentes > Mes)                                                                                                                  |
+| `⇧←` `⇧→`                   | Previous and next page (Registros, Cripto), or month (Recurrentes > Mes)                                                                                             |
 | `?`                         | Shows all the keys                                                                                                                                                   |
 | `Esc`                       | Closes the open window, and now also the Asistente                                                                                                                   |
 
@@ -216,8 +217,6 @@ With `N`, adding a record while looking at the list becomes the normal case.
   it was.
 - A time typed right after the date goes into the year, which becomes 0930. A year
   before 1000 is refused at its field: "El año no es válido".
-- "Fecha de generación" in Recurrentes keeps the year while it is typed. Enter there
-  does the same as its button, which still asks first.
 
 ## Who decided what
 
