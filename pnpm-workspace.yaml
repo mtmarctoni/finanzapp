@@ -10,8 +10,8 @@ overrides:
   'brace-expansion@1': ^1.1.20
   'brace-expansion@2': ^2.1.6
   'form-data@>=4.0.0 <4.0.6': ^4.0.6
-  'js-yaml@3': ^3.15.1
-  'js-yaml@4': ^4.3.1
+  'js-yaml@3': ^3.15.3
+  'js-yaml@4': ^4.3.3
   'brace-expansion@>=4.0.0 <5.0.11': ^5.0.11
   'sharp@<0.35.5': ^0.35.5
   'shell-quote@<1.11.0': ^1.11.0
@@ -31,7 +31,8 @@ overrides:
   'fast-uri@>=3.0.0 <3.1.9': ^3.1.9
   # 2026-12-06: ws GHSA high (pong memory exhaustion, via @vercel/postgres);
   # cross-spawn critical/high Windows injection advisories (via semantic-release).
-  'ws@>=8.0.0 <8.23.0': ^8.23.0
+  # 2027-01-01: ws again, GHSA-8862-65x6-997w and three more.
+  'ws@>=8.0.0 <8.23.4': ^8.23.4
   'cross-spawn@>=7.0.0 <7.1.1': ^7.1.1
   # 2026-12-24: development tools only. es-toolkit: GHSA-mc5p-3gj7-h877 (via
   # @commitlint/cli). parse5: GHSA-wp8c-jm64-5g84 (via jest-environment-jsdom);
