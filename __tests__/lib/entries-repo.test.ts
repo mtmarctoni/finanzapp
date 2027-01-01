@@ -405,8 +405,11 @@ describe('updateEntryById', () => {
   it('leaves tags and dato out of the UPDATE when the input omits them', async () => {
     await updateEntryById('entry-1', BASE_INPUT, 'user-1', APP);
 
-    expect(query).toHaveBeenCalledTimes(1);
-    const sql = query.mock.calls[0][0] as string;
+    expect(query).toHaveBeenCalledTimes(3);
+    const [begin, sql, commit] = query.mock.calls.map(
+      ([text]) => text as string,
+    );
+    expect([begin, commit]).toEqual(['BEGIN', 'COMMIT']);
     expect(sql).toContain('UPDATE finance_entries');
     expect(sql).not.toMatch(/\btags\b/);
     expect(sql).not.toContain('dato_valor');
@@ -420,11 +423,28 @@ describe('updateEntryById', () => {
       APP,
     );
 
-    const [sql, params] = query.mock.lastCall as [string, unknown[]];
+    const [sql, params] = query.mock.calls.at(-2) as [string, unknown[]];
     expect(sql).toMatch(/\btags\b/);
     expect(sql).toContain('dato_valor');
     expect(sql).toContain('dato_unidad');
     expect(params).toContainEqual([]);
+  });
+});
+
+describe('updateEntryById, when the database refuses', () => {
+  it('goes back and passes the error on', async () => {
+    const query = jest.fn(async (sql: string) => {
+      if (sql.includes('UPDATE')) throw new Error('refused');
+      return { rows: [] };
+    });
+    mockWithClient.mockImplementation(
+      async (callback: (client: { query: typeof query }) => unknown) =>
+        callback({ query }),
+    );
+    await expect(
+      updateEntryById('entry-1', BASE_INPUT, 'user-1', APP),
+    ).rejects.toThrow('refused');
+    expect(query.mock.calls.at(-1)).toEqual(['ROLLBACK']);
   });
 });
 
