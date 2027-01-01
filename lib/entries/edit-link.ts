@@ -6,12 +6,14 @@ export function editHref(id: string, query: string): string {
 }
 
 /**
- * Where to go after the edit. Only a search can be given, not a path, so the
- * address cannot send anyone somewhere else.
+ * Where to go after the edit. Only a search or a month of Recurrentes can be
+ * given, not a path, so the address cannot send anyone somewhere else.
  */
 export function listAfterEdit(volver: string | string[] | undefined): string {
   if (volver === 'capturas') return '/records/captures';
-  return typeof volver === 'string' && volver.startsWith('?')
-    ? `/records${volver}`
-    : '/records';
+  if (typeof volver !== 'string') return '/records';
+  if (/^mes:\d{4}-(0[1-9]|1[0-2])$/.test(volver)) {
+    return `/recurring?mes=${volver.slice(4)}`;
+  }
+  return volver.startsWith('?') ? `/records${volver}` : '/records';
 }

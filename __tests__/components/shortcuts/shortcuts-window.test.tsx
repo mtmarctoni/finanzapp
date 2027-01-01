@@ -49,6 +49,8 @@ it('opens with ? and lists every page with its letter', () => {
     expect(line(name)).toContain(`G${key.toUpperCase()}`);
   }
   expect(line('Mostrar u ocultar la caja')).toContain('M');
+  expect(line('Página o mes anterior y siguiente')).toContain('⇧←⇧→');
+  expect(line('Marcar (en Recurrentes)')).toContain('Espacio');
 });
 
 it('leaves ? to a field', () => {
@@ -75,5 +77,5 @@ it.each([
   renderPage();
   act(() => openShortcuts());
   expect(line('Guardar')).toContain(save);
-  expect(line('Deshacer un borrado')).toContain(undo);
+  expect(line('Deshacer')).toContain(undo);
 });

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 
+import { useEntriesChanged } from '@/hooks/use-entries-changed';
 import { useToast } from '@/hooks/use-toast';
 import type { PaymentRecord } from '@/types/recurring';
 
@@ -35,6 +36,11 @@ export function useRecurringRecords(): UseRecurringRecordsResult {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- pre-existing fetch-on-mount; restructuring is out of scope
     void fetchRecurringRecords();
   }, [fetchRecurringRecords]);
+  const reload = useCallback(
+    () => void fetchRecurringRecords(),
+    [fetchRecurringRecords],
+  );
+  useEntriesChanged(reload);
 
   const deleteRecord = useCallback(
     async (record: PaymentRecord) => {
