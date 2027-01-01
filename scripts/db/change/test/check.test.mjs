@@ -157,7 +157,7 @@ UPDATE codes SET code = CASE id WHEN 1 THEN '42' ELSE '007' END;`,
     await db.passes(
       '-- removes rows: recurring_records\nDELETE FROM recurring_records WHERE dia > 20;',
       'On purpose removes 20% of the rows of recurring_records',
-      'Old rows all kept, none changed, except what the file announces, in 14 tables',
+      'Old rows all kept, none changed, except what the file announces, in 15 tables',
     );
   });
   test('announces rows that are not there', async () => {
@@ -271,7 +271,7 @@ describe('changes that lose something', { concurrency: 8 }, () => {
       'Stop the table empty_one is gone, and the file does not announce it',
     ],
     'a table inside a block of code': [
-      "DO $x$ BEGIN EXECUTE 'TRUNCATE recurring_records'; END $x$;",
+      "DO $x$ BEGIN EXECUTE 'TRUNCATE recurring_records CASCADE'; END $x$;",
       'Stop old rows of recurring_records are gone',
     ],
     'a column that goes with its type': [
