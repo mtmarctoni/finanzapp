@@ -21,6 +21,18 @@ export type Release = {
  */
 export const WHATS_NEW: Release[] = [
   {
+    date: '2027-01-01',
+    title: 'Recurrentes, mes a mes',
+    href: '/recurring',
+    added: [
+      'Recurrentes te enseña qué entra, qué sale y qué queda este mes. Lo corriges y lo guardas de una vez.',
+      'Cada pago dice cuándo viene: cada mes, dos veces al mes, cada año o cada tantas semanas.',
+      'Abre un registro y pulsa «Se repite» para ponerlo en Recurrentes.',
+    ],
+    improved: ['Un pago compartido enseña su importe entero y tu parte.'],
+    fixed: ['Lo que ya estaba en Registros no se guarda dos veces.'],
+  },
+  {
     date: '2026-12-29',
     title: 'Gastos compartidos al céntimo',
     href: '/records',
