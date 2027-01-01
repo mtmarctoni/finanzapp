@@ -1,8 +1,13 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 
 import RecurringRecords from '@/components/recurring-records';
-import type { RecurringRecord } from '@/types/finance';
 
+import { payment } from './payment';
+
+jest.mock('next/navigation', () => ({
+  usePathname: () => '/recurring/all',
+  useRouter: () => ({ push: jest.fn() }),
+}));
 jest.mock('@/hooks/use-toast', () => ({
   useToast: () => ({ toast: jest.fn() }),
 }));
@@ -11,40 +16,17 @@ jest.mock('@/components/recurring/use-is-wide', () => ({
   useIsWide: () => mockWide,
 }));
 
-function record(overrides: Partial<RecurringRecord>): RecurringRecord {
-  return {
-    id: 'r',
-    name: 'Registro',
-    accion: 'Gasto',
-    tipo: 'Ocio',
-    detalle1: '',
-    detalle2: '',
-    quien: 'Yo',
-    amount: 10,
-    frequency: 'monthly',
-    active: true,
-    dia: 1,
-    plataforma_pago: 'Tarjeta',
-    tags: [],
-    cuenta_pagos: false,
-    plan_total: null,
-    ...overrides,
-  } as RecurringRecord;
-}
-
-const mockRecords: RecurringRecord[] = [
-  record({ id: 'r1', name: 'Café Central', tags: ['Suscripción'] }),
-  record({ id: 'r2', name: 'Gimnasio' }),
+const mockRecords = [
+  payment({ id: 'r1', name: 'Café Central', tags: ['Suscripción'] }),
+  payment({ id: 'r2', name: 'Gimnasio' }),
 ];
 
 jest.mock('@/components/recurring/use-recurring-records', () => ({
   useRecurringRecords: () => ({
     recurringRecords: mockRecords,
     loading: false,
-    addRecord: jest.fn(),
-    updateRecord: jest.fn(),
+    fetchRecurringRecords: jest.fn(),
     deleteRecord: jest.fn(),
-    generateRecords: jest.fn(),
   }),
 }));
 
@@ -64,7 +46,7 @@ beforeEach(() => {
 
 describe('recurring records search', () => {
   it('marks the search field for the keyboard', () => {
-    render(<RecurringRecords />);
+    render(<RecurringRecords today="2027-01-05" />);
 
     expect(screen.getByLabelText('Buscar recurrentes')).toHaveAttribute(
       'data-shortcut',
@@ -73,7 +55,7 @@ describe('recurring records search', () => {
   });
 
   it('ignores accents and case', () => {
-    render(<RecurringRecords />);
+    render(<RecurringRecords today="2027-01-05" />);
     searchFor('cafe');
 
     expect(shown('Café Central')).toBe(true);
@@ -81,7 +63,7 @@ describe('recurring records search', () => {
   });
 
   it('searches the tag text', () => {
-    render(<RecurringRecords />);
+    render(<RecurringRecords today="2027-01-05" />);
     searchFor('suscripcion');
 
     expect(shown('Café Central')).toBe(true);
@@ -89,7 +71,7 @@ describe('recurring records search', () => {
   });
 
   it('needs every word', () => {
-    render(<RecurringRecords />);
+    render(<RecurringRecords today="2027-01-05" />);
     searchFor('gimnasio cafe');
 
     expect(shown('Café Central')).toBe(false);
@@ -99,7 +81,9 @@ describe('recurring records search', () => {
 
 describe('recurring records rows', () => {
   async function focusGimnasio() {
-    const { rerender } = await act(async () => render(<RecurringRecords />));
+    const { rerender } = await act(async () =>
+      render(<RecurringRecords today="2027-01-05" />),
+    );
     const row = screen.getByRole('button', { name: 'Ver Gimnasio' });
     act(() => row.focus());
     return { row, rerender };
@@ -121,7 +105,7 @@ describe('recurring records rows', () => {
   it('still shows it when only then the window gets wide enough for the panel', async () => {
     const { rerender } = await focusGimnasio();
     mockWide = true;
-    rerender(<RecurringRecords />);
+    rerender(<RecurringRecords today="2027-01-05" />);
 
     expect(screen.getByRole('heading', { name: 'Gimnasio' })).toBeVisible();
   });

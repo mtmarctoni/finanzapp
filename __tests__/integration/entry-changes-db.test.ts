@@ -25,10 +25,6 @@ import {
   updateEntryById,
   type EntryInput,
 } from '@/lib/entries/repo';
-import {
-  createRecurringRecord,
-  generateFinanceEntries,
-} from '@/lib/recurringActions';
 
 import { describeDb } from './real-database';
 
@@ -442,52 +438,6 @@ describeDb(
           sent: null,
         },
       ]);
-    });
-
-    it('Recurrentes leaves a line for each entry of the month', async () => {
-      for (const [name, dia] of [
-        ['Gimnasio', 1],
-        ['Luz', 15],
-      ] as const) {
-        await createRecurringRecord({
-          name,
-          accion: 'Gasto',
-          tipo: 'Hogar',
-          detalle1: '',
-          detalle2: '',
-          quien: '',
-          amount: 30,
-          frequency: 'monthly',
-          active: true,
-          dia,
-          plataforma_pago: 'Transferencia',
-          user_id: USER,
-          tags: ['Fijo'],
-          cuenta_pagos: false,
-          plan_total: null,
-        });
-      }
-      expect(
-        await generateFinanceEntries(USER, '2026-12-01', 2026, 12),
-      ).toEqual({
-        generated: 2,
-      });
-
-      const kept = await lines();
-      expect(kept).toHaveLength(2);
-      expect(new Set(kept.map((line) => line.after?.que))).toEqual(
-        new Set(['Gimnasio', 'Luz']),
-      );
-      for (const line of kept) {
-        expect(line).toMatchObject({
-          action: 'created',
-          via: 'recurring',
-          actor_name: null,
-          api_key_id: null,
-          after: { detalle1: '', detalle2: '', quien: 'Yo', tags: ['Fijo'] },
-        });
-        expect(line.after).toEqual(await stored(line.entry_id ?? ''));
-      }
     });
 
     it('the duplicate route leaves one line and answers with the whole row', async () => {

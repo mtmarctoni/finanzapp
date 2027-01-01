@@ -12,7 +12,6 @@ import {
   FigureGrid,
   HeroAmount,
   Pill,
-  pillClass,
   RankedBars,
   Section,
 } from '@/components/analytics/kit';
@@ -24,6 +23,7 @@ import { TrendExplorer } from '@/components/analytics/TrendExplorer';
 import { PageHeader } from '@/components/page-header';
 import { CategoryTile } from '@/components/quick-add/category-icon';
 import { Card } from '@/components/ui/card';
+import { pillClass } from '@/components/ui/pill';
 import {
   Popover,
   PopoverContent,

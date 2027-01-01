@@ -157,7 +157,6 @@ module.exports = {
           '^lib/safebox-data\\.ts$',
           // The server-action boundary (intentionally callable from the client).
           '^lib/actions\\.ts$',
-          '^lib/recurringActions\\.ts$',
         ],
       },
     },

@@ -7,7 +7,7 @@ import {
 } from '@testing-library/react';
 
 import { RecordForm } from '@/components/recurring/record-form';
-import { INITIAL_RECURRING_FORM } from '@/components/recurring/types';
+import { formOf } from '@/components/recurring/utils';
 
 jest.mock('@/components/ui/combobox', () => ({
   Combobox: ({
@@ -39,16 +39,22 @@ jest.mock('@/components/ui/combobox', () => ({
   ),
 }));
 
+const NEW_FORM = formOf(null);
 const mockFetch = jest.fn();
 
 beforeAll(() => {
   global.fetch = mockFetch;
 });
 
+jest.mock('@/hooks/use-toast', () => ({
+  useToast: () => ({ toast: jest.fn() }),
+}));
+
 const props = {
-  formData: INITIAL_RECURRING_FORM,
+  formData: NEW_FORM,
+  payment: null,
   loading: false,
-  isEditing: false,
+  error: null,
   onChange: jest.fn(),
   onCancel: jest.fn(),
   onSubmit: jest.fn(),
@@ -187,7 +193,7 @@ describe('RecordForm entry fields', () => {
     render(
       <RecordForm
         {...props}
-        formData={{ ...INITIAL_RECURRING_FORM, detalle1: 'n', detalle2: 'c' }}
+        formData={{ ...NEW_FORM, detalle1: 'n', detalle2: 'c' }}
       />,
     );
     await waitFor(() => expect(mockFetch).toHaveBeenCalled());
@@ -229,7 +235,7 @@ describe('RecordForm entry fields', () => {
       <RecordForm
         {...props}
         onChange={onChange}
-        formData={{ ...INITIAL_RECURRING_FORM, cuenta_pagos: true }}
+        formData={{ ...NEW_FORM, cuenta_pagos: true }}
       />,
     );
     const total = screen.getByLabelText(/Total del plan/);
@@ -246,12 +252,12 @@ describe('RecordForm with a missing field', () => {
     setOptions([]);
   });
 
-  async function save(filled: Partial<typeof INITIAL_RECURRING_FORM>) {
+  async function save(filled: Partial<typeof NEW_FORM>) {
     const onSubmit = jest.fn();
     render(
       <RecordForm
         {...props}
-        formData={{ ...INITIAL_RECURRING_FORM, ...filled }}
+        formData={{ ...NEW_FORM, ...filled }}
         onSubmit={onSubmit}
       />,
     );
@@ -261,13 +267,12 @@ describe('RecordForm with a missing field', () => {
     const button = screen.getByRole('button', { name: 'Añadir registro' });
     button.focus();
     fireEvent.click(button);
-    // The page shows the message, so it must hear about the save.
-    expect(onSubmit).toHaveBeenCalledTimes(1);
-    return button;
+    return { button, onSubmit };
   }
 
   it('moves the cursor to an empty Nombre first', async () => {
-    await save({});
+    const { onSubmit } = await save({});
+    expect(onSubmit).not.toHaveBeenCalled();
     expect(screen.getByLabelText('Nombre')).toHaveFocus();
   });
 
@@ -277,19 +282,24 @@ describe('RecordForm with a missing field', () => {
   });
 
   it('moves the cursor to Categoría when only that is empty', async () => {
-    await save({ name: 'Alquiler', amount: '700' });
+    await save({ name: 'Alquiler', importe: '700' });
     expect(
       screen.getByRole('button', { name: 'Seleccionar categoría' }),
     ).toHaveFocus();
   });
 
   it('leaves the cursor alone when nothing is missing', async () => {
-    const button = await save({
+    const { button, onSubmit } = await save({
       name: 'Alquiler',
-      amount: '700',
+      importe: '700',
       tipo: 'Vivienda',
+      dates: [
+        { value: '2027-01-01', shown: '', first: null },
+        { value: '', shown: '', first: null },
+      ],
     });
     expect(button).toHaveFocus();
+    expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -315,31 +325,20 @@ describe('RecordForm type', () => {
 
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(onChange).toHaveBeenCalledWith({
-      ...INITIAL_RECURRING_FORM,
+      ...NEW_FORM,
       accion: 'Ingreso',
     });
     expect(screen.getByRole('radio', { name: 'Ingreso' })).toHaveFocus();
   });
 
-  it('is one Tab stop: the chosen type, or the first one', async () => {
-    const { rerender } = render(
-      <RecordForm
-        {...props}
-        formData={{ ...INITIAL_RECURRING_FORM, accion: 'Inversión' }}
-      />,
+  it('is one Tab stop: the chosen type', async () => {
+    render(
+      <RecordForm {...props} formData={{ ...NEW_FORM, accion: 'Inversión' }} />,
     );
     await waitFor(() =>
       expect(screen.getByTestId('combobox-loading')).toHaveTextContent('false'),
     );
     expect(stops()).toEqual([-1, -1, 0]);
-
-    rerender(
-      <RecordForm
-        {...props}
-        formData={{ ...INITIAL_RECURRING_FORM, accion: '' }}
-      />,
-    );
-    expect(stops()).toEqual([0, -1, -1]);
   });
 });
 

@@ -1,188 +1,92 @@
 'use client';
 
-import { format } from 'date-fns';
-import { Plus } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 
-import { PageHeader } from '@/components/page-header';
+import { PaymentFormDialog } from '@/components/recurring/payment-form-dialog';
 import {
   RecordDetail,
   RecordDetailPanel,
 } from '@/components/recurring/record-detail-panel';
-import { RecordForm } from '@/components/recurring/record-form';
-import {
-  GenerateCard,
-  RecordsControls,
-} from '@/components/recurring/records-controls';
+import { RecordsControls } from '@/components/recurring/records-controls';
 import { RecordsList } from '@/components/recurring/records-list';
+import { RecurringHeader } from '@/components/recurring/recurring-header';
 import { SummaryCards } from '@/components/recurring/summary-cards';
-import {
-  INITIAL_RECURRING_FORM,
-  type FilterState,
-  type RecurringFormData,
-  type SortState,
-} from '@/components/recurring/types';
+import type { FilterState, SortState } from '@/components/recurring/types';
 import { useIsWide } from '@/components/recurring/use-is-wide';
 import { useRecurringRecords } from '@/components/recurring/use-recurring-records';
-import {
-  calculateMonthlyCommitted,
-  calculateMonthlyEstimate,
-  calculateMonthlyIncome,
-  nextOccurrence,
-} from '@/components/recurring/utils';
+import { nextDate, perMonth, signedAmount } from '@/components/recurring/utils';
 import { focusFirstField } from '@/components/shortcuts/first-field';
-import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
-import { useToast } from '@/hooks/use-toast';
-import { readEuros } from '@/lib/entries/amount';
 import { matchesSearch, searchWords } from '@/lib/search-text';
-import { type RecurringRecord } from '@/types/finance';
+import type { PaymentRecord } from '@/types/recurring';
 
-export default function RecurringRecords() {
-  const {
-    recurringRecords,
-    loading,
-    addRecord,
-    updateRecord,
-    deleteRecord,
-    generateRecords,
-  } = useRecurringRecords();
-  const { toast } = useToast();
+/** By the next date. Without one a payment comes last, by name. */
+function byDate(left: PaymentRecord, right: PaymentRecord): number {
+  const [a, b] = [nextDate(left), nextDate(right)];
+  if (a === b) return left.name.localeCompare(right.name);
+  if (a === null) return 1;
+  if (b === null) return -1;
+  return a < b ? -1 : 1;
+}
 
-  const [formData, setFormData] = useState<RecurringFormData>(
-    INITIAL_RECURRING_FORM,
-  );
-  const [editingRecord, setEditingRecord] = useState<RecurringRecord | null>(
-    null,
-  );
+interface RecurringRecordsProps {
+  /** The day in Madrid. Only the server asks for it. */
+  today: string;
+  /** The payment that the address names: `?pago=<id>`. */
+  pago?: string;
+}
+
+/** Todos: every payment, with its search, its filters and its side panel. */
+export default function RecurringRecords({
+  today,
+  pago,
+}: RecurringRecordsProps) {
+  const { recurringRecords, loading, fetchRecurringRecords, deleteRecord } =
+    useRecurringRecords();
+
+  /** The payment in the form. Null: a new one. */
+  const [editing, setEditing] = useState<PaymentRecord | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [filter, setFilter] = useState<FilterState>('all');
-  const [sortBy, setSortBy] = useState<SortState>('day');
+  const [sortBy, setSortBy] = useState<SortState>('date');
   const [search, setSearch] = useState('');
-  const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null);
-  const [generateDate, setGenerateDate] = useState(() =>
-    format(new Date(), 'yyyy-MM-dd'),
-  );
-  const [detailOpen, setDetailOpen] = useState(false);
+  const [chosenId, setChosenId] = useState(pago);
+  const [detailOpen, setDetailOpen] = useState(pago !== undefined);
   const isWide = useIsWide();
 
-  const resetForm = () => {
-    setEditingRecord(null);
-    setFormData(INITIAL_RECURRING_FORM);
-  };
+  // The first one, until a payment is chosen or when that one is gone.
+  const chosenExists = recurringRecords.some(({ id }) => id === chosenId);
+  const selectedRecordId =
+    (chosenExists ? chosenId : recurringRecords[0]?.id) ?? null;
 
-  useEffect(() => {
-    // Use a microtask to avoid setting state synchronously in effect body
-    if (!recurringRecords.length) {
-      queueMicrotask(() => setSelectedRecordId(null));
-      return;
-    }
-
-    const selectedExists = recurringRecords.some(
-      (record) => record.id === selectedRecordId,
-    );
-    if (!selectedExists) {
-      queueMicrotask(() =>
-        setSelectedRecordId(recurringRecords[0]?.id ?? null),
-      );
-    }
-  }, [recurringRecords, selectedRecordId]);
-
-  const validateForm = () => {
-    if (
-      !formData.name ||
-      !readEuros(formData.amount) ||
-      !formData.accion ||
-      !formData.tipo
-    ) {
-      toast({
-        title: 'Datos incompletos',
-        description:
-          'Completa nombre, acción, categoría y monto para crear el registro.',
-        variant: 'destructive',
-      });
-      return false;
-    }
-    return true;
-  };
-
-  const handleAddRecord = async () => {
-    if (!validateForm()) return;
-
-    const ok = await addRecord(formData);
-    if (ok) {
-      resetForm();
-      setFormOpen(false);
-    }
-  };
-
-  const handleEditRecord = (record: RecurringRecord) => {
+  const openForm = (record: PaymentRecord | null) => {
     setDetailOpen(false);
-    setEditingRecord(record);
+    setEditing(record);
     setFormOpen(true);
-    setFormData({
-      name: record.name,
-      accion: record.accion,
-      tipo: record.tipo || '',
-      detalle1: record.detalle1 || '',
-      detalle2: record.detalle2 || '',
-      quien: record.quien || 'Yo',
-      amount: Number(record.amount), // The API gives a text.
-      frequency: record.frequency,
-      active: record.active,
-      dia: record.dia,
-      plataforma_pago: record.plataforma_pago,
-      tags: record.tags,
-      cuenta_pagos: record.cuenta_pagos,
-      plan_total: record.plan_total === null ? '' : Number(record.plan_total),
-    });
   };
 
-  const handleUpdateRecord = async () => {
-    if (!editingRecord || !validateForm()) return;
-
-    const ok = await updateRecord(editingRecord.id, formData);
-    if (ok) {
-      resetForm();
-      setFormOpen(false);
-    }
-  };
-
-  const handleDeleteRecord = async (record: RecurringRecord) => {
+  const handleDeleteRecord = async (record: PaymentRecord) => {
     const ok = await deleteRecord(record);
     if (ok) setDetailOpen(false);
-  };
-
-  const handleGenerateRecords = async () => {
-    await generateRecords(generateDate);
   };
 
   const activeRecords = recurringRecords.filter(
     (record) => record.active,
   ).length;
   const inactiveRecords = recurringRecords.length - activeRecords;
-  const monthlyEstimate = useMemo(
-    () => calculateMonthlyEstimate(recurringRecords),
-    [recurringRecords],
+  const monthlyIncome = perMonth(
+    recurringRecords,
+    (record) => record.accion === 'Ingreso',
   );
-  const monthlyCommitted = useMemo(
-    () => calculateMonthlyCommitted(recurringRecords),
-    [recurringRecords],
+  const monthlyCommitted = perMonth(
+    recurringRecords,
+    (record) => record.accion !== 'Ingreso',
   );
-  const monthlyIncome = useMemo(
-    () => calculateMonthlyIncome(recurringRecords),
-    [recurringRecords],
-  );
-  const nextCharge = useMemo(() => {
-    const upcoming = recurringRecords
-      .filter((record) => record.active && record.accion !== 'Ingreso')
-      .map((record) => ({
-        name: record.name,
-        date: nextOccurrence(record.dia),
-      }))
-      .toSorted((a, b) => a.date.getTime() - b.date.getTime());
-    return upcoming[0] ?? null;
-  }, [recurringRecords]);
+  const nextCharge = recurringRecords
+    .filter((record) => record.accion !== 'Ingreso')
+    .toSorted(byDate)
+    .map((record) => ({ name: record.name, date: nextDate(record) }))
+    .at(0);
 
   const filteredRecords = useMemo(() => {
     const words = searchWords(search);
@@ -212,38 +116,19 @@ export default function RecurringRecords() {
     return [...bySearch].toSorted((left, right) => {
       if (sortBy === 'name') return left.name.localeCompare(right.name);
       if (sortBy === 'amount')
-        return Number(right.amount) - Number(left.amount);
-      return left.dia - right.dia;
+        return Math.abs(signedAmount(right)) - Math.abs(signedAmount(left));
+      return byDate(left, right);
     });
   }, [filter, recurringRecords, search, sortBy]);
 
   const selectedRecord =
     filteredRecords.find((record) => record.id === selectedRecordId) ?? null;
   const hasActiveFilters =
-    search.trim().length > 0 || filter !== 'all' || sortBy !== 'day';
-
-  const openNewForm = () => {
-    resetForm();
-    setFormOpen(true);
-  };
-
-  const closeForm = () => {
-    resetForm();
-    setFormOpen(false);
-  };
+    search.trim().length > 0 || filter !== 'all' || sortBy !== 'date';
 
   return (
     <>
-      <PageHeader
-        title="Recurrentes"
-        eyebrow="Cargos e ingresos fijos"
-        actions={
-          <Button size="sm" onClick={openNewForm} className="h-10 px-4">
-            <Plus />
-            Nuevo
-          </Button>
-        }
-      />
+      <RecurringHeader onNew={() => openForm(null)} />
 
       <div className="space-y-6">
         <SummaryCards
@@ -251,8 +136,9 @@ export default function RecurringRecords() {
           inactiveRecords={inactiveRecords}
           monthlyCommitted={monthlyCommitted}
           monthlyIncome={monthlyIncome}
-          monthlyEstimate={monthlyEstimate}
+          monthlyEstimate={monthlyIncome - monthlyCommitted}
           nextCharge={nextCharge}
+          today={today}
         />
 
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
@@ -272,42 +158,38 @@ export default function RecurringRecords() {
               onClearFilters={() => {
                 setSearch('');
                 setFilter('all');
-                setSortBy('day');
+                setSortBy('date');
               }}
             />
             <RecordsList
               records={filteredRecords}
+              today={today}
               selectedRecordId={selectedRecordId}
               showSelection={isWide}
-              onSelectRecord={setSelectedRecordId}
+              onSelectRecord={setChosenId}
               onOpenRecord={(id) => {
-                setSelectedRecordId(id); // In Safari a click gives no focus.
+                setChosenId(id); // In Safari a click gives no focus.
                 if (!isWide) setDetailOpen(true);
               }}
             />
           </section>
 
-          <div className="space-y-4 lg:pt-10">
+          <div className="lg:pt-10">
             {isWide && (
               <RecordDetailPanel
                 record={selectedRecord}
+                today={today}
                 loading={loading}
-                onEdit={handleEditRecord}
+                onEdit={openForm}
                 onDelete={handleDeleteRecord}
               />
             )}
-            <GenerateCard
-              loading={loading}
-              generateDate={generateDate}
-              onGenerateDateChange={setGenerateDate}
-              onGenerateRecords={handleGenerateRecords}
-            />
           </div>
         </div>
       </div>
 
       <Dialog
-        open={!isWide && detailOpen && Boolean(selectedRecord)}
+        open={!isWide && detailOpen && chosenExists && Boolean(selectedRecord)}
         onOpenChange={setDetailOpen}
       >
         <DialogContent
@@ -317,8 +199,9 @@ export default function RecurringRecords() {
           {selectedRecord && (
             <RecordDetail
               record={selectedRecord}
+              today={today}
               loading={loading}
-              onEdit={handleEditRecord}
+              onEdit={openForm}
               onDelete={handleDeleteRecord}
               titleAs={DialogTitle}
             />
@@ -326,28 +209,12 @@ export default function RecurringRecords() {
         </DialogContent>
       </Dialog>
 
-      <Dialog
+      <PaymentFormDialog
         open={formOpen}
-        onOpenChange={(open) => (open ? setFormOpen(true) : closeForm())}
-      >
-        <DialogContent
-          aria-describedby={undefined}
-          onOpenAutoFocus={focusFirstField}
-          className="sm:max-w-xl"
-        >
-          <DialogTitle className="sr-only">
-            {editingRecord ? 'Editar recurrente' : 'Nuevo recurrente'}
-          </DialogTitle>
-          <RecordForm
-            formData={formData}
-            loading={loading}
-            isEditing={Boolean(editingRecord)}
-            onChange={setFormData}
-            onCancel={closeForm}
-            onSubmit={editingRecord ? handleUpdateRecord : handleAddRecord}
-          />
-        </DialogContent>
-      </Dialog>
+        onOpenChange={setFormOpen}
+        payment={editing}
+        onSaved={() => void fetchRecurringRecords()}
+      />
     </>
   );
 }

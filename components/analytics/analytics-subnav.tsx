@@ -3,8 +3,8 @@
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 
-import { pillClass } from '@/components/analytics/kit';
 import { GoLink } from '@/components/shortcuts/page-change';
+import { pillClass } from '@/components/ui/pill';
 import { cn } from '@/lib/utils';
 
 const LINKS = [

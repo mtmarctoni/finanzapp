@@ -1,77 +1,57 @@
 'use client';
 
+import { AlertCircle } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 
-import { type RecurringFormData } from '@/components/recurring/types';
+import { bringIntoView } from '@/components/bring-into-view';
+import { Field, FieldNote } from '@/components/recurring/field';
+import { RhythmFields } from '@/components/recurring/rhythm-fields';
+import type { PaymentFormData } from '@/components/recurring/types';
+import { formProblems, ownPart } from '@/components/recurring/utils';
 import { moveWithArrows } from '@/components/shortcuts/move-with-arrows';
 import { SaveHint } from '@/components/shortcuts/save-hint';
 import { TagInput } from '@/components/tag-input';
 import { Button } from '@/components/ui/button';
 import { Combobox } from '@/components/ui/combobox';
 import { Input } from '@/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+import { useToast } from '@/hooks/use-toast';
 import { euroInput, INVALID_AMOUNT, readEuros } from '@/lib/entries/amount';
-import { cn } from '@/lib/utils';
-import { type RecurringRecord } from '@/types/finance';
+import { cn, formatCurrency } from '@/lib/utils';
+import type { PaymentRecord } from '@/types/recurring';
 
 interface RecordFormProps {
-  formData: RecurringFormData;
+  formData: PaymentFormData;
+  /** The payment as it is stored. Null: a new one. */
+  payment: PaymentRecord | null;
   loading: boolean;
-  isEditing: boolean;
-  onChange: (next: RecurringFormData) => void;
+  /** Why the last save failed. */
+  error: string | null;
+  onChange: (next: PaymentFormData) => void;
   onCancel: () => void;
+  /** Called only when nothing is missing and every field can be read. */
   onSubmit: () => void;
 }
 
-const transactionOptions: RecurringRecord['accion'][] = [
+const transactionOptions: PaymentRecord['accion'][] = [
   'Gasto',
   'Ingreso',
   'Inversión',
 ];
-
-function Field({
-  label,
-  htmlFor,
-  className,
-  children,
-}: {
-  label: string;
-  htmlFor?: string;
-  className?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className={cn('space-y-1.5', className)}>
-      <label
-        htmlFor={htmlFor}
-        className="block px-1 text-[13px] font-medium text-subtle"
-      >
-        {label}
-      </label>
-      {children}
-    </div>
-  );
-}
 
 /** An amount in euros, which says so when a save could not read it. */
 function EuroField({
   id,
   value,
   onChange,
-  unreadable,
+  error,
   placeholder,
   ref,
 }: {
   id: string;
   value: number | string;
   onChange: (value: string) => void;
-  unreadable: boolean;
+  /** Why it could not be saved. */
+  error?: string;
   placeholder: string;
   ref: React.Ref<HTMLInputElement>;
 }) {
@@ -83,7 +63,7 @@ function EuroField({
           ref={ref}
           id={id}
           placeholder={placeholder}
-          aria-invalid={unreadable}
+          aria-invalid={Boolean(error)}
           aria-describedby={`${id}-error`}
           className="num pr-8"
         />
@@ -91,15 +71,29 @@ function EuroField({
           €
         </span>
       </div>
-      {unreadable && (
+      {error && (
         <p
           id={`${id}-error`}
           className="px-1 text-[13px] font-medium text-negative"
         >
-          {INVALID_AMOUNT}
+          {error}
         </p>
       )}
     </>
+  );
+}
+
+/** What the server refused. In a low window the end of the form is out of sight. */
+function FormError({ message }: { message: string }) {
+  return (
+    <p
+      ref={bringIntoView}
+      role="alert"
+      className="flex items-start gap-2 rounded-[14px] border border-negative/30 bg-negative/10 px-4 py-3 text-[13px] font-medium text-negative"
+    >
+      <AlertCircle className="mt-px h-4 w-4 shrink-0" />
+      {message}
+    </p>
   );
 }
 
@@ -133,8 +127,9 @@ function Switch({
 
 export function RecordForm({
   formData,
+  payment,
   loading,
-  isEditing,
+  error,
   onChange,
   onCancel,
   onSubmit,
@@ -143,7 +138,13 @@ export function RecordForm({
   const nameRef = useRef<HTMLInputElement>(null);
   const amountRef = useRef<HTMLInputElement>(null);
   const categoryRef = useRef<HTMLButtonElement>(null);
+  const everyRef = useRef<HTMLInputElement>(null);
+  const dateRef = useRef<HTMLInputElement>(null);
+  const otherDateRef = useRef<HTMLInputElement>(null);
+  const endsRef = useRef<HTMLInputElement>(null);
   const planTotalRef = useRef<HTMLInputElement>(null);
+  const { toast } = useToast();
+  const isEditing = payment !== null;
   const [tried, setTried] = useState(false);
   // Categories come from the shared `categories` table, the same source the
   // /records form uses, so a category is never missing from one screen but
@@ -161,8 +162,8 @@ export function RecordForm({
           setCategoryOptions(data.tipo ?? []);
           setTagOptions(data.tags ?? []);
         }
-      } catch (error) {
-        console.error('Failed to fetch category options:', error);
+      } catch (cause) {
+        console.error('Failed to fetch category options:', cause);
       } finally {
         setOptionsLoading(false);
       }
@@ -171,26 +172,51 @@ export function RecordForm({
     void fetchOptions();
   }, []);
 
-  const amount = readEuros(formData.amount);
+  const importe = readEuros(formData.importe);
   const planTotal = formData.cuenta_pagos ? readEuros(formData.plan_total) : 0;
+  const problems = formProblems(formData, payment);
+  const half = ownPart(formData);
+  const renamed =
+    payment?.cuenta_pagos === true &&
+    formData.cuenta_pagos &&
+    formData.name.trim() !== payment.name.trim();
 
-  const focusMissingField = () => {
-    if (!formData.name) nameRef.current?.focus();
-    else if (!amount) amountRef.current?.focus();
-    else if (!formData.tipo) categoryRef.current?.focus();
-    else if (Number.isNaN(planTotal)) planTotalRef.current?.focus();
+  const submit = () => {
+    setTried(true);
+    const nameless = formData.name.trim() === '';
+    const uncategorised = formData.tipo.trim() === '';
+    // In the order of the form.
+    const toCorrect = [
+      { ref: nameRef, wrong: nameless },
+      { ref: amountRef, wrong: !importe || problems.importe },
+      { ref: categoryRef, wrong: uncategorised || problems.tipo },
+      { ref: everyRef, wrong: problems.every_n },
+      { ref: dateRef, wrong: problems.dates[0] },
+      { ref: otherDateRef, wrong: problems.dates[1] },
+      { ref: endsRef, wrong: problems.ends_on },
+      { ref: planTotalRef, wrong: Number.isNaN(planTotal) },
+    ].find(({ wrong }) => Boolean(wrong));
+    if (!toCorrect) {
+      onSubmit();
+      return;
+    }
+    toCorrect.ref.current?.focus();
+    if (nameless || importe === 0 || uncategorised) {
+      toast({
+        title: 'Datos incompletos',
+        description:
+          'Completa nombre, acción, categoría y monto para crear el registro.',
+        variant: 'destructive',
+      });
+    }
   };
-
-  const typeStop = formData.accion || transactionOptions[0];
 
   return (
     <form
       className="space-y-5"
       onSubmit={(event) => {
         event.preventDefault();
-        setTried(true);
-        if (!Number.isNaN(amount + planTotal)) onSubmit();
-        focusMissingField();
+        submit();
       }}
     >
       <h2 className="pr-10 text-[22px] font-semibold tracking-[-0.03em]">
@@ -212,7 +238,7 @@ export function RecordForm({
               type="button"
               role="radio"
               aria-checked={active}
-              tabIndex={option === typeStop ? 0 : -1}
+              tabIndex={active ? 0 : -1}
               onClick={() => onChange({ ...formData, accion: option })}
               className={cn(
                 'h-10 rounded-[10px] text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
@@ -233,25 +259,47 @@ export function RecordForm({
             ref={nameRef}
             id={`${id}-name`}
             data-first-field
+            maxLength={255}
             value={formData.name}
             onChange={(e) => onChange({ ...formData, name: e.target.value })}
             placeholder="Ej: Alquiler"
           />
+          {renamed && (
+            <FieldNote>
+              Los pagos de antes de 2027 se cuentan por el nombre. Con otro
+              nombre dejan de contar.
+            </FieldNote>
+          )}
         </Field>
 
         <Field label="Importe" htmlFor={`${id}-amount`}>
           <EuroField
             ref={amountRef}
             id={`${id}-amount`}
-            value={formData.amount}
-            onChange={(value) => onChange({ ...formData, amount: value })}
-            unreadable={tried && Number.isNaN(amount)}
+            value={formData.importe}
+            onChange={(value) => onChange({ ...formData, importe: value })}
+            error={
+              tried
+                ? Number.isNaN(importe)
+                  ? INVALID_AMOUNT
+                  : problems.importe
+                : undefined
+            }
             placeholder="0,00"
           />
+          {half !== null && (
+            <FieldNote>Tu parte: {formatCurrency(half)}</FieldNote>
+          )}
         </Field>
 
-        <Field label="Categoría">
+        <Field
+          label="Categoría"
+          errorId={`${id}-tipo-error`}
+          error={tried ? problems.tipo : undefined}
+        >
           <Combobox
+            aria-invalid={tried && problems.tipo !== undefined}
+            aria-describedby={`${id}-tipo-error`}
             ref={categoryRef}
             options={categoryOptions}
             value={formData.tipo}
@@ -261,53 +309,20 @@ export function RecordForm({
           />
         </Field>
 
-        <Field label="Frecuencia">
-          <Select
-            value={formData.frequency}
-            onValueChange={(value) =>
-              onChange({
-                ...formData,
-                frequency: value as RecurringRecord['frequency'],
-              })
-            }
-          >
-            <SelectTrigger aria-label="Frecuencia">
-              <SelectValue placeholder="Frecuencia" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="monthly">Mensual</SelectItem>
-              <SelectItem value="weekly">Semanal</SelectItem>
-              <SelectItem value="biweekly">Cada 2 semanas</SelectItem>
-              <SelectItem value="yearly">Anual</SelectItem>
-            </SelectContent>
-          </Select>
-        </Field>
-
-        <Field label="Día del mes">
-          <Select
-            value={formData.dia.toString()}
-            onValueChange={(value) =>
-              onChange({ ...formData, dia: parseInt(value, 10) })
-            }
-          >
-            <SelectTrigger aria-label="Día del mes">
-              <SelectValue placeholder="Día" />
-            </SelectTrigger>
-            <SelectContent>
-              {Array.from({ length: 31 }, (_, index) => index + 1).map(
-                (day) => (
-                  <SelectItem key={day} value={day.toString()}>
-                    {day}
-                  </SelectItem>
-                ),
-              )}
-            </SelectContent>
-          </Select>
-        </Field>
+        <RhythmFields
+          formData={formData}
+          payment={payment}
+          onChange={onChange}
+          problems={tried ? problems : null}
+          everyRef={everyRef}
+          dateRefs={[dateRef, otherDateRef]}
+          endsRef={endsRef}
+        />
 
         <Field label="Plataforma de pago" htmlFor={`${id}-platform`}>
           <Input
             id={`${id}-platform`}
+            maxLength={50}
             value={
               formData.plataforma_pago === 'any' ? '' : formData.plataforma_pago
             }
@@ -324,6 +339,7 @@ export function RecordForm({
         <Field label="Quién" htmlFor={`${id}-quien`}>
           <Input
             id={`${id}-quien`}
+            maxLength={255}
             value={formData.quien}
             onChange={(e) => onChange({ ...formData, quien: e.target.value })}
             placeholder="Yo"
@@ -333,6 +349,7 @@ export function RecordForm({
         <Field label="Comercio" htmlFor={`${id}-d2`} className="col-span-2">
           <Input
             id={`${id}-d2`}
+            maxLength={255}
             value={formData.detalle2}
             onChange={(e) =>
               onChange({ ...formData, detalle2: e.target.value })
@@ -344,6 +361,7 @@ export function RecordForm({
         <Field label="Nota" htmlFor={`${id}-d1`} className="col-span-2">
           <Input
             id={`${id}-d1`}
+            maxLength={255}
             value={formData.detalle1}
             onChange={(e) =>
               onChange({ ...formData, detalle1: e.target.value })
@@ -370,8 +388,7 @@ export function RecordForm({
           <span>
             <span className="block text-[15px] font-medium">Contar pagos</span>
             <span className="block text-[12px] text-faint">
-              Numera cada entrada con este nombre y el mismo tipo, generada o
-              añadida a mano
+              Numera cada pago y suma lo que llevas pagado
             </span>
           </span>
           <Switch
@@ -390,7 +407,9 @@ export function RecordForm({
               id={`${id}-plan-total`}
               value={formData.plan_total}
               onChange={(value) => onChange({ ...formData, plan_total: value })}
-              unreadable={tried && Number.isNaN(planTotal)}
+              error={
+                tried && Number.isNaN(planTotal) ? INVALID_AMOUNT : undefined
+              }
               placeholder="Opcional"
             />
           </Field>
@@ -404,7 +423,7 @@ export function RecordForm({
         <span>
           <span className="block text-[15px] font-medium">Activo</span>
           <span className="block text-[12px] text-faint">
-            Los pausados no generan movimientos
+            Un pago pausado no viene en Mes
           </span>
         </span>
         <Switch
@@ -413,6 +432,8 @@ export function RecordForm({
           onChange={(checked) => onChange({ ...formData, active: checked })}
         />
       </label>
+
+      {error && <FormError message={error} />}
 
       <div className="grid grid-cols-2 gap-2 pt-1">
         <Button

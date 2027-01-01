@@ -1,5 +1,5 @@
 import { Money } from '@/components/dashboard/money';
-import { formatNextDate } from '@/components/recurring/utils';
+import { nextDay } from '@/lib/recurring/words';
 import { cn } from '@/lib/utils';
 
 interface SummaryCardsProps {
@@ -8,7 +8,9 @@ interface SummaryCardsProps {
   monthlyCommitted: number;
   monthlyIncome: number;
   monthlyEstimate: number;
-  nextCharge: { name: string; date: Date } | null;
+  /** `date` is null when none of the payments has a next day. */
+  nextCharge: { name: string; date: string | null } | undefined;
+  today: string;
 }
 
 export function SummaryCards({
@@ -18,6 +20,7 @@ export function SummaryCards({
   monthlyIncome,
   monthlyEstimate,
   nextCharge,
+  today,
 }: SummaryCardsProps) {
   return (
     <section
@@ -73,10 +76,10 @@ export function SummaryCards({
       </div>
       <div className="flex min-w-0 flex-col rounded-[20px] border border-hairline bg-surface p-4">
         <p className="text-[13px] font-medium text-subtle">Próximo cargo</p>
-        {nextCharge ? (
+        {nextCharge?.date ? (
           <div className="mt-auto pt-3">
             <p className="truncate text-[22px] font-semibold tracking-[-0.03em] lg:text-[28px]">
-              {formatNextDate(nextCharge.date)}
+              {nextDay(nextCharge.date, today)}
             </p>
             <p className="truncate text-[12px] text-faint">{nextCharge.name}</p>
           </div>
