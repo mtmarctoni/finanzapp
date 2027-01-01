@@ -5,21 +5,81 @@ import type { PaymentCount } from '@/types/finance';
 export { paymentLabel, paymentRemaining } from '@/lib/entries/payment-label';
 
 /**
- * Counted payments: for a recurring record with `cuenta_pagos` on, every
- * ledger entry of that record gets its payment number and the total paid so
- * far. Both are worked out from the entries on every read, never stored.
+ * Counted payments: for a payment of Recurrentes with `cuenta_pagos` on, every
+ * ledger entry of that payment gets its number and the total paid so far. Both
+ * are worked out from the entries on every read, never stored.
+ *
+ * An entry with a link belongs to the payment of its link, whatever the two are
+ * called. An entry without one belongs to the payment whose `name` is its `que`
+ * and whose `accion` is its own, unless the owner refused it there.
  */
 
+// The whole-payment rule below mirrors `shouldSplitTransaction` in
+// lib/utils.ts (the owner's half of a shared Joyntlanda payment): an
+// entry stored as half adds `cantidad * 2`. Change both together.
+//
+// $1 is the user. A line has no user of its own: `r.user_id` and `e.user_id`
+// both hold it to this one.
+const COUNTED = `
+  SELECT DISTINCT ON (e.id)
+         e.id, e.fecha, e.created_at, r.id AS record_id, r.plan_total AS total,
+         CASE WHEN e.accion = 'Gasto'
+               AND (LOWER(e.plataforma_pago) = 'joyntlanda' OR e.detalle1 ILIKE '%joyntlanda%')
+              THEN e.cantidad * 2 ELSE e.cantidad END AS entera
+    FROM finance_entries e
+    LEFT JOIN recurring_due_dates d ON d.entry_id = e.id
+    JOIN recurring_records r
+      ON r.user_id = $1 AND r.cuenta_pagos
+     -- With a link an entry counts only for its payment, else by its name.
+     AND CASE WHEN d.entry_id IS NULL
+              THEN r.name = e.que AND r.accion = e.accion AND e.id <> ALL (r.refused_entries)
+              ELSE r.id = d.record_id END
+   WHERE e.user_id = $1
+   -- Old payments can share a name. The one with the larger total gets the entry.
+   ORDER BY e.id, r.plan_total DESC NULLS LAST, r.created_at, r.id`;
+
+/** A counted entry of a payment. */
+export interface CountedEntry {
+  id: string;
+  dia: string;
+  /** The whole payment. */
+  whole: number;
+}
+
+/** For each payment that counts, its entries, the oldest first. */
+export async function countedEntries(
+  userId: string,
+  db?: Queryable,
+): Promise<Map<string, CountedEntry[]>> {
+  const run = async (executor: Queryable) => {
+    const result = await executor.query(
+      `SELECT id, record_id, entera,
+              (fecha AT TIME ZONE 'UTC')::date::text AS dia
+         FROM (${COUNTED}) AS counted
+        ORDER BY fecha, created_at, id`,
+      [userId],
+    );
+    const byPayment = new Map<string, CountedEntry[]>();
+    for (const row of result.rows as {
+      id: string;
+      record_id: string;
+      entera: number | string;
+      dia: string;
+    }[]) {
+      const entries = byPayment.get(row.record_id) ?? [];
+      entries.push({ id: row.id, dia: row.dia, whole: toCents(row.entera) });
+      byPayment.set(row.record_id, entries);
+    }
+    return byPayment;
+  };
+  return db ? await run(db) : await withPool(run);
+}
+
 /**
- * The payment count of each of `entryIds` that belongs to a counted
- * recurring record, keyed by entry id. Entries that do not count are absent.
+ * The payment count of each of `entryIds` that belongs to a counted payment,
+ * keyed by entry id. Entries that do not count are absent.
  *
- * An entry belongs to a record when its `que` is the record's `name`, its
- * `accion` is the record's, both are the user's and the record counts
- * payments. Records sharing a name and accion are grouped first, so they do
- * not multiply rows; the total is the largest `plan_total` among them.
- *
- * Numbers and running sums cover all the user's entries of that record, not
+ * Numbers and running sums cover all the user's entries of that payment, not
  * only `entryIds`, so a page of the list shows the true payment number.
  */
 async function findPaymentCounts(
@@ -31,49 +91,21 @@ async function findPaymentCounts(
   if (entryIds.length === 0) return counts;
 
   const run = async (executor: Queryable) => {
-    // The whole-payment rule below mirrors `shouldSplitTransaction` in
-    // lib/utils.ts (the owner's half of a shared Joyntlanda payment): an
-    // entry stored as half adds `cantidad * 2`. Change both together.
     const result = await executor.query(
-      `WITH counted_records AS (
-         SELECT name, accion, MAX(plan_total) AS total
-           FROM recurring_records
-          WHERE user_id = $1
-            AND cuenta_pagos
-          GROUP BY name, accion
-       ),
-       counted AS (
-         SELECT e.id,
+      `WITH counted AS (${COUNTED}
+       ), numbered AS (
+         SELECT id, total,
                 ROW_NUMBER() OVER payments AS numero,
-                SUM(
-                  CASE
-                    WHEN e.accion = 'Gasto'
-                     AND (LOWER(e.plataforma_pago) = 'joyntlanda'
-                          OR e.detalle1 ILIKE '%joyntlanda%')
-                    THEN e.cantidad * 2
-                    ELSE e.cantidad
-                  END
-                ) OVER payments AS pagado,
-                r.total
-           FROM finance_entries e
-           JOIN counted_records r
-             ON r.name = e.que
-            AND r.accion = e.accion
-          WHERE e.user_id = $1
-            AND (e.que, e.accion) IN (
-              SELECT que, accion
-                FROM finance_entries
-               WHERE user_id = $1
-                 AND id = ANY($2::text[])
-            )
+                SUM(entera) OVER payments AS pagado
+           FROM counted
          WINDOW payments AS (
-           PARTITION BY e.que, e.accion
-           ORDER BY e.fecha, e.created_at, e.id
-           ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+           PARTITION BY record_id
+           ORDER BY fecha, created_at, id
+           ROWS UNBOUNDED PRECEDING
          )
        )
        SELECT id, numero, pagado, total
-         FROM counted
+         FROM numbered
         WHERE id = ANY($2::text[])`,
       [userId, [...entryIds]],
     );
