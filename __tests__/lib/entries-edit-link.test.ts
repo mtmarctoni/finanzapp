@@ -23,11 +23,20 @@ describe('editHref and listAfterEdit', () => {
     expect(listAfterEdit('capturas')).toBe('/records/captures');
   });
 
+  it('goes back to the same month of Recurrentes', () => {
+    expect(listAfterEdit(volverOf(editHref('e1', 'mes:2027-01')))).toBe(
+      '/recurring?mes=2027-01',
+    );
+  });
+
   it.each([
     'https://example.com',
     '//example.com',
     '/settings',
     '.example.com',
+    'mes:2027-13',
+    'mes:2027-01&x=1',
+    'mes://example.com',
     ['?page=2', '?page=3'],
     undefined,
   ])('never leaves the records for %p', (volver) => {

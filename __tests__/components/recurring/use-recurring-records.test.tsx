@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 
 import { useRecurringRecords } from '@/components/recurring/use-recurring-records';
+import { notifyEntriesChanged } from '@/hooks/use-entries-changed';
 
 import { payment } from './payment';
 
@@ -56,4 +57,15 @@ it('deletes the record by its id after a yes', async () => {
       body: JSON.stringify({ id: 'r1' }),
     }),
   );
+});
+
+it('loads again when the entries change, as after "Deshacer" in Mes', async () => {
+  const { result } = renderHook(() => useRecurringRecords());
+  await waitFor(() => expect(result.current.recurringRecords).toEqual([GYM]));
+  const later = payment({ next_dates: ['2027-02-07'] });
+  fetchMock.mockResolvedValue({ ok: true, json: async () => [later] });
+
+  act(() => notifyEntriesChanged());
+
+  await waitFor(() => expect(result.current.recurringRecords).toEqual([later]));
 });

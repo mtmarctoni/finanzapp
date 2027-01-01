@@ -7,6 +7,7 @@ jest.mock('@/hooks/use-toast', () => ({
   useToast: () => ({ toast: mockToast }),
 }));
 
+import { useEntriesChanged } from '@/hooks/use-entries-changed';
 import { UNDO_WINDOW_MS, usePendingDelete } from '@/hooks/use-pending-delete';
 
 interface ToastCall {
@@ -147,6 +148,9 @@ describe('usePendingDelete', () => {
 
   it('keeps waiting after the page changes and deletes when the window ends', async () => {
     const { result, unmount } = render();
+    // The page that is on screen then, such as Mes.
+    const reload = jest.fn();
+    renderHook(() => useEntriesChanged(reload));
 
     act(() => {
       result.current.schedule(['1'], { title: 'Registro eliminado' });
@@ -154,6 +158,7 @@ describe('usePendingDelete', () => {
     unmount();
 
     expect(commit).not.toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
     expect(mockDismiss).not.toHaveBeenCalled();
 
     await act(async () => {
@@ -163,6 +168,7 @@ describe('usePendingDelete', () => {
     expect(commit).toHaveBeenCalledWith(['1']);
     expect(mockDismiss).toHaveBeenCalled();
     expect(onCommitted).not.toHaveBeenCalled();
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it('can still be undone after the page changes', async () => {

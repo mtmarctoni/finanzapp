@@ -28,7 +28,8 @@ const LIST_LINES: Line[] = [
   { text: 'Editar', keys: ['E'] },
   { text: 'Duplicar', keys: ['D'] },
   { text: 'Eliminar', keys: ['⌫'] },
-  { text: 'Página anterior y siguiente', keys: ['⇧←', '⇧→'] },
+  { text: 'Marcar (en Recurrentes)', keys: ['Espacio'] },
+  { text: 'Página o mes anterior y siguiente', keys: ['⇧←', '⇧→'] },
 ];
 
 function Group({
@@ -84,7 +85,7 @@ export function ShortcutsWindow(): React.JSX.Element {
     { text: 'Nuevo registro', keys: ['N'] },
     { text: 'Guardar', keys: [mac ? '⌘↵' : 'Ctrl ↵'] },
     { text: 'Asistente', keys: ['A'] },
-    { text: 'Deshacer un borrado', keys: [mac ? '⌘Z' : 'Ctrl Z'] },
+    { text: 'Deshacer', keys: [mac ? '⌘Z' : 'Ctrl Z'] },
     { text: 'Mostrar u ocultar la caja', keys: ['M'] },
     { text: 'Ver los atajos', keys: ['?'] },
     { text: 'Cerrar', keys: ['Esc'] },

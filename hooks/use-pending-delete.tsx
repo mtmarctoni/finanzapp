@@ -3,6 +3,7 @@
 import * as React from 'react';
 
 import { ToastAction } from '@/components/ui/toast';
+import { notifyEntriesChanged } from '@/hooks/use-entries-changed';
 import { useToast } from '@/hooks/use-toast';
 
 /** How long a deleted record can be brought back before the server delete runs. */
@@ -55,7 +56,9 @@ function flush(current: Batch) {
   if (batch === current) batch = null;
   current.commit(current.ids).then(
     () => {
-      reporter?.current.onCommitted(current.ids);
+      if (reporter) reporter.current.onCommitted(current.ids);
+      // The page that is on screen now may still show them, such as Mes.
+      else notifyEntriesChanged();
       release(current.ids);
     },
     (error: unknown) => {
