@@ -13,12 +13,14 @@ import { NextRequest } from 'next/server';
 import { POST as duplicate } from '@/app/api/entries/[id]/duplicate/route';
 import { GET as getEntry } from '@/app/api/entries/[id]/route';
 import { withClient } from '@/lib/db';
+import { countedEntries as countedByPayment } from '@/lib/entries/payments';
 import {
   findEntries,
   insertEntry,
   updateEntryById,
   type EntryInput,
 } from '@/lib/entries/repo';
+import { listPayments } from '@/lib/recurring/repo';
 import { getFormOptions } from '@/lib/server-data';
 
 import { describeDb } from './real-database';
@@ -78,28 +80,48 @@ async function cleanUp() {
   });
 }
 
+/** An invented payment, with its lines. Gives back its id. */
 async function insertRecord(
   name: string,
   options: {
     accion?: string;
+    amount?: number;
     cuentaPagos?: boolean;
     planTotal?: number | null;
+    firstDates?: string[];
+    refused?: string[];
+    lines?: { due_date: string; entry_id: string | null; found?: boolean }[];
     userId?: string;
   } = {},
-): Promise<void> {
-  await withClient(async (client) => {
-    await client.query(
+): Promise<string> {
+  return await withClient(async (client) => {
+    const result = await client.query(
       `INSERT INTO recurring_records (
-         name, amount, frequency, accion, user_id, cuenta_pagos, plan_total
-       ) VALUES ($1, 17.7, 'monthly', $2, $3, $4, $5::numeric)`,
+         name, amount, every_n, unit, first_dates, accion, user_id,
+         cuenta_pagos, plan_total, refused_entries
+       ) VALUES ($1, $2::numeric, 1, 'month', $3::text[]::date[], $4, $5, $6,
+                 $7::numeric, $8::text[])
+       RETURNING id`,
       [
         name,
+        options.amount ?? 17.7,
+        options.firstDates ?? ['2027-01-05'],
         options.accion ?? 'Gasto',
         options.userId ?? USER,
         options.cuentaPagos ?? true,
         options.planTotal ?? null,
+        options.refused ?? [],
       ],
     );
+    const { id } = result.rows[0] as { id: string };
+    for (const line of options.lines ?? []) {
+      await client.query(
+        `INSERT INTO recurring_due_dates (record_id, due_date, entry_id, found)
+         VALUES ($1, $2::date, $3, $4)`,
+        [id, line.due_date, line.entry_id, line.found ?? false],
+      );
+    }
+    return id;
   });
 }
 
@@ -486,6 +508,153 @@ describeDb('entry tags and dato on a real database', [USER, OTHER_USER], () => {
 
       expect(entries).toHaveLength(1);
       expect(entries[0].pago).toEqual({ numero: 1, pagado: 35.4, total: 1750 });
+    });
+
+    describe('with a link', () => {
+      /** An entry of 100 € with this Qué, in this month of 2026. */
+      const entry = async (que: string, month: number, more = {}) =>
+        await insertEntry(
+          {
+            ...ROBOT,
+            plataforma_pago: 'Revolut',
+            cantidad: 100,
+            que,
+            fecha: monthly(month),
+            ...more,
+          },
+          USER,
+          APP,
+        );
+
+      /** The count of each entry, by the name that the test gives it. */
+      const counts = async (ids: Record<string, string>) => {
+        const all = await findEntries({ page: 1, itemsPerPage: 50 }, USER);
+        const byId = new Map(all.entries.map(({ id, pago }) => [id, pago]));
+        return Object.fromEntries(
+          Object.entries(ids).map(([name, id]) => [name, byId.get(id)]),
+        );
+      };
+
+      it('counts an entry with a link only for its payment', async () => {
+        const r1 = await entry(ROBOT.que, 1);
+        const r2 = await entry(ROBOT.que, 2);
+        const l1 = await entry('Robot', 3);
+        const o1 = await entry(ROBOT.que, 4);
+        await insertRecord(ROBOT.que, {
+          planTotal: 1200,
+          lines: [{ due_date: '2027-01-05', entry_id: l1 }],
+        });
+        await insertRecord('Otro pago', {
+          cuentaPagos: false,
+          lines: [{ due_date: '2027-01-05', entry_id: o1 }],
+        });
+
+        expect(await counts({ r1, r2, l1, o1 })).toEqual({
+          r1: { numero: 1, pagado: 100, total: 1200 },
+          r2: { numero: 2, pagado: 200, total: 1200 },
+          l1: { numero: 3, pagado: 300, total: 1200 },
+          o1: null,
+        });
+      });
+
+      it('goes on counting the linked entries after the payment gets another name', async () => {
+        const r1 = await entry(ROBOT.que, 1);
+        const l1 = await entry(ROBOT.que, 2);
+        await insertRecord('Robot nuevo', {
+          planTotal: 1200,
+          lines: [{ due_date: '2027-01-05', entry_id: l1 }],
+        });
+
+        expect(await counts({ r1, l1 })).toEqual({
+          r1: null,
+          l1: { numero: 1, pagado: 100, total: 1200 },
+        });
+      });
+
+      it('does not count a refused entry', async () => {
+        const r1 = await entry(ROBOT.que, 1);
+        const r2 = await entry(ROBOT.que, 2);
+        await insertRecord(ROBOT.que, { planTotal: 1200, refused: [r1] });
+
+        expect(await counts({ r1, r2 })).toEqual({
+          r1: null,
+          r2: { numero: 1, pagado: 100, total: 1200 },
+        });
+      });
+
+      it('never counts an entry twice when two payments share a name and each has a link', async () => {
+        const r1 = await entry(ROBOT.que, 1);
+        const l1 = await entry(ROBOT.que, 2);
+        const l2 = await entry(ROBOT.que, 3);
+        const small = await insertRecord(ROBOT.que, {
+          planTotal: 600,
+          lines: [{ due_date: '2027-01-05', entry_id: l1 }],
+        });
+        const large = await insertRecord(ROBOT.que, {
+          planTotal: 1200,
+          lines: [{ due_date: '2027-01-05', entry_id: l2 }],
+        });
+
+        expect(await counts({ r1, l1, l2 })).toEqual({
+          r1: { numero: 1, pagado: 100, total: 1200 },
+          l1: { numero: 1, pagado: 100, total: 600 },
+          l2: { numero: 2, pagado: 200, total: 1200 },
+        });
+        const byPayment = await countedByPayment(USER);
+        expect(byPayment.get(small)?.map(({ id }) => id)).toEqual([l1]);
+        expect(byPayment.get(large)?.map(({ id }) => id)).toEqual([r1, l2]);
+      });
+
+      it('gives each payment its entries with the whole amount', async () => {
+        const second = await entry(ROBOT.que, 2);
+        const first = await entry(ROBOT.que, 1, {
+          plataforma_pago: 'Joyntlanda',
+          cantidad: 50,
+        });
+        const gym = await entry('Gimnasio', 3, { cantidad: 35 });
+        const robot = await insertRecord(ROBOT.que);
+        const gymPayment = await insertRecord('Gimnasio');
+        await insertRecord(ROBOT.que, { userId: OTHER_USER });
+
+        expect(await countedByPayment(USER)).toEqual(
+          new Map([
+            [
+              robot,
+              [
+                { id: first, dia: '2026-01-05', whole: 100 },
+                { id: second, dia: '2026-02-05', whole: 100 },
+              ],
+            ],
+            [gymPayment, [{ id: gym, dia: '2026-03-05', whole: 35 }]],
+          ]),
+        );
+      });
+
+      it('reads a payment with its dates as text and its lines by due date', async () => {
+        const l1 = await entry('Gimnasio', 1);
+        await insertRecord('Gimnasio', {
+          amount: 6.255,
+          firstDates: ['2027-01-31'],
+          lines: [
+            { due_date: '2027-02-28', entry_id: null },
+            { due_date: '2027-01-31', entry_id: l1, found: true },
+          ],
+        });
+        await insertRecord('Gimnasio', { userId: OTHER_USER });
+
+        const payments = await listPayments(USER);
+
+        expect(payments).toHaveLength(1);
+        expect(payments[0]).toMatchObject({
+          amount: 6.255,
+          first_dates: ['2027-01-31'],
+          starts_on: null,
+          lines: [
+            { due_date: '2027-01-31', entry_id: l1, found: true },
+            { due_date: '2027-02-28', entry_id: null, found: false },
+          ],
+        });
+      });
     });
 
     it('attaches the payment count to a single entry', async () => {
