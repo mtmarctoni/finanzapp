@@ -211,6 +211,7 @@ export async function saveForAgent(input: {
           ),
           que: filing.que,
           maxDayDifference: 0,
+          byDueDate: true,
           cantidad: importe,
           plataforma_pago,
         },

@@ -163,6 +163,9 @@ async function rows() {
 
 async function cleanUp() {
   await withClient(async (client) => {
+    await client.query('DELETE FROM recurring_records WHERE user_id = $1', [
+      USER,
+    ]);
     await client.query('DELETE FROM finance_entries WHERE user_id = $1', [
       USER,
     ]);
@@ -319,6 +322,83 @@ describeDb('captures on a real database', [USER], () => {
     expect(outcome.review).toEqual(['compartido', 'duplicado']);
     const saved = (await rows()).find((row) => row.id === outcome.entry.id);
     expect(Number(saved?.cantidad)).toBe(21.6);
+  });
+
+  describe('after the list of Recurrentes', () => {
+    /** "Internet", 42 € every month, with 20 January saved by the list. */
+    async function saveInternet(firstDate = '2027-01-20') {
+      const entryId = await insertEntry(
+        {
+          fecha: '2027-01-20T00:00:00.000Z',
+          tipo: 'Casa',
+          accion: 'Gasto',
+          que: 'Internet',
+          plataforma_pago: 'Banco',
+          cantidad: 42,
+        },
+        USER,
+        APP,
+      );
+      await withClient(
+        async (client) =>
+          await client.query(
+            `WITH payment AS (
+               INSERT INTO recurring_records (
+                 name, amount, every_n, unit, first_dates, accion, user_id
+               ) VALUES ('Internet', 42, 1, 'month', $1::text[]::date[], 'Gasto', $2)
+               RETURNING id
+             )
+             INSERT INTO recurring_due_dates (record_id, due_date, entry_id)
+             SELECT id, '2027-01-20', $3 FROM payment`,
+            [[firstDate], USER, entryId],
+          ),
+      );
+    }
+
+    /** Why the screenshot of this bill waits. */
+    async function reviewOf(fecha: string, cantidad = 42) {
+      readAs({
+        ...FACTS,
+        comercio: 'INTERNET',
+        comercio_corto: 'Internet',
+        clase: 'Casa > Internet',
+        cantidad,
+        cantidad_eur: cantidad,
+        fecha,
+      });
+      const outcome = await processCapture({
+        userId: USER,
+        key: KEY,
+        image: image(`internet ${fecha}`),
+        now: new Date(`${fecha}T18:00:00Z`),
+      });
+      if (outcome.status === 'needs_review') return outcome.review;
+      expect(outcome.status).toBe('saved');
+      return [];
+    }
+
+    it('marks the screenshot of a bill that the list already saved', async () => {
+      await saveInternet();
+      expect(await reviewOf('2027-01-24')).toContain('duplicado');
+    });
+
+    it('knows the saved due date after the payment got another one', async () => {
+      await saveInternet('2027-02-22');
+      expect(await reviewOf('2027-01-22')).toContain('duplicado');
+    });
+
+    it('does not mark another amount, or a day near the next due date', async () => {
+      await saveInternet();
+      expect(await reviewOf('2027-01-24', 45)).not.toContain('duplicado');
+      expect(await reviewOf('2027-02-15')).not.toContain('duplicado');
+    });
+
+    it('finds an entry at midnight of the day before', async () => {
+      await insertEntryRows([
+        { fecha: '2027-01-19T00:00:00Z', que: 'Internet', cantidad: 42 },
+      ]);
+      expect(await reviewOf('2027-01-20')).toContain('duplicado');
+    });
   });
 
   it('answers duplicate for the same image sent twice at once', async () => {

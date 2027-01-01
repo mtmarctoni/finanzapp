@@ -2,6 +2,8 @@ import { withPool, type Queryable } from '@/lib/db';
 import { usableComercio } from '@/lib/filing/comercio';
 import { foldName } from '@/lib/filing/pairs';
 import { normalizeMerchantName } from '@/lib/merchants/normalize';
+import { fitsDueDate } from '@/lib/recurring/match';
+import { listPayments } from '@/lib/recurring/repo';
 import { shouldSplitTransaction } from '@/lib/utils';
 
 /**
@@ -36,6 +38,11 @@ export interface ReceiptCandidate {
   que?: string;
   /** Days between the two at most. 1 when left out, as for a screenshot. */
   maxDayDifference?: number;
+  /**
+   * An entry of Recurrentes also fits on the days that are right for its due
+   * date. Left out for a photo: there a match is the end.
+   */
+  byDueDate?: boolean;
   /**
    * The whole payment, before any shared-account split: what the screen or
    * the receipt shows, not the half that may be stored.
@@ -170,6 +177,8 @@ function nameScore(
  * (or `maxDayDifference`), and names that match (`nameScore`). Whole amounts
  * on both sides, so a capture stored as a half on the shared account and one
  * stored in full elsewhere still match.
+ *
+ * With `dueDateFits` the day is right already, by the due date of the entry.
  */
 export function receiptMatchScore(
   candidate: ReceiptCandidate,
@@ -183,10 +192,13 @@ export function receiptMatchScore(
     | 'detalle2'
     | 'accion'
   >,
+  dueDateFits = false,
 ): number | null {
   if (Math.abs(candidate.cantidad - paymentAmount(entry)) > AMOUNT_EPSILON) {
     return null;
   }
+
+  if (dueDateFits) return nameScore(candidate, entry);
 
   const candidateDay = dayNumber(candidate.fecha);
   const entryDay = dayNumber(entry.fecha);
@@ -222,6 +234,22 @@ export async function findEntryByContentHash(
   });
 }
 
+/** The entries of Recurrentes whose due date fits this day, by id. */
+async function entriesByDueDate(
+  dia: string,
+  userId: string,
+  db: Queryable,
+): Promise<string[]> {
+  const payments = await listPayments(userId, db);
+  return payments.flatMap((payment) =>
+    payment.lines.flatMap(({ due_date, entry_id }) =>
+      entry_id !== null && fitsDueDate(payment, due_date, dia)
+        ? [entry_id]
+        : [],
+    ),
+  );
+}
+
 /**
  * `accion` defaults to `Gasto`: a receipt is an expense. A bank screenshot can
  * also be a refund, and a refund must be compared with other incoming money,
@@ -234,10 +262,6 @@ export async function findSimilarReceiptEntry(
   /** Run inside the caller's transaction (see `withCaptureLock`). */
   db?: Queryable,
 ): Promise<{ entry: ExistingEntrySummary; score: number } | null> {
-  // Noon UTC centres the window on the candidate's local calendar date, so
-  // the two-day span is symmetric around it regardless of the server's offset.
-  const anchor = `${candidate.fecha}T12:00:00.000Z`;
-
   // Every condition a match needs that SQL can check is checked here, and
   // there is no row limit: a limit applied before the amount test let other
   // entries in the window push the real match out of the result. The order
@@ -246,27 +270,43 @@ export async function findSimilarReceiptEntry(
   // The amount band is a little wider than the match tolerance so float
   // rounding never drops a row, and also takes stored halves (an entry on the
   // shared account); `receiptMatchScore` decides exactly.
+  // The window is whole UTC days, as the day of an entry is. `::timestamp`
+  // keeps the time zone of the server out of it.
   const select = async (executor: Queryable) => {
+    const linked = candidate.byDueDate
+      ? await entriesByDueDate(candidate.fecha, userId, executor)
+      : [];
     const result = await executor.query(
       `SELECT ${SUMMARY_COLUMNS}
          FROM finance_entries
         WHERE user_id = $1
           AND accion = $3
-          AND fecha >= $2::timestamptz - INTERVAL '1 day'
-          AND fecha <= $2::timestamptz + INTERVAL '1 day'
+          AND ((fecha >= ($2::date - 1)::timestamp AT TIME ZONE 'UTC'
+                AND fecha < ($2::date + 2)::timestamp AT TIME ZONE 'UTC')
+               OR id = ANY($6::text[]))
           AND (ABS(cantidad - $4::numeric) <= $5::numeric
                OR ABS(cantidad * 2 - $4::numeric) <= $5::numeric)
         ORDER BY finance_entries.fecha DESC`,
-      [userId, anchor, accion, candidate.cantidad, SQL_AMOUNT_BAND],
+      [
+        userId,
+        candidate.fecha,
+        accion,
+        candidate.cantidad,
+        SQL_AMOUNT_BAND,
+        linked,
+      ],
     );
-    return result.rows as ExistingEntrySummary[];
+    return {
+      rows: result.rows as ExistingEntrySummary[],
+      linked: new Set(linked),
+    };
   };
-  const rows = db ? await select(db) : await withPool(select);
+  const { rows, linked } = db ? await select(db) : await withPool(select);
 
   let best: { entry: ExistingEntrySummary; score: number } | null = null;
 
   for (const row of rows) {
-    const score = receiptMatchScore(candidate, row);
+    const score = receiptMatchScore(candidate, row, linked.has(row.id));
     if (score === null) continue;
     if (best === null || score > best.score) {
       best = { entry: row, score };

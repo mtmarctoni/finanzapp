@@ -255,6 +255,7 @@ export async function processCapture(input: {
           minuto: clock.minuto,
           comercios: [facts.comercio, filing.comercio],
           que: filing.que,
+          byDueDate: true,
           cantidad: draft.cantidad,
           plataforma_pago,
         },

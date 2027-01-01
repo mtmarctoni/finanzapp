@@ -229,6 +229,9 @@ async function countMerchants(): Promise<number> {
 
 async function cleanUp() {
   await withClient(async (client) => {
+    await client.query('DELETE FROM recurring_records WHERE user_id = $1', [
+      USER,
+    ]);
     await client.query('DELETE FROM finance_entries WHERE user_id = $1', [
       USER,
     ]);
@@ -494,6 +497,31 @@ describeDb('entries from an agent on a real database', [USER], () => {
           state.kind === 'pending' && state.reasons.includes('duplicado'),
       ),
     ).toHaveLength(1);
+  });
+
+  it('marks what an agent sends four days after the list', async () => {
+    // 43.20 € at the gym, saved by the list for the 21st. Today is the 25th.
+    const gym = { importe: 43.2, comercio: 'Gimnasio Sol' };
+    const listed = await save({ ...gym, dia: '2026-12-21' });
+    await withClient(
+      async (client) =>
+        await client.query(
+          `WITH payment AS (
+             INSERT INTO recurring_records (
+               name, amount, every_n, unit, first_dates, accion, user_id
+             ) VALUES ('Gimnasio', 43.2, 1, 'month', '{2026-12-21}', 'Gasto', $1)
+             RETURNING id
+           )
+           INSERT INTO recurring_due_dates (record_id, due_date, entry_id)
+           SELECT id, '2026-12-21', $2 FROM payment`,
+          [USER, listed.entry.id],
+        ),
+    );
+    expect((await save(gym)).reasons).toContain('duplicado');
+    // Another amount is another purchase.
+    expect((await save({ ...gym, importe: 45 })).reasons).not.toContain(
+      'duplicado',
+    );
   });
 
   it('does not learn from entries that wait, of either kind', async () => {

@@ -110,6 +110,17 @@ describe('receiptMatchScore', () => {
     expect(matches(CANDIDATE, entry({ fecha: '2026-09-28' }))).toBe(false);
   });
 
+  it('skips only the days for an entry that is right for its due date', () => {
+    const late = { fecha: '2026-09-22' };
+    expect(receiptMatchScore(CANDIDATE, entry(late), true)).not.toBeNull();
+    expect(
+      receiptMatchScore(CANDIDATE, entry({ ...late, cantidad: 45 }), true),
+    ).toBeNull();
+    expect(
+      receiptMatchScore(CANDIDATE, entry({ ...late, que: 'Lidl' }), true),
+    ).toBeNull();
+  });
+
   it('rejects a malformed candidate date instead of matching everything', () => {
     expect(
       matches(
@@ -289,9 +300,21 @@ describe('findSimilarReceiptEntry', () => {
     expect(sql).toContain('user_id = $1');
     expect(sql).toContain('accion = $3');
     expect(params?.[2]).toBe('Gasto');
-    expect(sql).toContain("INTERVAL '1 day'");
-    // Noon UTC anchors the window on the local calendar date.
-    expect(params?.[1]).toBe('2026-09-26T12:00:00.000Z');
+    // Whole days, so midnight of the day before is in the window.
+    expect(sql).toContain('fecha >= ($2::date - 1)');
+    expect(sql).toContain('fecha < ($2::date + 2)');
+    expect(params?.[1]).toBe('2026-09-26');
+  });
+
+  it('keeps one day for a photo, also for an entry of Recurrentes', async () => {
+    const query = mockRead([entry({ fecha: '2026-09-22' })]);
+    await expect(
+      findSimilarReceiptEntry(CANDIDATE, 'user-1'),
+    ).resolves.toBeNull();
+    // No payment is read.
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(query.mock.calls[0]?.[0]).not.toContain('recurring_');
+    expect(query.mock.calls[0]?.[1]?.[5]).toEqual([]);
   });
 
   it('narrows by amount in SQL and applies no row limit before the match test', async () => {
