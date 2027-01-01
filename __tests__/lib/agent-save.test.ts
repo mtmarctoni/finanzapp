@@ -404,6 +404,7 @@ describe('saveForAgent', () => {
         comercios: ['MERCADONA', 'Mercadona'],
         que: 'Supermercado',
         maxDayDifference: 0,
+        byDueDate: true,
         cantidad: 40,
         plataforma_pago: 'Joyntlanda',
       },
