@@ -60,3 +60,39 @@ export interface PaymentInput {
   first_dates: string[];
   ends_on: string | null;
 }
+
+/** One due date of a month, as Mes shows it. */
+export interface MonthRow {
+  record_id: string;
+  due_date: string;
+  /** found: in Registros, without a link. saved: with a link. skipped: "este mes no". */
+  state: 'open' | 'found' | 'saved' | 'skipped';
+  /** From the entry when there is one, else from the payment. So are the next four. */
+  name: string;
+  accion: PaymentRecord['accion'];
+  tipo: string;
+  plataforma_pago: string;
+  /** On the shared account: the owner pays the half of `importe`. */
+  shared: boolean;
+  /** The whole payment. In an open row: what the app proposes. */
+  importe: number;
+  /** Open, and its day is over. */
+  late: boolean;
+  /** With "Contar pagos": which payment it is, and what is left of the plan after it. */
+  plan: { numero: number; left: number | null } | null;
+  /** `was_there`: it was in Registros before "Guardar". */
+  entry: { id: string; dia: string; was_there: boolean } | null;
+  /** In an open row: the entry that "No es este" refused. */
+  refused: { id: string; dia: string } | null;
+}
+
+export interface Month {
+  /** 2027-01 */
+  mes: string;
+  /** Only a month that has begun can be saved. */
+  begun: boolean;
+  rows: MonthRow[];
+  /** The month before, when something is open there. */
+  before: { mes: string; missing: number; unconfirmed: number } | null;
+  payments: PaymentRecord[];
+}
