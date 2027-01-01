@@ -138,9 +138,10 @@ async function resetTestUserData() {
         detalle1: 'Empresa S.A.',
         detalle2: 'Nómina mensual',
         amount: 2500.0,
-        frequency: 'monthly',
+        every_n: 1,
+        unit: 'month',
+        first_dates: '{2027-01-01}',
         active: true,
-        dia: 1,
         plataforma_pago: 'Transferencia',
         user_id: TEST_USER_UUID,
       },
@@ -152,9 +153,10 @@ async function resetTestUserData() {
         detalle1: 'Piso centro',
         detalle2: 'Alquiler mensual',
         amount: 800.0,
-        frequency: 'monthly',
+        every_n: 1,
+        unit: 'month',
+        first_dates: '{2027-01-05}',
         active: true,
-        dia: 5,
         plataforma_pago: 'Domiciliación',
         user_id: TEST_USER_UUID,
       },
@@ -166,9 +168,10 @@ async function resetTestUserData() {
         detalle1: 'Gimnasio Premium',
         detalle2: 'Cuota mensual',
         amount: 45.9,
-        frequency: 'monthly',
+        every_n: 1,
+        unit: 'month',
+        first_dates: '{2027-01-10}',
         active: true,
-        dia: 10,
         plataforma_pago: 'Tarjeta',
         user_id: TEST_USER_UUID,
       },
@@ -178,12 +181,12 @@ async function resetTestUserData() {
       await sql`
                 INSERT INTO recurring_records (
                     id, name, accion, tipo, detalle1, detalle2, amount, 
-                    frequency, active, dia, plataforma_pago, user_id
+                    every_n, unit, first_dates, active, plataforma_pago, user_id
                 )
                 VALUES (
                     ${record.id}, ${record.name}, ${record.accion}, ${record.tipo}, 
                     ${record.detalle1}, ${record.detalle2}, ${record.amount}, 
-                    ${record.frequency}, ${record.active}, ${record.dia}, 
+                    ${record.every_n}, ${record.unit}, ${record.first_dates}, ${record.active},
                     ${record.plataforma_pago}, ${record.user_id}
                 )
                 ON CONFLICT (id) DO NOTHING;

@@ -38,12 +38,15 @@ export async function fillEveryTable(client: VercelPoolClient): Promise<void> {
     SELECT user_id, id, 'created', 'agent', 'Atlas', to_jsonb(e) - 'updated_at'
       FROM finance_entries e WHERE id = 'every-table';
     INSERT INTO recurring_records (
-      name, accion, tipo, detalle1, detalle2, amount, frequency, active, dia, plataforma_pago, user_id,
-      last_generated, tags, plan_total
+      name, accion, tipo, detalle1, detalle2, amount, every_n, unit, first_dates, starts_on, ends_on,
+      refused_entries, active, plataforma_pago, user_id, last_generated, tags, plan_total
     ) VALUES (
-      'Gimnasio', 'Gasto', 'Ocio', 'Gimnasio', 'Cuota', 45.9, 'monthly', true, 10, 'Tarjeta', 'every-table',
-      '2026-12-10T12:00:00Z', '{deporte}', 12
+      'Gimnasio', 'Gasto', 'Ocio', 'Gimnasio', 'Cuota', 45.9, 1, 'month', '{2027-01-10}', '2027-01-01', '2027-12-31',
+      '{no-real-entry}', true, 'Tarjeta', 'every-table', '2026-12-10T12:00:00Z', '{deporte}', 12
     );
+    INSERT INTO recurring_due_dates (record_id, due_date, entry_id, found)
+    SELECT id, '2027-01-10', 'every-table', true
+      FROM recurring_records WHERE user_id = 'every-table';
     INSERT INTO safebox_movements (
       user_id, movement_type, amount, note, movement_date, bills_500, bills_200, bills_100, bills_50
     ) VALUES ('every-table', 'count', 450, 'inicio', '2026-12-20T12:00:00Z', 0, 2, 0, 1);

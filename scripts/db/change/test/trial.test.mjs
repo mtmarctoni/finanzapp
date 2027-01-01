@@ -105,7 +105,7 @@ describe('the trial on a copy of production', { concurrency: 4 }, () => {
     assert.match(result.page, /^### This version changes the database$/m);
     assert.match(
       result.page,
-      /^ {2}Old rows +all kept, none changed, in 11 tables$/m,
+      /^ {2}Old rows +all kept, none changed, in 12 tables$/m,
     );
     assert.match(result.page, /^ {2}New +column finance_entries\.nota text$/m);
     assert.match(result.page, /^ {2}Structure +the same as the files$/m);
