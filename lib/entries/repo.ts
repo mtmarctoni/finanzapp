@@ -726,15 +726,17 @@ export async function deleteEntryById(
   await deleteEntriesByIds([entryId], userId, author);
 }
 
+/** Runs on `db` when given, so it can share a caller's transaction. */
 export async function deleteEntriesByIds(
   ids: string[],
   userId: string,
   author: Author,
+  db?: Queryable,
 ): Promise<void> {
   if (ids.length === 0) return;
   const [via, name, keyId] = authorValues(author);
-  await withClient(async (client) => {
-    await client.query(
+  const run = async (executor: Queryable) => {
+    await executor.query(
       `WITH gone AS (
          DELETE FROM finance_entries
           WHERE user_id = $1
@@ -751,7 +753,8 @@ export async function deleteEntriesByIds(
        SELECT id FROM gone`,
       [userId, ids, via, name, keyId],
     );
-  });
+  };
+  await (db ? run(db) : withClient(run));
 }
 
 /**

@@ -4,16 +4,29 @@ import { toCents } from '@/lib/entries/payment-label';
 import { normalizeTags } from '@/lib/entries/tags';
 import { isCalendarDate } from '@/lib/receipts/madrid-date';
 import { MAX_EVERY } from '@/lib/recurring/rhythm';
-import type { PaymentInput } from '@/types/recurring';
+import type {
+  PaymentInput,
+  RowRequest,
+  SaveRequest,
+  UndoRequest,
+} from '@/types/recurring';
 
 /**
- * What a request may say about a payment. Whether its dates and its name can be
- * saved depends on what is stored: `lib/recurring/repo.ts` says that.
+ * What a request may say about a payment and about a month. Whether it can be
+ * saved depends on what is stored: `repo.ts` and `save-month.ts` say that.
  */
 
 const REQUIRED = 'Todos los campos son requeridos';
 
 const day = z.string().refine(isCalendarDate);
+const entryId = z.string().min(1).max(255);
+
+/** The whole payment, in whole cents. */
+const importe = z
+  .number(REQUIRED)
+  .min(0.01)
+  .max(9_999_999.99)
+  .transform(toCents);
 
 /** A text that gets `fallback` when it is left out or empty. */
 const textOr = (fallback: string, max: number) =>
@@ -57,7 +70,7 @@ const fields = {
   detalle1: z.string().max(255),
   detalle2: z.string().max(255),
   quien: textOr('Yo', 255),
-  importe: z.number(REQUIRED).min(0.01).max(9_999_999.99).transform(toCents),
+  importe,
   active: z.boolean(),
   plataforma_pago: textOr('any', 50),
   tags,
@@ -92,7 +105,7 @@ export const paymentSchema: z.ZodType<PaymentInput> = z
 
 /** With the entry that "Se repite" was pressed in. */
 export const newPaymentSchema = z
-  .object({ ...fields, entry_id: z.string().min(1).max(255).optional() })
+  .object({ ...fields, entry_id: entryId.optional() })
   .refine(datesFitRhythm, { path: ['first_dates'] })
   .transform(withoutIdleTotal);
 
@@ -100,3 +113,26 @@ export const changedPaymentSchema = z
   .object({ ...fields, id: z.uuid() })
   .refine(datesFitRhythm, { path: ['first_dates'] })
   .transform(withoutIdleTotal);
+
+const dueDate = { record_id: z.uuid(), due_date: day };
+
+export const saveSchema: z.ZodType<SaveRequest> = z.object({
+  mes: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+  // `seen` is compared with what the app proposes now, so it stays as it came.
+  rows: z.array(z.object({ ...dueDate, seen: z.number(), importe })),
+  found: z.array(z.object({ ...dueDate, entry_id: entryId })),
+});
+
+export const undoSchema: z.ZodType<UndoRequest> = z.object({
+  entries: z.array(entryId),
+  found: z.array(entryId),
+});
+
+export const rowSchema: z.ZodType<RowRequest> = z.discriminatedUnion('action', [
+  z.object({ action: z.enum(['skip', 'unskip']), ...dueDate }),
+  z.object({
+    action: z.enum(['refuse', 'accept']),
+    record_id: z.uuid(),
+    entry_id: entryId,
+  }),
+]);

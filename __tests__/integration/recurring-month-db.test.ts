@@ -8,12 +8,31 @@
 import { randomUUID } from 'node:crypto';
 
 import { withClient } from '@/lib/db';
-import { insertEntry, type EntryInput } from '@/lib/entries/repo';
+import type * as EntriesRepo from '@/lib/entries/repo';
+import {
+  deleteEntriesByIds,
+  insertEntry,
+  insertEntryRows,
+  updateEntryById,
+  type EntryInput,
+} from '@/lib/entries/repo';
 import { readMonth } from '@/lib/recurring/load-month';
-import { createPayment } from '@/lib/recurring/repo';
-import type { MonthRow, PaymentInput } from '@/types/recurring';
+import { createPayment, listPayments } from '@/lib/recurring/repo';
+import { changeRow, saveMonth, undoMonth } from '@/lib/recurring/save-month';
+import type {
+  MonthRow,
+  PaymentInput,
+  SavedMonth,
+  SaveRequest,
+} from '@/types/recurring';
 
 import { describeDb } from './real-database';
+
+// The real functions, which one test lets fail after they have stored.
+jest.mock('@/lib/entries/repo', () => {
+  const actual = jest.requireActual<typeof EntriesRepo>('@/lib/entries/repo');
+  return { ...actual, insertEntryRows: jest.fn(actual.insertEntryRows) };
+});
 
 const USER = `recurring-month-it-${randomUUID()}`;
 const OTHER_USER = `recurring-month-it-${randomUUID()}`;
@@ -44,6 +63,9 @@ async function query<T>(text: string, values: unknown[]): Promise<T[]> {
     async (client) => (await client.query(text, values)).rows as T[],
   );
 }
+
+const { insertEntryRows: insert } =
+  jest.requireActual<typeof EntriesRepo>('@/lib/entries/repo');
 
 /** Stores a payment and gives back its id. */
 async function pay(
@@ -91,6 +113,51 @@ async function link(
 
 async function rowsOf(mes = '2027-01', userId = USER): Promise<MonthRow[]> {
   return (await readMonth(userId, mes, TODAY)).month.rows;
+}
+
+/** What the page sends when all open rows are ticked. `typed` by name. */
+async function asSeen(
+  mes = '2027-01',
+  typed: Record<string, number> = {},
+): Promise<SaveRequest> {
+  const rows = await rowsOf(mes);
+  return {
+    mes,
+    rows: rows
+      .filter((row) => row.state === 'open')
+      .map(({ record_id, due_date, name, importe }) => ({
+        record_id,
+        due_date,
+        seen: importe,
+        importe: typed[name] ?? importe,
+      })),
+    found: rows.flatMap(({ state, record_id, due_date, entry }) =>
+      state === 'found' && entry
+        ? [{ record_id, due_date, entry_id: entry.id }]
+        : [],
+    ),
+  };
+}
+
+/** Saves the month as it is seen, and fails when it cannot. */
+async function save(
+  mes?: string,
+  typed?: Record<string, number>,
+): Promise<SavedMonth> {
+  const saved = await saveMonth(await asSeen(mes, typed), USER, TODAY);
+  if (!saved) throw new Error('the month has changed');
+  return saved;
+}
+
+const entriesOf = async (userId: string) =>
+  await query<{ id: string; cantidad: string }>(
+    'SELECT * FROM finance_entries WHERE user_id = $1 ORDER BY fecha, que',
+    [userId],
+  );
+const linesOf = async (userId: string) =>
+  (await listPayments(userId)).flatMap((payment) => payment.lines);
+async function amountOf(name: string): Promise<number | undefined> {
+  return (await listPayments(USER)).find((p) => p.name === name)?.amount;
 }
 
 describeDb('a month of Recurrentes', [USER, OTHER_USER], () => {
@@ -185,5 +252,474 @@ describeDb('a month of Recurrentes', [USER, OTHER_USER], () => {
         { due_date: '2027-02-28', state: 'open' },
       ]);
     });
+  });
+
+  describe('Guardar', () => {
+    it('stores the entries, their links and their lines in Historial', async () => {
+      const gym = await pay({
+        name: 'Gimnasio',
+        importe: 35,
+        detalle1: 'cuota',
+        plataforma_pago: 'any',
+        first_dates: ['2027-01-15'],
+      });
+      const light = await pay();
+      const saved = await save();
+
+      const entries = await entriesOf(USER);
+      expect(entries).toMatchObject([
+        { que: 'Luz', cantidad: '48', plataforma_pago: 'Banco' },
+        {
+          fecha: new Date('2027-01-15T00:00:00.000Z'),
+          que: 'Gimnasio',
+          accion: 'Gasto',
+          tipo: 'Casa',
+          cantidad: '35',
+          plataforma_pago: '',
+          detalle1: 'cuota',
+          detalle2: null,
+          quien: 'Yo',
+          tags: ['piso'],
+          origen: 'manual',
+        },
+      ]);
+      expect(saved).toEqual({
+        saved: 2,
+        confirmed: 0,
+        new_amounts: [],
+        undo: { entries: entries.map((entry) => entry.id), found: [] },
+      });
+      expect(
+        await query(
+          `SELECT record_id, due_date::text AS due_date, entry_id, found
+             FROM recurring_due_dates
+            WHERE record_id = ANY($1::uuid[]) ORDER BY due_date`,
+          [[gym, light]],
+        ),
+      ).toEqual([
+        {
+          record_id: light,
+          due_date: '2027-01-12',
+          entry_id: entries[0].id,
+          found: false,
+        },
+        {
+          record_id: gym,
+          due_date: '2027-01-15',
+          entry_id: entries[1].id,
+          found: false,
+        },
+      ]);
+      expect(
+        await query(
+          'SELECT action, via FROM entry_changes WHERE user_id = $1',
+          [USER],
+        ),
+      ).toEqual([
+        { action: 'created', via: 'recurring' },
+        { action: 'created', via: 'recurring' },
+      ]);
+      expect((await rowsOf()).map((row) => row.state)).toEqual([
+        'saved',
+        'saved',
+      ]);
+    });
+
+    it('stores half cents of a shared payment', async () => {
+      await pay({ plataforma_pago: 'Joyntlanda', importe: 12.51 });
+      await save();
+      expect(await entriesOf(USER)).toMatchObject([{ cantidad: '6.255' }]);
+    });
+
+    it('leaves a row without a tick open', async () => {
+      await pay();
+      await pay({ name: 'Agua', first_dates: ['2027-01-20'] });
+      const request = await asSeen();
+      await saveMonth({ ...request, rows: [request.rows[0]] }, USER, TODAY);
+      expect((await rowsOf()).map((row) => row.state)).toEqual([
+        'saved',
+        'open',
+      ]);
+    });
+
+    it('saves nothing the second time', async () => {
+      await pay({ first_dates: ['2027-01-02', '2027-01-16'] });
+      const request = await asSeen();
+      expect(await saveMonth(request, USER, TODAY)).not.toBeNull();
+      expect(await saveMonth(request, USER, TODAY)).toBeNull();
+      expect(await entriesOf(USER)).toHaveLength(2);
+    });
+
+    it('saves once when two requests come at the same moment', async () => {
+      await pay({ first_dates: ['2027-01-02', '2027-01-16'] });
+      const request = await asSeen();
+      const answers = await Promise.all([
+        saveMonth(request, USER, TODAY),
+        saveMonth(request, USER, TODAY),
+      ]);
+      expect(answers.filter(Boolean)).toHaveLength(1);
+      expect(await entriesOf(USER)).toHaveLength(2);
+    });
+
+    it('saves nothing when an agent was there first', async () => {
+      await pay();
+      await pay({ name: 'Agua', first_dates: ['2027-01-20'] });
+      const request = await asSeen();
+      await enter('2027-01-13');
+      expect(await saveMonth(request, USER, TODAY)).toBeNull();
+      expect(await entriesOf(USER)).toHaveLength(1);
+      expect(await linesOf(USER)).toEqual([]);
+    });
+
+    it.each([
+      [
+        'a row twice',
+        (r: SaveRequest) => ({ ...r, rows: [...r.rows, ...r.rows] }),
+      ],
+      [
+        'another proposed amount, by one cent',
+        (r: SaveRequest) => ({
+          ...r,
+          rows: r.rows.map((row) => ({ ...row, seen: row.seen + 0.01 })),
+        }),
+      ],
+      [
+        'a day on which nothing comes',
+        (r: SaveRequest) => ({
+          ...r,
+          rows: r.rows.map((row) => ({ ...row, due_date: '2027-01-13' })),
+        }),
+      ],
+      [
+        'a due date of another month',
+        (r: SaveRequest) => ({
+          ...r,
+          rows: r.rows.map((row) => ({ ...row, due_date: '2027-02-12' })),
+        }),
+      ],
+      ['no entry that is there', (r: SaveRequest) => ({ ...r, found: [] })],
+      [
+        'the entry twice',
+        (r: SaveRequest) => ({ ...r, found: [...r.found, ...r.found] }),
+      ],
+    ])('saves nothing for a request with %s', async (_name, change) => {
+      await pay();
+      await pay({ name: 'Agua', first_dates: ['2027-01-20'] });
+      await enter('2027-01-20', { que: 'Agua' });
+      const request = await asSeen();
+      expect(request.found).toHaveLength(1);
+      expect(await saveMonth(change(request), USER, TODAY)).toBeNull();
+      expect(await entriesOf(USER)).toHaveLength(1);
+      expect(await linesOf(USER)).toEqual([]);
+    });
+
+    it('leaves nothing behind when a later step fails', async () => {
+      await pay();
+      const request = await asSeen('2027-01', { Luz: 60 });
+      jest.mocked(insertEntryRows).mockImplementationOnce(async (...args) => {
+        expect(await insert(...args)).toHaveLength(1);
+        throw new Error('later');
+      });
+      await expect(saveMonth(request, USER, TODAY)).rejects.toThrow('later');
+      expect(await entriesOf(USER)).toEqual([]);
+      expect(
+        await query('SELECT 1 FROM entry_changes WHERE user_id = $1', [USER]),
+      ).toEqual([]);
+      expect(await amountOf('Luz')).toBe(48);
+    });
+
+    it('leaves nothing behind when a link cannot be stored', async () => {
+      await pay();
+      const request = await asSeen('2027-01', { Luz: 60 });
+      jest.mocked(insertEntryRows).mockImplementationOnce(async (...args) => {
+        const stored = await insert(...args);
+        return stored.map((entry) => ({ ...entry, id: 'gone' }));
+      });
+      await expect(saveMonth(request, USER, TODAY)).rejects.toThrow(
+        'Not every entry of Recurrentes got its line',
+      );
+      expect(await entriesOf(USER)).toEqual([]);
+      expect(await amountOf('Luz')).toBe(48);
+    });
+  });
+
+  describe('the amount for the next time', () => {
+    it('takes a corrected amount for the next time', async () => {
+      await pay();
+      expect(await save('2027-01', { Luz: 51.37 })).toMatchObject({
+        new_amounts: [{ name: 'Luz', importe: 51.37 }],
+      });
+      expect(await amountOf('Luz')).toBe(51.37);
+      expect(await rowsOf('2027-02')).toMatchObject([{ importe: 51.37 }]);
+    });
+
+    it('takes one cent more of a shared payment', async () => {
+      await pay({ plataforma_pago: 'Joyntlanda', importe: 12.51 });
+      expect(await save('2027-01', { Luz: 12.52 })).toMatchObject({
+        new_amounts: [{ name: 'Luz', importe: 12.52 }],
+      });
+      expect(await amountOf('Luz')).toBe(6.26);
+    });
+
+    it('keeps the amount when a later due date has its entry', async () => {
+      await pay();
+      await save('2027-02');
+      expect(await save('2027-01', { Luz: 60 })).toMatchObject({
+        saved: 1,
+        new_amounts: [],
+      });
+      expect(await amountOf('Luz')).toBe(48);
+    });
+
+    it('takes the later one of two in a month', async () => {
+      await pay({ first_dates: ['2027-01-02', '2027-01-16'] });
+      const request = await asSeen();
+      request.rows[0].importe = 60;
+      const saved = await saveMonth(request, USER, TODAY);
+      expect(saved?.new_amounts).toEqual([]);
+      expect(await amountOf('Luz')).toBe(48);
+    });
+
+    it('does not take the rest of a plan as the new amount', async () => {
+      await pay({
+        name: 'Robot de cocina',
+        importe: 100,
+        cuenta_pagos: true,
+        plan_total: 250,
+        first_dates: ['2027-01-07'],
+      });
+      const TODAY_MARCH = '2027-03-10';
+      for (const mes of ['2027-01', '2027-02', '2027-03']) {
+        const saved = await saveMonth(await asSeen(mes), USER, TODAY_MARCH);
+        expect(saved).toMatchObject({ saved: 1, new_amounts: [] });
+      }
+      expect((await entriesOf(USER)).map((e) => Number(e.cantidad))).toEqual([
+        100, 100, 50,
+      ]);
+      expect(await amountOf('Robot de cocina')).toBe(100);
+      expect(await rowsOf('2027-04')).toEqual([]);
+    });
+
+    it('takes the amount of an entry that was there', async () => {
+      await pay({ detalle2: 'Luzia' });
+      const id = await enter('2027-01-14', {
+        detalle2: 'LUZIA',
+        cantidad: 51.37,
+      });
+      expect(await save()).toEqual({
+        saved: 0,
+        confirmed: 1,
+        new_amounts: [{ name: 'Luz', importe: 51.37 }],
+        undo: { entries: [], found: [id] },
+      });
+      expect(await amountOf('Luz')).toBe(51.37);
+      expect(await linesOf(USER)).toEqual([
+        { due_date: '2027-01-12', entry_id: id, found: true },
+      ]);
+    });
+
+    it('agrees with an entry of the old button', async () => {
+      const shared = { plataforma_pago: 'Joyntlanda' };
+      await pay({ ...shared, importe: 200 });
+      await enter('2027-01-12', { ...shared, cantidad: 100 });
+      expect(await save()).toMatchObject({ confirmed: 1, new_amounts: [] });
+      expect(await amountOf('Luz')).toBe(100);
+    });
+
+    it('agrees with the whole of a shared payment on another account', async () => {
+      await pay({
+        plataforma_pago: 'Joyntlanda',
+        importe: 200,
+        detalle2: 'Luzia',
+      });
+      await enter('2027-01-12', { detalle2: 'Luzia', cantidad: 200 });
+      expect(await save()).toMatchObject({ confirmed: 1, new_amounts: [] });
+      expect(await amountOf('Luz')).toBe(100);
+    });
+
+    it('takes nothing from an entry of 0 € that waits', async () => {
+      await pay({ detalle2: 'Luzia' });
+      await enter('2027-01-12', { detalle2: 'Luzia', cantidad: 0 });
+      expect(await save()).toMatchObject({ confirmed: 1, new_amounts: [] });
+      expect(await amountOf('Luz')).toBe(48);
+    });
+  });
+
+  it('opens a payment again when its entry is deleted', async () => {
+    await pay();
+    const { undo } = await save('2027-01', { Luz: 51.37 });
+    await deleteEntriesByIds(undo.entries, USER, APP);
+    expect(await rowsOf()).toMatchObject([{ state: 'open', importe: 51.37 }]);
+  });
+
+  describe('Deshacer', () => {
+    it('undoes a save, also when one of its entries is gone or changed', async () => {
+      for (const day of ['05', '12', '19']) {
+        await pay({ name: `Pago ${day}`, first_dates: [`2027-01-${day}`] });
+      }
+      const there = await pay({ name: 'Agua', first_dates: ['2027-01-20'] });
+      const water = await enter('2027-01-21', { que: 'Agua' });
+      const { undo } = await save();
+      expect(undo).toMatchObject({ found: [water] });
+      expect(undo.entries).toHaveLength(3);
+
+      await deleteEntriesByIds([undo.entries[0]], USER, APP);
+      await updateEntryById(
+        undo.entries[1],
+        {
+          fecha: '2027-01-13T00:00:00.000Z',
+          tipo: 'Casa',
+          accion: 'Gasto',
+          que: 'Otro nombre',
+          plataforma_pago: 'Banco',
+          cantidad: 48,
+        },
+        USER,
+        APP,
+      );
+      await undoMonth(undo, USER);
+
+      expect((await entriesOf(USER)).map((entry) => entry.id)).toEqual([water]);
+      expect(await linesOf(USER)).toEqual([]);
+      const rows = await rowsOf();
+      expect(rows.map((row) => row.state)).toEqual([
+        'open',
+        'open',
+        'open',
+        'found',
+      ]);
+      expect(rows[3].record_id).toBe(there);
+      // Once more, as from a second tab.
+      await undoMonth(undo, USER);
+      expect(await entriesOf(USER)).toHaveLength(1);
+    });
+
+    it('deletes nothing else with Deshacer', async () => {
+      const loose = await enter('2027-01-12', { que: 'Cena' });
+      await pay();
+      const there = await enter('2027-01-13');
+      const { undo } = await save();
+      await pay({ name: 'Agua', first_dates: ['2027-01-20'] });
+      const made = (await save()).undo.entries;
+
+      // Each id in the wrong list.
+      await undoMonth({ entries: [loose, ...undo.found], found: made }, USER);
+      expect((await entriesOf(USER)).map((e) => e.id).toSorted()).toEqual(
+        [loose, there, ...made].toSorted(),
+      );
+      expect(await linesOf(USER)).toHaveLength(2);
+    });
+
+    it('keeps a new amount', async () => {
+      await pay();
+      const { undo } = await save('2027-01', { Luz: 51.37 });
+      await undoMonth(undo, USER);
+      expect(await rowsOf()).toMatchObject([{ state: 'open', importe: 51.37 }]);
+    });
+  });
+
+  describe('the actions of a row', () => {
+    it('remembers "No es este" before and after a save', async () => {
+      const record_id = await pay();
+      const entry_id = await enter('2027-01-13');
+      const refuse = { action: 'refuse', record_id, entry_id } as const;
+      const open = [
+        { state: 'open', refused: { id: entry_id, dia: '2027-01-13' } },
+      ];
+
+      expect(await changeRow(refuse, USER)).toBe(true);
+      expect(await changeRow(refuse, USER)).toBe(true);
+      expect(await rowsOf()).toMatchObject(open);
+      expect((await listPayments(USER))[0].refused_entries).toEqual([entry_id]);
+
+      expect(await changeRow({ ...refuse, action: 'accept' }, USER)).toBe(true);
+      expect(await rowsOf()).toMatchObject([{ state: 'found', refused: null }]);
+
+      await save();
+      expect(await changeRow(refuse, USER)).toBe(true);
+      expect(await rowsOf()).toMatchObject(open);
+      expect(await linesOf(USER)).toEqual([]);
+      expect(await entriesOf(USER)).toHaveLength(1);
+    });
+
+    it('skips a due date and takes it back', async () => {
+      const record_id = await pay();
+      const skip = {
+        action: 'skip',
+        record_id,
+        due_date: '2027-01-12',
+      } as const;
+      const unskip = { ...skip, action: 'unskip' } as const;
+
+      expect(await changeRow(unskip, USER)).toBe(false);
+      expect(await changeRow({ ...skip, due_date: '2027-01-13' }, USER)).toBe(
+        false,
+      );
+      const request = await asSeen();
+      expect(await changeRow(skip, USER)).toBe(true);
+      expect(await changeRow(skip, USER)).toBe(false);
+      expect(await rowsOf()).toMatchObject([{ state: 'skipped' }]);
+      expect(await saveMonth(request, USER, TODAY)).toBeNull();
+
+      expect(await changeRow(unskip, USER)).toBe(true);
+      await save();
+      // A saved row is no "este mes no".
+      expect(await changeRow(skip, USER)).toBe(false);
+      expect(await changeRow(unskip, USER)).toBe(false);
+      expect(await rowsOf()).toMatchObject([{ state: 'saved' }]);
+    });
+  });
+
+  it('refuses the payment and the entry of another user', async () => {
+    const foreign = await pay({}, OTHER_USER);
+    const foreignEntry = await enter('2027-01-12', {}, OTHER_USER);
+    await link(foreign, '2027-01-12', foreignEntry);
+    const mine = await pay();
+    const myEntry = await enter('2027-01-12', { que: 'Cena' });
+    const before = await listPayments(OTHER_USER);
+
+    const request = await asSeen();
+    for (const change of [
+      { rows: [{ ...request.rows[0], record_id: foreign }] },
+      {
+        found: [
+          {
+            record_id: mine,
+            due_date: '2027-01-12',
+            entry_id: foreignEntry,
+          },
+        ],
+      },
+    ]) {
+      expect(
+        await saveMonth({ ...request, ...change }, USER, TODAY),
+      ).toBeNull();
+    }
+
+    await undoMonth({ entries: [foreignEntry], found: [foreignEntry] }, USER);
+    await query(
+      'UPDATE recurring_due_dates SET found = true WHERE entry_id = $1',
+      [foreignEntry],
+    );
+    await undoMonth({ entries: [foreignEntry], found: [foreignEntry] }, USER);
+
+    for (const change of [
+      { action: 'skip', record_id: foreign, due_date: '2027-02-12' },
+      { action: 'unskip', record_id: foreign, due_date: '2027-01-12' },
+      { action: 'refuse', record_id: foreign, entry_id: myEntry },
+      { action: 'refuse', record_id: mine, entry_id: foreignEntry },
+      { action: 'accept', record_id: foreign, entry_id: myEntry },
+    ] as const) {
+      expect(await changeRow(change, USER)).toBe(false);
+    }
+
+    expect(await listPayments(OTHER_USER)).toEqual(
+      before.map((payment) => ({
+        ...payment,
+        lines: payment.lines.map((l) => ({ ...l, found: true })),
+      })),
+    );
+    expect(await entriesOf(OTHER_USER)).toHaveLength(1);
+    expect(await entriesOf(USER)).toHaveLength(1);
   });
 });
