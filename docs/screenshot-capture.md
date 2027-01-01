@@ -79,23 +79,23 @@ These are the reasons. "When" is about a capture, except in the last three rows.
 An entry from an agent also uses `d`, `f`, `a`, `s`, `n` and `t`, and
 [agent-api.md](agent-api.md) says when:
 
-| Reason           | Code | Shown on the row           | When                                                                                      |
-| ---------------- | ---- | -------------------------- | ----------------------------------------------------------------------------------------- |
-| `confianza`      | `c`  | Lectura poco segura        | The model's confidence is below 0.7 (0 when it gave none)                                 |
-| `duplicado`      | `d`  | Posible duplicado          | Same shop, whole amount and direction within a day of an existing entry; see "Duplicates" |
-| `moneda`         | `m`  | see below                  | Any recognised foreign currency, or a euro read with two different amounts                |
-| `sin_moneda`     | `u`  | Moneda no indicada         | No currency read, or one not recognised                                                   |
-| `fecha`          | `f`  | Fecha dudosa               | Date missing or in the future (today is used), or older than 60 days (kept)               |
-| `lista`          | `l`  | Elegido de una lista       | A list of movements with one highlighted                                                  |
-| `documento`      | `k`  | Tipo de captura dudoso     | The document label is not one of the known ones                                           |
-| `direccion`      | `r`  | Gasto o ingreso dudoso     | The direction is not recognised, or the printed sign contradicts it                       |
-| `importe_alto`   | `a`  | Importe alto               | The euro amount is above 1000 €                                                           |
-| `compartido`     | `s`  | see below                  | The shared-account rule applies, or the read and the shop's history disagree              |
-| `comercio_nuevo` | `n`  | Comercio nuevo             | No entry in the ledger is from this shop                                                  |
-| `categoria`      | `t`  | Comprueba la categoría     | See "Shop, category and platform"                                                         |
-| `falta_importe`  | `i`  | Falta el importe           | Agent only: no amount was sent                                                            |
-| `pago`           | `p`  | Comprueba la forma de pago | Agent only: no payment method was sent, and the shop is not known                         |
-| `agente_dudoso`  | `g`  | El agente no estaba seguro | Agent only: the agent was not sure that it understood                                     |
+| Reason           | Code | Shown on the row           | When                                                                              |
+| ---------------- | ---- | -------------------------- | --------------------------------------------------------------------------------- |
+| `confianza`      | `c`  | Lectura poco segura        | The model's confidence is below 0.7 (0 when it gave none)                         |
+| `duplicado`      | `d`  | Posible duplicado          | Same shop, whole amount and direction as an entry near that day; see "Duplicates" |
+| `moneda`         | `m`  | see below                  | Any recognised foreign currency, or a euro read with two different amounts        |
+| `sin_moneda`     | `u`  | Moneda no indicada         | No currency read, or one not recognised                                           |
+| `fecha`          | `f`  | Fecha dudosa               | Date missing or in the future (today is used), or older than 60 days (kept)       |
+| `lista`          | `l`  | Elegido de una lista       | A list of movements with one highlighted                                          |
+| `documento`      | `k`  | Tipo de captura dudoso     | The document label is not one of the known ones                                   |
+| `direccion`      | `r`  | Gasto o ingreso dudoso     | The direction is not recognised, or the printed sign contradicts it               |
+| `importe_alto`   | `a`  | Importe alto               | The euro amount is above 1000 €                                                   |
+| `compartido`     | `s`  | see below                  | The shared-account rule applies, or the read and the shop's history disagree      |
+| `comercio_nuevo` | `n`  | Comercio nuevo             | No entry in the ledger is from this shop                                          |
+| `categoria`      | `t`  | Comprueba la categoría     | See "Shop, category and platform"                                                 |
+| `falta_importe`  | `i`  | Falta el importe           | Agent only: no amount was sent                                                    |
+| `pago`           | `p`  | Comprueba la forma de pago | Agent only: no payment method was sent, and the shop is not known                 |
+| `agente_dudoso`  | `g`  | El agente no estaba seguro | Agent only: the agent was not sure that it understood                             |
 
 On the row, the shop is the title, and "Comida · Supermercado · Revolut" is
 below it. Every row also says where it comes from: "Desde una captura", or
@@ -176,6 +176,13 @@ Details:
   is stored under, including entries typed by hand. Pending captures count
   here: two screenshots of one payment find each other. So do a screenshot and
   the same payment told to an agent.
+  - An entry fits up to one day before or after the capture.
+  - An entry of Recurrentes also fits when that day is right for its due date: from
+    10 days before to 14 days after it, and no other due date of the payment is
+    nearer. The bill of the 1st, saved on the 1st, is found by its screenshot of the
+    4th. See [recurring-payments.md](recurring-payments.md).
+  - A photo in "Nuevo registro" keeps its one day. There a match is the end, and it
+    must not stop a real second purchase.
 - **Concurrent captures.** The duplicate check and the insert run in one
   transaction holding a per-user advisory lock, so two different screenshots
   of one payment sent together are checked one after the other and the
