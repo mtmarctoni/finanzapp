@@ -96,3 +96,36 @@ export interface Month {
   before: { mes: string; missing: number; unconfirmed: number } | null;
   payments: PaymentRecord[];
 }
+
+/** What "Guardar" sends. Its zod schema, as those of the next two, is in lib/recurring/request.ts. */
+export interface SaveRequest {
+  mes: string;
+  /** The ticked rows. `seen` is what the app proposed, `importe` what stands in the field. */
+  rows: {
+    record_id: string;
+    due_date: string;
+    seen: number;
+    importe: number;
+  }[];
+  /** The entries that were already there. */
+  found: { record_id: string; due_date: string; entry_id: string }[];
+}
+
+/** What "Deshacer" sends: the entries that a save made, and those that it only linked. */
+export interface UndoRequest {
+  entries: string[];
+  found: string[];
+}
+
+/** "Este mes no", "Sí viene", "No es este" and "Sí es este". */
+export type RowRequest =
+  | { action: 'skip' | 'unskip'; record_id: string; due_date: string }
+  | { action: 'refuse' | 'accept'; record_id: string; entry_id: string };
+
+export interface SavedMonth {
+  saved: number;
+  confirmed: number;
+  /** Whole payments. */
+  new_amounts: { name: string; importe: number }[];
+  undo: UndoRequest;
+}
