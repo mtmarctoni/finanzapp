@@ -1,8 +1,6 @@
-import { CalendarDays, Search, X } from 'lucide-react';
-import { useId } from 'react';
+import { Search, X } from 'lucide-react';
 
 import { type FilterState, type SortState } from '@/components/recurring/types';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 
@@ -13,7 +11,7 @@ const FILTERS: { value: FilterState; label: string }[] = [
 ];
 
 const SORTS: { value: SortState; label: string }[] = [
-  { value: 'day', label: 'Por día' },
+  { value: 'date', label: 'Por fecha' },
   { value: 'amount', label: 'Por importe' },
   { value: 'name', label: 'Por nombre' },
 ];
@@ -131,71 +129,5 @@ export function RecordsControls({
         ) : null}
       </div>
     </div>
-  );
-}
-
-interface GenerateCardProps {
-  loading: boolean;
-  /** The text of the date field: `YYYY-MM-DD`. */
-  generateDate: string;
-  onGenerateDateChange: (date: string) => void;
-  onGenerateRecords: () => void;
-}
-
-/** Turns the active recurring records into real movements for a month. */
-export function GenerateCard({
-  loading,
-  generateDate,
-  onGenerateDateChange,
-  onGenerateRecords,
-}: GenerateCardProps) {
-  const formId = useId();
-  return (
-    <section className="rounded-[20px] border border-hairline bg-surface p-4">
-      <div className="flex items-start gap-3">
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-surface-3 text-subtle">
-          <CalendarDays className="h-[18px] w-[18px]" />
-        </span>
-        <div className="min-w-0">
-          <h2 className="text-[15px] font-semibold tracking-[-0.01em]">
-            Generar movimientos
-          </h2>
-          <p className="mt-0.5 text-[13px] text-subtle">
-            Crea los registros del mes a partir de los recurrentes activos.
-          </p>
-        </div>
-      </div>
-      <div className="mt-4 flex flex-col gap-2 sm:flex-row">
-        <form
-          id={formId}
-          onSubmit={(e) => {
-            e.preventDefault();
-            onGenerateRecords();
-          }}
-          className="contents"
-        >
-          <Input
-            type="date"
-            aria-label="Fecha de generación"
-            required
-            min="1000-01-01"
-            max="9999-12-31"
-            value={generateDate}
-            onChange={(e) => onGenerateDateChange(e.target.value)}
-            className="sm:w-48"
-          />
-        </form>
-        {/* Not in the form: there the letters are no shortcuts. */}
-        <Button
-          type="submit"
-          form={formId}
-          variant="secondary"
-          disabled={loading}
-          className="sm:flex-1"
-        >
-          Generar registros
-        </Button>
-      </div>
-    </section>
   );
 }

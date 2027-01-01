@@ -1,18 +1,18 @@
 import { ChevronRight, Repeat } from 'lucide-react';
 
 import { CategoryTile } from '@/components/quick-add/category-icon';
-import { frequencyLabel } from '@/components/recurring/constants';
 import {
   amountTone,
-  formatNextDate,
-  nextOccurrence,
+  nextDateWords,
+  paymentWords,
   signedAmount,
 } from '@/components/recurring/utils';
 import { cn, formatCurrency } from '@/lib/utils';
-import { type RecurringRecord } from '@/types/finance';
+import type { PaymentRecord } from '@/types/recurring';
 
 interface RecordsListProps {
-  records: RecurringRecord[];
+  records: PaymentRecord[];
+  today: string;
   selectedRecordId: string | null;
   /** Highlight the selected row (desktop, where the detail sits beside it). */
   showSelection: boolean;
@@ -23,24 +23,21 @@ interface RecordsListProps {
 
 function RecordRow({
   record,
+  today,
   isSelected,
   onSelect,
   onOpen,
 }: {
-  record: RecurringRecord;
+  record: PaymentRecord;
+  today: string;
   isSelected: boolean;
   onSelect: () => void;
   onOpen: () => void;
 }) {
   const subtitle = [
-    frequencyLabel[record.frequency],
-    `día ${record.dia}`,
-    record.plataforma_pago && record.plataforma_pago !== 'any'
-      ? record.plataforma_pago
-      : null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
+    ...paymentWords(record),
+    ...(record.plataforma_pago !== 'any' ? [record.plataforma_pago] : []),
+  ].join(' · ');
 
   return (
     <button
@@ -82,9 +79,7 @@ function RecordRow({
           {formatCurrency(signedAmount(record))}
         </span>
         <span className="block text-[12px] text-faint">
-          {record.active
-            ? formatNextDate(nextOccurrence(record.dia))
-            : 'Pausado'}
+          {nextDateWords(record, today)}
         </span>
       </span>
       <ChevronRight className="hidden h-4 w-4 shrink-0 text-faint lg:block" />
@@ -94,6 +89,7 @@ function RecordRow({
 
 export function RecordsList({
   records,
+  today,
   selectedRecordId,
   showSelection,
   onSelectRecord,
@@ -126,6 +122,7 @@ export function RecordsList({
         >
           <RecordRow
             record={record}
+            today={today}
             isSelected={showSelection && record.id === selectedRecordId}
             onSelect={() => onSelectRecord(record.id)}
             onOpen={() => onOpenRecord(record.id)}

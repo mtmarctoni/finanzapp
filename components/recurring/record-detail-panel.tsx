@@ -2,22 +2,23 @@ import { MousePointerClick, Pencil, Trash2 } from 'lucide-react';
 
 import { Money } from '@/components/dashboard/money';
 import { CategoryTile } from '@/components/quick-add/category-icon';
-import { frequencyLabel } from '@/components/recurring/constants';
 import {
   amountTone,
-  formatNextDate,
-  nextOccurrence,
+  nextDate,
+  nextDateWords,
+  paymentWords,
   signedAmount,
 } from '@/components/recurring/utils';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { type RecurringRecord } from '@/types/finance';
+import type { PaymentRecord } from '@/types/recurring';
 
 interface RecordDetailProps {
-  record: RecurringRecord;
+  record: PaymentRecord;
+  today: string;
   loading: boolean;
-  onEdit: (record: RecurringRecord) => void;
-  onDelete: (record: RecurringRecord) => void;
+  onEdit: (record: PaymentRecord) => void;
+  onDelete: (record: PaymentRecord) => void;
   /** Rendered inside a sheet that supplies its own title element. */
   titleAs?: React.ElementType;
 }
@@ -36,6 +37,7 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
 /** Everything about one recurring record, plus edit and delete. */
 export function RecordDetail({
   record,
+  today,
   loading,
   onEdit,
   onDelete,
@@ -45,6 +47,8 @@ export function RecordDetail({
     record.plataforma_pago && record.plataforma_pago !== 'any'
       ? record.plataforma_pago
       : 'Cualquiera';
+
+  const when = nextDateWords(record, today);
 
   return (
     <div className="space-y-5">
@@ -72,22 +76,19 @@ export function RecordDetail({
           tailClassName="text-[24px] font-medium text-faint"
         />
         <p className="mt-2 text-[13px] text-subtle">
-          {frequencyLabel[record.frequency]}
-          {record.active ? (
+          {paymentWords(record).join(' · ')}
+          {nextDate(record) ? (
             <>
               {' · próximo '}
-              <span className="text-foreground">
-                {formatNextDate(nextOccurrence(record.dia))}
-              </span>
+              <span className="text-foreground">{when}</span>
             </>
           ) : (
-            ' · pausado'
+            ` · ${when.toLowerCase()}`
           )}
         </p>
       </div>
 
       <div className="rounded-[16px] bg-surface-2 px-4">
-        <Row label="Día del mes" value={record.dia} />
         <Row label="Plataforma" value={platform} />
         <Row label="Quién" value={record.quien || 'Yo'} />
         <Row
@@ -116,7 +117,7 @@ export function RecordDetail({
             label="Contar pagos"
             value={
               record.plan_total !== null ? (
-                <Money amount={Number(record.plan_total)} />
+                <Money amount={record.plan_total} />
               ) : (
                 'Sí'
               )
@@ -151,15 +152,17 @@ export function RecordDetail({
 }
 
 interface RecordDetailPanelProps {
-  record: RecurringRecord | null;
+  record: PaymentRecord | null;
+  today: string;
   loading: boolean;
-  onEdit: (record: RecurringRecord) => void;
-  onDelete: (record: RecurringRecord) => void;
+  onEdit: (record: PaymentRecord) => void;
+  onDelete: (record: PaymentRecord) => void;
 }
 
 /** Desktop side panel that follows the selected row. */
 export function RecordDetailPanel({
   record,
+  today,
   loading,
   onEdit,
   onDelete,
@@ -169,6 +172,7 @@ export function RecordDetailPanel({
       {record ? (
         <RecordDetail
           record={record}
+          today={today}
           loading={loading}
           onEdit={onEdit}
           onDelete={onDelete}

@@ -13,7 +13,7 @@ import { es } from 'date-fns/locale';
 import { CalendarDays, ChevronDown, SlidersHorizontal, X } from 'lucide-react';
 import { useId, useState } from 'react';
 
-import { Pill, pillClass } from '@/components/analytics/kit';
+import { Pill } from '@/components/analytics/kit';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
 import {
@@ -25,6 +25,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { pillClass } from '@/components/ui/pill';
 import {
   Popover,
   PopoverContent,
